@@ -902,7 +902,7 @@ export function useFirebaseSync() {
 
       if (currentUserProfile?.role !== 'superadmin') {
         try {
-          await setDoc(doc(db, 'users', user.uid), { tenantId, role: 'admin' }, { merge: true });
+          await setDoc(doc(db, 'users', user.uid), { tenantId, role: 'admin', roles: ['admin'] }, { merge: true });
         } catch (e: any) {
           throw new Error("User update failed: " + e.message);
         }
@@ -964,11 +964,12 @@ export function useFirebaseSync() {
         throw new Error(`¡Acceso denegado! El negocio ${targetTenant.name} ha alcanzado su límite de usuarios (${limit}).`);
       }
 
-      // If user was viewer or had created a temporary admin local, assign them waiter role (or keep their staff role) when joining via code
+      // When joining a business via access code, always assign 'waiter' role so staff cannot carry elevated roles across tenants
       const currentRole = currentUserProfile?.role;
+      const isSameTenant = currentUserProfile?.tenantId === cleanId;
       const resolvedRole: UserRole = desiredRole
         ? desiredRole
-        : (!currentRole || currentRole === 'viewer' || (currentRole === 'admin' && currentUserProfile?.tenantId && currentUserProfile.tenantId !== cleanId))
+        : (!isSameTenant || !currentRole || currentRole === 'viewer')
           ? 'waiter'
           : currentRole;
 

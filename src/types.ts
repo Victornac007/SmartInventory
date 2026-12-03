@@ -59,6 +59,7 @@ export interface SubscriptionPlan {
 
 export interface Tenant {
   id: string; // Document ID matches tenant ID
+  ownerId?: string; // UID of the user who created the tenant
   name: string; // Business Name
   type?: BusinessType; // Business type format
   createdAt: string;

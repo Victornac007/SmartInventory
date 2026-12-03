@@ -79,7 +79,7 @@
         "agreementType": { "type": "string", "enum": ["current_account", "voucher"] },
         "voucherValue": { "type": "number" },
         "voucherExcessPolicy": { "type": "string", "enum": ["customer_pays", "company_absorbs"] },
-        "billingCycle": { "type": "string", "enum": ["daily", "weekly"] },
+        "billingCycle": { "type": "string", "enum": ["daily", "weekly", "monthly"] },
         "contactName": { "type": "string" },
         "contactEmail": { "type": "string" },
         "contactPhone": { "type": "string" },

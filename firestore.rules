@@ -6,51 +6,131 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Helpers
+    // Core Auth & Context Helpers
     function isSignedIn() {
       return request.auth != null && request.auth.token.email_verified == true;
-    }
-    
-    function getUserRole() {
-      let path = /databases/$(database)/documents/users/$(request.auth.uid);
-      return exists(path) ? get(path).data.get('role', 'viewer') : 'viewer';
-    }
-    
-    function isSuperAdmin() {
-      return isSignedIn() && (
-        (request.auth.token.email != null && request.auth.token.email.lower() in [
-          'carmenvherrera01@gmail.com', 
-          'victornac38@gmail.com'
-        ]) ||
-        getUserRole() == 'superadmin'
-      );
-    }
-
-    function isEditorOrAdmin() {
-      return isSignedIn() && (getUserRole() == 'editor' || isSuperAdmin());
-    }
-
-    function bootstrapSuperAdmin(userId) {
-       return request.auth.uid == userId 
-              && incoming().get('role', 'viewer') == 'superadmin' 
-              && request.auth.token.email != null 
-              && request.auth.token.email.lower() in [
-                   'carmenvherrera01@gmail.com', 
-                   'victornac38@gmail.com'
-                 ];
-    }
-
-    function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
 
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function userExists() {
+      return exists(userDocPath());
+    }
+
+    function getUserData() {
+      return get(userDocPath()).data;
+    }
+
+    function getUserRole() {
+      return userExists() ? getUserData().get('role', 'viewer') : 'viewer';
+    }
+
+    function getUserRolesList() {
+      return userExists() && getUserData().get('roles', []) is list ? getUserData().get('roles', []) : [];
+    }
+
+    function getUserCustomPerms() {
+      return userExists() && getUserData().get('customPermissions', []) is list ? getUserData().get('customPermissions', []) : [];
+    }
+
+    function hasUserRole(roleName) {
+      return userExists() && (
+        getUserData().get('role', 'viewer') == roleName ||
+        roleName in getUserRolesList()
+      );
+    }
+
+    function hasCustomPermission(perm) {
+      return userExists() && perm in getUserCustomPerms();
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email != null && request.auth.token.email.lower() in [
+          'carmenvherrera01@gmail.com',
+          'victornac38@gmail.com'
+        ]) ||
+        hasUserRole('superadmin')
+      );
+    }
+
+    function bootstrapSuperAdmin(userId) {
+      return request.auth.uid == userId &&
+             incoming().get('role', 'viewer') == 'superadmin' &&
+             request.auth.token.email != null &&
+             request.auth.token.email.lower() in [
+               'carmenvherrera01@gmail.com',
+               'victornac38@gmail.com'
+             ];
+    }
+
+    function isAdminOrManager() {
+      return isSuperAdmin() || hasUserRole('admin') || hasUserRole('manager') || hasUserRole('editor');
+    }
+
+    function isCashierOrAbove() {
+      return isAdminOrManager() || hasUserRole('cashier');
+    }
+
+    function isWarehouseOrAbove() {
+      return isAdminOrManager() || hasUserRole('warehouse');
+    }
+
+    function canProcessSales() {
+      return isCashierOrAbove() ||
+             hasUserRole('waiter') ||
+             hasCustomPermission('action_checkout') ||
+             hasCustomPermission('module_pos');
+    }
+
+    function isActiveTenantStaff() {
+      return isSuperAdmin() ||
+             hasUserRole('admin') ||
+             hasUserRole('manager') ||
+             hasUserRole('editor') ||
+             hasUserRole('cashier') ||
+             hasUserRole('warehouse') ||
+             hasUserRole('waiter') ||
+             hasUserRole('kitchen') ||
+             hasUserRole('delivery');
+    }
+
+    function getUserTenantId() {
+      return userExists() ? getUserData().get('tenantId', '') : '';
+    }
+
+    function isTenantUser(tenantId) {
+      return isSuperAdmin() || (tenantId != '' && getUserTenantId() == tenantId);
+    }
+
+    function isTenantOwner(tenantId) {
+      return tenantId != '' &&
+             exists(/databases/$(database)/documents/tenants/$(tenantId)) &&
+             get(/databases/$(database)/documents/tenants/$(tenantId)).data.get('ownerId', '') == request.auth.uid;
+    }
+
+    function hasMatchingInvitation(tenantId, role) {
+      return request.auth.token.email != null &&
+             exists(/databases/$(database)/documents/invitations/$(request.auth.token.email.lower())) &&
+             get(/databases/$(database)/documents/invitations/$(request.auth.token.email.lower())).data.get('tenantId', '') == tenantId &&
+             get(/databases/$(database)/documents/invitations/$(request.auth.token.email.lower())).data.get('role', 'waiter') == role &&
+             role != 'superadmin';
+    }
+
+    // Field Validators
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isValidString(val, maxLen) {
       return val is string && val.size() > 0 && val.size() <= maxLen;
     }
-    
+
     function isValidOptionalString(val, maxLen) {
       return val == null || (val is string && val.size() <= maxLen);
     }
@@ -62,16 +142,16 @@ service cloud.firestore {
              isValidString(data.name, 100) &&
              (data.get('sortOrder', null) == null || data.get('sortOrder', null) is number);
     }
-    
+
     function isValidSupplier(data) {
-      return data.keys().hasAll(['id', 'name']) && 
+      return data.keys().hasAll(['id', 'name']) &&
              (data.keys().size() >= 2 && data.keys().size() <= 4) &&
              isValidString(data.id, 128) &&
              isValidString(data.name, 100) &&
              isValidOptionalString(data.get('contactName', null), 100) &&
              isValidOptionalString(data.get('phone', null), 50);
     }
-    
+
     function isValidProduct(data) {
       return data.keys().hasAll(['id', 'name', 'categoryId', 'type', 'currentStock']) &&
              isValidString(data.id, 128) &&
@@ -125,135 +205,146 @@ service cloud.firestore {
              isValidOptionalString(data.get('userAgent', null), 500);
     }
 
-    function getUserTenantId() {
-      let path = /databases/$(database)/documents/users/$(request.auth.uid);
-      return exists(path) ? get(path).data.get('tenantId', '') : '';
-    }
-
-    function isTenantUser(tenantId) {
-       return isSuperAdmin() || getUserTenantId() == tenantId;
-    }
-
-    function isTenantOwner(tenantId) {
-      let tPath = /databases/$(database)/documents/tenants/$(tenantId);
-      return tenantId != '' && exists(tPath) && get(tPath).data.get('ownerId', '') == request.auth.uid;
-    }
-
-    function hasMatchingInvitation(tenantId, role) {
-      let email = request.auth.token.email;
-      let invPath = /databases/$(database)/documents/invitations/$(email.lower());
-      return email != null && exists(invPath) &&
-             get(invPath).data.get('tenantId', '') == tenantId &&
-             get(invPath).data.get('role', 'waiter') == role;
-    }
-
-    function isAdminOrManager() {
-      return isSuperAdmin() || getUserRole() in ['admin', 'manager', 'editor'];
-    }
-
-    function isCashierOrAbove() {
-      return isAdminOrManager() || getUserRole() == 'cashier';
-    }
-
-    function isWarehouseOrAbove() {
-      return isAdminOrManager() || getUserRole() == 'warehouse';
-    }
-
     // Path definitions
     match /users/{userId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin() || (getUserRole() in ['admin', 'manager', 'cashier', 'warehouse', 'kitchen', 'waiter', 'delivery', 'editor'] && resource.data.tenantId == getUserTenantId()));
-      allow create: if isSignedIn() && request.auth.uid == userId && (
-        (incoming().get('role', 'viewer') == 'viewer' && incoming().get('tenantId', '') == '' && incoming().get('customPermissions', null) == null) ||
-        bootstrapSuperAdmin(userId) ||
-        hasMatchingInvitation(incoming().get('tenantId', ''), incoming().get('role', 'viewer'))
+      allow read: if isSignedIn() && (
+        request.auth.uid == userId ||
+        isSuperAdmin() ||
+        (isActiveTenantStaff() && resource.data.tenantId == getUserTenantId())
       );
+
+      allow create: if isSignedIn() && request.auth.uid == userId && (
+        (incoming().get('role', 'viewer') == 'viewer' &&
+         incoming().get('tenantId', '') == '' &&
+         incoming().get('customPermissions', null) == null &&
+         !(incoming().get('roles', []) is list && incoming().get('roles', []).size() > 0)) ||
+        bootstrapSuperAdmin(userId) ||
+        (hasMatchingInvitation(incoming().get('tenantId', ''), incoming().get('role', 'viewer')) &&
+         incoming().get('customPermissions', null) == null &&
+         incoming().get('roles', [incoming().get('role', 'viewer')]) == [incoming().get('role', 'viewer')])
+      );
+
       allow update: if isSignedIn() && (
-        // Self-update of safe UI/profile fields only
+        // Self-update of non-privileged UI/profile fields
         (request.auth.uid == userId &&
          incoming().diff(existing()).affectedKeys().hasOnly(['id', 'email', 'lastLogin', 'displayName', 'photoURL', 'dashboardLayout', 'theme', 'navigationStyle'])
         ) ||
-        // Self-update for onboarding: accepting an invitation, claiming a tenant they created, or joining an unlinked account as waiter
+        // Self-update of tenant/role strictly via verified paths (no privilege escalation)
         (request.auth.uid == userId &&
          incoming().diff(existing()).affectedKeys().hasOnly(['id', 'email', 'lastLogin', 'displayName', 'photoURL', 'dashboardLayout', 'theme', 'navigationStyle', 'tenantId', 'role', 'roles']) &&
          (
            bootstrapSuperAdmin(userId) ||
-           hasMatchingInvitation(incoming().get('tenantId', ''), incoming().get('role', 'viewer')) ||
-           (incoming().get('role', 'viewer') == 'admin' && isTenantOwner(incoming().get('tenantId', ''))) ||
-           (existing().get('tenantId', '') == '' && incoming().get('tenantId', '') != '' && incoming().get('role', 'viewer') == 'waiter')
+           (hasMatchingInvitation(incoming().get('tenantId', ''), incoming().get('role', 'viewer')) &&
+            incoming().get('roles', [incoming().get('role', 'viewer')]) == [incoming().get('role', 'viewer')]) ||
+           (incoming().get('role', 'viewer') == 'admin' &&
+            incoming().get('roles', ['admin']) == ['admin'] &&
+            isTenantOwner(incoming().get('tenantId', ''))) ||
+           (incoming().get('tenantId', '') != '' &&
+            exists(/databases/$(database)/documents/tenants/$(incoming().get('tenantId', ''))) &&
+            incoming().get('role', 'viewer') == 'waiter' &&
+            incoming().get('roles', ['waiter']) == ['waiter'])
          )
         ) ||
-        (isSuperAdmin()) ||
-        (getUserRole() == 'admin' && existing().tenantId == getUserTenantId() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'roles', 'customPermissions', 'tenantId']) && incoming().get('role', existing().get('role', 'viewer')) != 'superadmin')
+        // SuperAdmin full user management
+        isSuperAdmin() ||
+        // Business Admin managing users of their own tenant (cannot escalate to superadmin)
+        ((hasUserRole('admin') || hasCustomPermission('module_users')) &&
+         existing().tenantId == getUserTenantId() &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['role', 'roles', 'customPermissions', 'tenantId']) &&
+         incoming().get('role', existing().get('role', 'viewer')) != 'superadmin' &&
+         !('superadmin' in (incoming().get('roles', []) is list ? incoming().get('roles', []) : []))
+        )
+      );
+
+      allow delete: if isSignedIn() && (
+        isSuperAdmin() ||
+        ((hasUserRole('admin') || hasCustomPermission('module_users')) &&
+         resource != null &&
+         existing().tenantId == getUserTenantId() &&
+         existing().get('role', 'viewer') != 'superadmin')
+      );
+    }
+
+    match /invitations/{invitationId} {
+      allow read: if isSignedIn() && (
+        isSuperAdmin() ||
+        (resource != null && existing().tenantId == getUserTenantId()) ||
+        (request.auth.token.email != null && invitationId.lower() == request.auth.token.email.lower())
+      );
+      allow create, update: if isSignedIn() && (
+        isSuperAdmin() ||
+        ((hasUserRole('admin') || hasCustomPermission('module_users')) &&
+         incoming().tenantId == getUserTenantId() &&
+         incoming().get('role', 'waiter') != 'superadmin')
       );
       allow delete: if isSignedIn() && (
         isSuperAdmin() ||
-        (getUserRole() == 'admin' && existing() != null && existing().tenantId == getUserTenantId())
-      );
-    }
-    
-    match /invitations/{invitationId} {
-      allow read: if request.auth != null && (
-        isSuperAdmin() || 
-        (existing() != null && existing().tenantId == getUserTenantId()) ||
-        (request.auth.token.email != null && invitationId.lower() == request.auth.token.email.lower())
-      );
-      allow create, update: if request.auth != null && (
-        isSuperAdmin() || 
-        (getUserRole() == 'admin' && incoming().tenantId == getUserTenantId())
-      );
-      allow delete: if request.auth != null && (
-        isSuperAdmin() || 
-        (getUserRole() == 'admin' && existing().tenantId == getUserTenantId()) ||
+        ((hasUserRole('admin') || hasCustomPermission('module_users')) &&
+         resource != null &&
+         existing().tenantId == getUserTenantId()) ||
         (request.auth.token.email != null && invitationId.lower() == request.auth.token.email.lower())
       );
     }
 
     match /tenants/{tenantId} {
-      allow get: if isSignedIn() && (isSuperAdmin() || isTenantUser(tenantId) || getUserTenantId() == '');
+      allow get: if isSignedIn();
       allow list: if isSignedIn() && (isSuperAdmin() || isTenantUser(tenantId));
-      allow create: if isSignedIn() && incoming().get('ownerId', '') == request.auth.uid;
-      allow update: if isSuperAdmin() || (isSignedIn() && getUserRole() == 'admin' && isTenantUser(tenantId));
+      allow create: if isSignedIn() && isValidId(tenantId) && incoming().get('ownerId', '') == request.auth.uid;
+      allow update: if isSuperAdmin() || (isSignedIn() && hasUserRole('admin') && isTenantUser(tenantId));
       allow delete: if isSuperAdmin();
     }
-    
+
     match /plans/{planId} {
       allow read: if request.auth != null;
       allow write: if isSuperAdmin();
     }
-    
-    // Multi-tenant sub-collections
+
     match /tenants/{tenantId}/access_logs/{logId} {
-      allow read: if isSignedIn() && isTenantUser(tenantId) && (getUserRole() in ['admin', 'superadmin', 'editor']);
+      allow read: if isSignedIn() && isTenantUser(tenantId) && isAdminOrManager();
       allow create: if isSignedIn() && isTenantUser(tenantId) && isValidAccessLog(incoming());
       allow update, delete: if isSuperAdmin();
     }
+
     match /tenants/{tenantId}/audit_logs/{logId} {
-      allow read: if isSignedIn() && isTenantUser(tenantId) && (getUserRole() in ['admin', 'superadmin', 'editor']);
-      allow create: if isSignedIn() && isTenantUser(tenantId);
+      allow read: if isSignedIn() && isTenantUser(tenantId) && isAdminOrManager();
+      allow create: if isSignedIn() && isTenantUser(tenantId) && isActiveTenantStaff();
       allow update, delete: if isSuperAdmin();
     }
 
     match /tenants/{tenantId}/{collection}/{docId} {
       allow read: if isSignedIn() && isTenantUser(tenantId);
 
-      allow create, update: if isSignedIn() && isTenantUser(tenantId) && getUserRole() != 'viewer' && (
-        // Admin / Manager / Editor configuration & commercial collections
-        (collection in ['settings', 'operating_expenses', 'company_agreements', 'loyalty_campaigns', 'display_screens'] && isAdminOrManager()) ||
-        // Inventory & Catalog collections (Admin/Manager/Editor/Warehouse, plus Cashier for stock updates during sales)
-        (collection == 'products' && (isWarehouseOrAbove() || isCashierOrAbove()) && isValidProduct(incoming())) ||
+      allow create, update: if isSignedIn() && isTenantUser(tenantId) && isActiveTenantStaff() && (
+        (collection == 'settings' && (
+          isAdminOrManager() ||
+          (isCashierOrAbove() && (
+            resource == null
+              ? incoming().keys().hasOnly(['cashCloseModalities'])
+              : incoming().diff(existing()).affectedKeys().hasOnly(['cashCloseModalities'])
+          )) ||
+          (hasUserRole('kitchen') && (
+            resource == null
+              ? incoming().keys().hasOnly(['printSettings', 'kitchenAreas'])
+              : incoming().diff(existing()).affectedKeys().hasOnly(['printSettings', 'kitchenAreas'])
+          ))
+        )) ||
+        (collection in ['operating_expenses', 'loyalty_campaigns', 'display_screens'] && isAdminOrManager()) ||
+        (collection == 'company_agreements' && isCashierOrAbove()) ||
+        (collection == 'products' && (isWarehouseOrAbove() || canProcessSales()) && isValidProduct(incoming())) ||
         (collection == 'categories' && isWarehouseOrAbove() && isValidCategory(incoming())) ||
         (collection == 'suppliers' && isWarehouseOrAbove() && isValidSupplier(incoming())) ||
-        (collection == 'movements' && (isWarehouseOrAbove() || isCashierOrAbove()) && isValidMovement(incoming())) ||
-        // POS & Financial collections
-        (collection == 'sales' && isCashierOrAbove() && isValidSale(incoming())) ||
-        (collection in ['cash_sessions', 'cash_transactions', 'agreement_transactions', 'customers'] && isCashierOrAbove()) ||
-        // Daily operational collections (waiter, kitchen, delivery, cashier, admin)
+        (collection == 'movements' && (isWarehouseOrAbove() || canProcessSales()) && isValidMovement(incoming())) ||
+        (collection == 'sales' && canProcessSales() && isValidSale(incoming())) ||
+        (collection in ['cash_sessions', 'cash_transactions'] && (isCashierOrAbove() || hasCustomPermission('module_finances') || hasCustomPermission('module_pos'))) ||
+        (collection in ['agreement_transactions', 'customers'] && canProcessSales()) ||
         (collection in ['orders', 'tables', 'print_jobs'])
       );
 
       allow delete: if isSignedIn() && isTenantUser(tenantId) && (
-        (collection in ['settings', 'operating_expenses', 'company_agreements', 'loyalty_campaigns', 'display_screens', 'products', 'categories', 'suppliers', 'movements', 'sales', 'cash_sessions', 'cash_transactions', 'agreement_transactions', 'customers'] && isAdminOrManager()) ||
-        (collection in ['orders', 'tables', 'print_jobs'] && (isCashierOrAbove() || getUserRole() == 'waiter'))
+        (collection in ['settings', 'operating_expenses', 'company_agreements', 'loyalty_campaigns', 'display_screens', 'products', 'categories', 'suppliers', 'movements', 'sales', 'cash_sessions', 'agreement_transactions', 'customers'] && isAdminOrManager()) ||
+        (collection == 'cash_transactions' && (isCashierOrAbove() || hasCustomPermission('module_finances'))) ||
+        (collection in ['orders', 'tables'] && (isCashierOrAbove() || hasUserRole('waiter') || hasUserRole('delivery'))) ||
+        (collection == 'print_jobs' && isActiveTenantStaff())
       );
     }
   }

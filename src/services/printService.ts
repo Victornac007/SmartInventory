@@ -10,8 +10,9 @@ export async function loadQzTray(): Promise<QzModule> {
   if (qzModuleCache) return qzModuleCache;
   if (!qzLoadPromise) {
     qzLoadPromise = import('qz-tray').then(mod => {
-      qzModuleCache = mod;
-      return mod;
+      const resolved = ((mod as any).websocket ? mod : (mod as any).default || mod) as QzModule;
+      qzModuleCache = resolved;
+      return resolved;
     });
   }
   return qzLoadPromise;
