@@ -104,16 +104,20 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
     onUpdateSettings({ printSettings: updated });
   };
 
-  const currentAreas = storeSettings?.kitchenAreas && storeSettings.kitchenAreas.length > 0
-    ? storeSettings.kitchenAreas
-    : [
-        { id: 'general', name: 'General' },
-        { id: 'caja', name: 'Caja' },
-        { id: 'kitchen', name: 'Cocina' },
-        { id: 'bar', name: 'Bar / Bebidas' },
-        { id: 'sushi', name: 'Barra de Sushi' },
-        { id: 'grill', name: 'Parrilla' }
-      ];
+  const currentAreas = React.useMemo(
+    () =>
+      storeSettings?.kitchenAreas && storeSettings.kitchenAreas.length > 0
+        ? storeSettings.kitchenAreas
+        : [
+            { id: 'general', name: 'General' },
+            { id: 'caja', name: 'Caja' },
+            { id: 'kitchen', name: 'Cocina' },
+            { id: 'bar', name: 'Bar / Bebidas' },
+            { id: 'sushi', name: 'Barra de Sushi' },
+            { id: 'grill', name: 'Parrilla' }
+          ],
+    [storeSettings?.kitchenAreas]
+  );
 
   const [qzPrinters, setQzPrinters] = useState<string[]>([]);
   const [testOrdersToPrint, setTestOrdersToPrint] = useState<{order: Order, tableName: string, area: string, printerName?: string}[]>([]);
@@ -190,6 +194,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   }, [activeTab]);
 
   useEffect(() => {
+    if (activeTab !== 'connection') return;
     const ip = printConfig.kitchenPrinterIp?.trim();
     if (!ip || !/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) {
       setIpStatus('idle');
@@ -197,11 +202,17 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
     }
 
     let isMounted = true;
-    let timeoutId: any = null;
-    let checkTimeoutId: any = null;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let checkTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
     const checkPrinterIp = async () => {
       if (!isMounted) return;
+
+      // Avoid Mixed Content false-positives when app runs over HTTPS
+      if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+        setIpStatus('idle');
+        return;
+      }
 
       const controller = new AbortController();
       checkTimeoutId = setTimeout(() => controller.abort(), 2000);
@@ -209,28 +220,20 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
       let nextStatus: 'online' | 'offline' = 'offline';
 
       try {
-        // Probe via standard endpoint or connection attempt
         await fetch(`http://${ip}`, {
           mode: 'no-cors',
           signal: controller.signal,
           credentials: 'omit'
         });
         nextStatus = 'online';
-      } catch (err: any) {
-        if (err.name === 'AbortError') {
-          nextStatus = 'offline';
-        } else {
-          // Any TCP level response or refuse or CORS rejection means the machine is ALIVE at this IP!
-          nextStatus = 'online';
-        }
+      } catch {
+        nextStatus = 'offline';
       } finally {
         if (checkTimeoutId) clearTimeout(checkTimeoutId);
       }
 
       if (isMounted) {
         setIpStatus(nextStatus);
-        
-        // Si está offline, reintentar cada 10 segundos. Si está online, verificar cada 15 segundos de fondo.
         const nextDelay = nextStatus === 'offline' ? 10000 : 15000;
         timeoutId = setTimeout(checkPrinterIp, nextDelay);
       }
@@ -244,7 +247,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
       if (timeoutId) clearTimeout(timeoutId);
       if (checkTimeoutId) clearTimeout(checkTimeoutId);
     };
-  }, [printConfig.kitchenPrinterIp]);
+  }, [activeTab, printConfig.kitchenPrinterIp]);
 
   const handlePrintTest = () => {
     const testOrder: Order = {

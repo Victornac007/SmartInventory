@@ -21,24 +21,27 @@ export function MonitorView({
   isDark,
   onTableClick
 }: MonitorViewProps) {
-  // Local state to force real-time clock tickers re-render every 5 seconds
+  // Update elapsed minute badges every 30s (UI only renders whole minutes)
   const [, setTick] = useState(0);
 
   useEffect(() => {
     const interval = setInterval(() => {
       setTick(t => t + 1);
-    }, 5000);
+    }, 30000);
     return () => clearInterval(interval);
   }, []);
 
+  const tablesById = useMemo(() => new Map(tables.map(t => [t.id, t])), [tables]);
+  const usersById = useMemo(() => new Map(users.map(u => [u.id, u])), [users]);
+
   const getTableName = (id: string) => {
-    const tbl = tables.find(t => t.id === id);
+    const tbl = tablesById.get(id);
     if (!tbl) return 'Mesa ?';
     return tbl;
   };
 
   const getWaiterName = (uid: string) => {
-    const userPrf = users.find(u => u.id === uid);
+    const userPrf = usersById.get(uid);
     return userPrf ? (userPrf.displayName || userPrf.email || 'Mesero') : 'Mesero';
   };
 

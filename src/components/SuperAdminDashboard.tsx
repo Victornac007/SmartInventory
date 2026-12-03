@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { 
   Building2, Users, Mail, Settings, LayoutDashboard, Shield, ChevronLeft, ChevronRight, LogOut, 
   Search, Plus, Trash2, Package, Activity, Utensils, TrendingUp, AlertTriangle, 
@@ -10,7 +10,7 @@ import { hasRole } from '../lib/permissions';
 import { cn } from '../lib/utils';
 import { UserProfile, Tenant, SubscriptionPlan } from '../types';
 import { auth } from '../firebase';
-import { LandingPage } from './LandingPage';
+const LandingPage = lazy(() => import('./LandingPage').then(m => ({ default: m.LandingPage })));
 import { BrandLogo } from './BrandLogo';
 
 import { defaultPlans } from '../lib/plans';
@@ -1867,7 +1867,9 @@ export function SuperAdminDashboard({
                 PREVISUALIZACIÓN DE LANDING PAGE CON ACCESO GOOGLE AUTH SINCRONIZADO
               </div>
               <div className="relative">
-                <LandingPage error={null} />
+                <Suspense fallback={<div className="p-12 text-center text-sm opacity-70">Cargando vista previa...</div>}>
+                  <LandingPage error={null} />
+                </Suspense>
               </div>
             </div>
           )}

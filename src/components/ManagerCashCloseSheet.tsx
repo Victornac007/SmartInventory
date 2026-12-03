@@ -276,6 +276,7 @@ export function ManagerCashCloseSheet({
   // Spreadsheet rows state for modalities
   const [entries, setEntries] = useState<Record<string, CashCloseModalityEntry>>({});
 
+  // 1. Initialize editable manager draft ONLY when inspected session or history mode changes
   useEffect(() => {
     if (inspectedSession) {
       setOpeningFundInput(inspectedSession.openingAmount || 0);
@@ -302,7 +303,6 @@ export function ManagerCashCloseSheet({
               batchOrNote: '',
             };
       });
-      // Also include any custom modalities saved on that historical session
       savedSheet.modalities?.forEach(m => {
         if (!map[m.modalityId]) {
           map[m.modalityId] = m;
@@ -310,27 +310,59 @@ export function ManagerCashCloseSheet({
       });
       setEntries(map);
     } else {
-      setEntries(prev => {
-        const next: Record<string, CashCloseModalityEntry> = {};
-        configuredModalities.forEach(mod => {
-          const existing = prev[mod.id];
-          const sys = systemTotalsByModality[mod.id] || { amount: 0, count: 0 };
+      const fresh: Record<string, CashCloseModalityEntry> = {};
+      configuredModalities.forEach(mod => {
+        const sys = systemTotalsByModality[mod.id] || { amount: 0, count: 0 };
+        fresh[mod.id] = {
+          modalityId: mod.id,
+          code: mod.code,
+          label: mod.label,
+          group: mod.group,
+          voucherCount: sys.count,
+          declaredAmount: 0,
+          tipAmount: 0,
+          systemAmount: sys.amount,
+          batchOrNote: '',
+        };
+      });
+      setEntries(fresh);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inspectedSession?.id, isViewingClosedHistory]);
+
+  // 2. Sync live system totals without overwriting unsaved local manager edits
+  useEffect(() => {
+    if (isViewingClosedHistory) return;
+    setEntries(prev => {
+      const next: Record<string, CashCloseModalityEntry> = { ...prev };
+      configuredModalities.forEach(mod => {
+        const existing = prev[mod.id];
+        const sys = systemTotalsByModality[mod.id] || { amount: 0, count: 0 };
+        if (existing) {
+          next[mod.id] = {
+            ...existing,
+            code: mod.code,
+            label: mod.label,
+            group: mod.group,
+            systemAmount: sys.amount,
+          };
+        } else {
           next[mod.id] = {
             modalityId: mod.id,
             code: mod.code,
             label: mod.label,
             group: mod.group,
-            voucherCount: existing !== undefined ? existing.voucherCount : sys.count,
-            declaredAmount: existing !== undefined ? existing.declaredAmount : 0,
-            tipAmount: existing !== undefined ? existing.tipAmount : 0,
+            voucherCount: sys.count,
+            declaredAmount: 0,
+            tipAmount: 0,
             systemAmount: sys.amount,
-            batchOrNote: existing?.batchOrNote || '',
+            batchOrNote: '',
           };
-        });
-        return next;
+        }
       });
-    }
-  }, [inspectedSession?.id, configuredModalities, systemTotalsByModality, isViewingClosedHistory]);
+      return next;
+    });
+  }, [configuredModalities, systemTotalsByModality, isViewingClosedHistory]);
 
   const updateEntryField = (
     modalityId: string,
@@ -771,6 +803,7 @@ export function ManagerCashCloseSheet({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const getGroupBadge = (group: CashCloseModalityConfig['group']) => {

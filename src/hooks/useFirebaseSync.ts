@@ -1,5 +1,5 @@
-import { useEffect, useState, useRef } from 'react';
-import { collection, onSnapshot, setDoc, doc, deleteDoc, updateDoc, getDoc, getDocs, query, where, deleteField, writeBatch, enableNetwork, disableNetwork, getDocFromCache, runTransaction } from 'firebase/firestore';
+import { useEffect, useState, useRef, useMemo } from 'react';
+import { collection, onSnapshot, setDoc, doc, deleteDoc, updateDoc, getDoc, getDocs, query, where, limit, deleteField, writeBatch, enableNetwork, disableNetwork, getDocFromCache, runTransaction, increment, WriteBatch } from 'firebase/firestore';
 import { db, auth, OperationType, handleFirestoreError } from '../firebase';
 import { Product, Category, Supplier, StockMovement, UserProfile, UserRole, Sale, StoreSettings, Tenant, Order, Table, Permission, AccessLog, AuditLog, SubscriptionPlan, CartItem, CashSession, CashTransaction, OperatingExpense, PrintJob, Customer, CompanyAgreement, AgreementTransaction, LoyaltyCampaign, DisplayScreen } from '../types';
 import { defaultPlans } from '../lib/plans';
@@ -363,6 +363,8 @@ export function useFirebaseSync() {
   }, [currentUserProfile?.tenantId]);
 
   const disabledModulesKey = (storeSettings?.disabledModules || []).slice().sort().join(',');
+  const rolesKey = (currentUserProfile?.roles || []).slice().sort().join(',');
+  const customPermissionsKey = (currentUserProfile?.customPermissions || []).slice().sort().join(',');
   const prefetchedTenantIdRef = useRef<string | null>(null);
 
   // Listen for specific tenant data (isolated per active module)
@@ -477,11 +479,11 @@ export function useFirebaseSync() {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     const thirtyDaysAgoStr = thirtyDaysAgo.toISOString();
 
-    // OPTIMIZATION 2: Only load orders from TODAY (00:00:00 local time)
+    // OPTIMIZATION 2: Use a 36-hour rolling window for orders so overnight shifts never lose open tables at midnight
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
-    const startOfTodayStr = startOfToday.toISOString();
     const startOfTodayMs = startOfToday.getTime();
+    const orderWindowStartStr = new Date(Date.now() - 36 * 60 * 60 * 1000).toISOString();
 
     const unsubs: (() => void)[] = [
       onSnapshot(collection(db, `${tenantPath}/products`), (snap) => {
@@ -507,8 +509,8 @@ export function useFirebaseSync() {
 
     if (needsMovements) {
       unsubs.push(
-        // OPTIMIZATION: Listen only to stock movements from the last 30 days
-        onSnapshot(query(collection(db, `${tenantPath}/movements`), where('date', '>=', thirtyDaysAgoStr)), (snap) => {
+        // OPTIMIZATION: Listen only to stock movements from the last 30 days (bounded)
+        onSnapshot(query(collection(db, `${tenantPath}/movements`), where('date', '>=', thirtyDaysAgoStr), limit(1000)), (snap) => {
           setMovements(snap.docs.map(doc => doc.data() as StockMovement));
         }, err => { handleFirestoreError(err, OperationType.LIST, 'movements'); })
       );
@@ -518,8 +520,8 @@ export function useFirebaseSync() {
 
     if (needsSales) {
       unsubs.push(
-        // OPTIMIZATION: Listen only to sales from the last 30 days (never loaded for waiters, delivery, or kitchen)
-        onSnapshot(query(collection(db, `${tenantPath}/sales`), where('date', '>=', thirtyDaysAgoStr)), (snap) => {
+        // OPTIMIZATION: Listen only to sales from the last 30 days (bounded, never loaded for waiters/delivery/kitchen)
+        onSnapshot(query(collection(db, `${tenantPath}/sales`), where('date', '>=', thirtyDaysAgoStr), limit(1000)), (snap) => {
           setSales(snap.docs.map(doc => doc.data() as Sale));
         }, err => { handleFirestoreError(err, OperationType.LIST, 'sales'); })
       );
@@ -532,18 +534,18 @@ export function useFirebaseSync() {
         onSnapshot(collection(db, `${tenantPath}/tables`), (snap) => {
           const allTables = snap.docs.map(doc => doc.data() as Table).filter(t => {
             if (!t.isTakeaway) return true; // Keep all salon tables
-            // Keep only today's virtual takeaway tables (takeaway_<timestamp>)
+            // Keep only recent virtual takeaway tables (takeaway_<timestamp>)
             const match = t.id.match(/^takeaway_(\d+)/);
             if (match) {
               const ts = parseInt(match[1], 10);
-              if (!isNaN(ts)) return ts >= startOfTodayMs;
+              if (!isNaN(ts)) return ts >= startOfTodayMs - 12 * 60 * 60 * 1000;
             }
             return true;
           });
           setTables(allTables);
         }, err => handleFirestoreError(err, OperationType.LIST, 'tables')),
-        // OPTIMIZATION 2: Load ONLY today's orders ("sólo las de ese día")
-        onSnapshot(query(collection(db, `${tenantPath}/orders`), where('createdAt', '>=', startOfTodayStr)), (snap) => {
+        // OPTIMIZATION 2: Load orders from rolling 36h window (supports overnight shifts safely)
+        onSnapshot(query(collection(db, `${tenantPath}/orders`), where('createdAt', '>=', orderWindowStartStr), limit(500)), (snap) => {
           setOrders(snap.docs.map(doc => doc.data() as Order));
         }, err => handleFirestoreError(err, OperationType.LIST, 'orders'))
       );
@@ -570,7 +572,7 @@ export function useFirebaseSync() {
 
     if (needsCashTransactions) {
       unsubs.push(
-        onSnapshot(collection(db, `${tenantPath}/cash_transactions`), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/cash_transactions`), limit(500)), (snap) => {
           setCashTransactions(snap.docs.map(doc => doc.data() as CashTransaction));
         }, err => handleFirestoreError(err, OperationType.LIST, 'cash_transactions'))
       );
@@ -580,7 +582,7 @@ export function useFirebaseSync() {
 
     if (needsOpex) {
       unsubs.push(
-        onSnapshot(collection(db, `${tenantPath}/operating_expenses`), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/operating_expenses`), limit(500)), (snap) => {
           setOperatingExpenses(snap.docs.map(doc => doc.data() as OperatingExpense));
         }, err => handleFirestoreError(err, OperationType.LIST, 'operating_expenses'))
       );
@@ -601,7 +603,7 @@ export function useFirebaseSync() {
 
     if (needsCustomers) {
       unsubs.push(
-        onSnapshot(collection(db, `${tenantPath}/customers`), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/customers`), limit(1000)), (snap) => {
           setCustomers(snap.docs.map(doc => doc.data() as Customer));
         }, err => handleFirestoreError(err, OperationType.LIST, 'customers'))
       );
@@ -621,7 +623,7 @@ export function useFirebaseSync() {
 
     if (needsAgreementTransactions) {
       unsubs.push(
-        onSnapshot(collection(db, `${tenantPath}/agreement_transactions`), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/agreement_transactions`), limit(500)), (snap) => {
           setAgreementTransactions(snap.docs.map(doc => doc.data() as AgreementTransaction));
         }, err => handleFirestoreError(err, OperationType.LIST, 'agreement_transactions'))
       );
@@ -651,12 +653,11 @@ export function useFirebaseSync() {
 
     if (needsAuditLogs) {
       unsubs.push(
-        // OPTIMIZATION: Only load logs from the last 30 days to avoid UI freezes on large histories
-        onSnapshot(query(collection(db, `${tenantPath}/access_logs`), where('timestamp', '>=', thirtyDaysAgoStr)), (snap) => {
+        // OPTIMIZATION: Only load bounded logs from the last 30 days to avoid UI freezes on large histories
+        onSnapshot(query(collection(db, `${tenantPath}/access_logs`), where('timestamp', '>=', thirtyDaysAgoStr), limit(300)), (snap) => {
           setAccessLogs(snap.docs.map(doc => doc.data() as AccessLog));
         }, err => handleFirestoreError(err, OperationType.LIST, 'access_logs')),
-        // OPTIMIZATION: Only load logs from the last 30 days to avoid UI freezes on large histories
-        onSnapshot(query(collection(db, `${tenantPath}/audit_logs`), where('timestamp', '>=', thirtyDaysAgoStr)), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/audit_logs`), where('timestamp', '>=', thirtyDaysAgoStr), limit(300)), (snap) => {
           setAuditLogs(snap.docs.map(doc => doc.data() as AuditLog));
         }, err => handleFirestoreError(err, OperationType.LIST, 'audit_logs'))
       );
@@ -669,7 +670,7 @@ export function useFirebaseSync() {
       clearTimeout(prefetchTimeout);
       unsubs.forEach(fn => fn());
     };
-  }, [currentUserProfile?.tenantId, currentUserProfile?.role, JSON.stringify(currentUserProfile?.roles || []), JSON.stringify(currentUserProfile?.customPermissions || []), storeSettingsLoaded, disabledModulesKey]);
+  }, [currentUserProfile?.tenantId, currentUserProfile?.role, rolesKey, customPermissionsKey, storeSettingsLoaded, disabledModulesKey]);
 
   // Global collections (users, tenants, etc.)
   useEffect(() => {
@@ -728,6 +729,89 @@ export function useFirebaseSync() {
     return () => unsubs.forEach(fn => fn());
   }, [currentUserProfile?.role, currentUserProfile?.tenantId]);
 
+  const sortedAccessLogs = useMemo(
+    () => [...accessLogs].sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || '')),
+    [accessLogs]
+  );
+  const sortedAuditLogs = useMemo(
+    () => [...auditLogs].sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || '')),
+    [auditLogs]
+  );
+
+  const commitChunkedBatch = async (ops: ((batch: WriteBatch) => void)[], chunkSize = 450) => {
+    for (let i = 0; i < ops.length; i += chunkSize) {
+      const chunk = ops.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      chunk.forEach(op => op(batch));
+      await batch.commit();
+    }
+  };
+
+  const buildStockDeductionOps = (
+    prefix: string,
+    cartData: CartItem[],
+    allProducts: Product[],
+    noteLabel: string,
+    idSuffix: string
+  ): ((batch: WriteBatch) => void)[] => {
+    const ops: ((batch: WriteBatch) => void)[] = [];
+    const productById = new Map<string, Product>(allProducts.map(p => [p.id, p]));
+    const virtualStock = new Map<string, number>();
+    const totalDecrements = new Map<string, number>();
+    const nowIso = new Date().toISOString();
+    const ts = Date.now();
+
+    cartData.forEach((item, index) => {
+      if (item.product.type === 'final' && !item.product.isFixedStock && item.product.recipe) {
+        item.product.recipe.forEach((ri, riIndex) => {
+          const ing = productById.get(ri.productId);
+          if (!ing) return;
+          const outQty = item.quantity * ri.quantity;
+          const prevStock = virtualStock.has(ing.id) ? virtualStock.get(ing.id)! : ing.currentStock;
+          const nextStock = prevStock - outQty;
+          virtualStock.set(ing.id, nextStock);
+          totalDecrements.set(ing.id, (totalDecrements.get(ing.id) || 0) + outQty);
+
+          const movementRef = doc(db, `${prefix}movements`, `mov_${ts}_${index}_${riIndex}_${ing.id}_${idSuffix}`);
+          ops.push(batch => batch.set(movementRef, {
+            id: movementRef.id,
+            productId: ing.id,
+            date: nowIso,
+            type: 'Out',
+            quantity: outQty,
+            previousStock: prevStock,
+            newStock: nextStock,
+            note: `Insumo consumido por ${noteLabel} (${item.product.name})`
+          }));
+        });
+      } else if (item.product.type !== 'service') {
+        const prevStock = virtualStock.has(item.product.id) ? virtualStock.get(item.product.id)! : item.product.currentStock;
+        const nextStock = prevStock - item.quantity;
+        virtualStock.set(item.product.id, nextStock);
+        totalDecrements.set(item.product.id, (totalDecrements.get(item.product.id) || 0) + item.quantity);
+
+        const movementRef = doc(db, `${prefix}movements`, `mov_${ts}_${index}_${item.product.id}_${idSuffix}`);
+        ops.push(batch => batch.set(movementRef, {
+          id: movementRef.id,
+          productId: item.product.id,
+          date: nowIso,
+          type: 'Out',
+          quantity: item.quantity,
+          previousStock: prevStock,
+          newStock: nextStock,
+          note: noteLabel
+        }));
+      }
+    });
+
+    totalDecrements.forEach((qty, prodId) => {
+      const prodRef = doc(db, `${prefix}products`, prodId);
+      ops.push(batch => batch.update(prodRef, { currentStock: increment(-qty) }));
+    });
+
+    return ops;
+  };
+
   const tenantPrefix = currentUserProfile?.tenantId ? `tenants/${currentUserProfile.tenantId}/` : '';
 
   const api = {
@@ -743,8 +827,8 @@ export function useFirebaseSync() {
     movements,
     plans,
     users: users.filter(u => hasRole(currentUserProfile, 'superadmin') || u.tenantId === currentUserProfile?.tenantId),
-    accessLogs: accessLogs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
-    auditLogs: auditLogs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()),
+    accessLogs: sortedAccessLogs,
+    auditLogs: sortedAuditLogs,
     sales,
     tables,
     orders,
@@ -804,6 +888,7 @@ export function useFirebaseSync() {
       try {
         await setDoc(doc(db, 'tenants', tenantId), { 
           id: tenantId, 
+          ownerId: user.uid,
           name, 
           type, 
           createdAt: new Date().toISOString(),
@@ -827,11 +912,6 @@ export function useFirebaseSync() {
       if (!user || !tenantId) return;
       try {
         const tenantRef = doc(db, 'tenants', tenantId);
-        const snap = await getDoc(tenantRef);
-        if (!snap.exists()) {
-          setTenants(prev => prev.filter(t => t.id !== tenantId));
-          return;
-        }
         await updateDoc(tenantRef, updates);
       } catch (e: any) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -1047,68 +1127,32 @@ export function useFirebaseSync() {
       catch (e) { handleFirestoreError(e, OperationType.CREATE, 'movements'); }
     },
 
-    processSaleTransaction: async (sale: Sale, cartData: CartItem[], allProducts: Product[]) => {
+    processSaleTransaction: async (sale: Sale, cartData: CartItem[], allProducts: Product[], ordersToMarkPaid?: Order[]) => {
       if(!user || !tenantPrefix) return;
       try {
-        const batch = writeBatch(db);
-        
+        const ops: ((batch: WriteBatch) => void)[] = [];
         const saleRef = doc(db, `${tenantPrefix}sales`, sale.id);
-        batch.set(saleRef, sale);
+        ops.push(batch => batch.set(saleRef, sale));
 
-        // Keep track of internal decrements for ingredients within the same transaction
-        const stockUpdates = new Map<string, number>();
+        if (ordersToMarkPaid && ordersToMarkPaid.length > 0) {
+          const nowIso = new Date().toISOString();
+          ordersToMarkPaid.forEach(order => {
+            const paidOrder: Order = { ...order, status: 'paid', updatedAt: nowIso };
+            const cleanOrder = Object.fromEntries(Object.entries(paidOrder).filter(([, v]) => v !== undefined));
+            ops.push(batch => batch.set(doc(db, `${tenantPrefix}orders`, paidOrder.id), cleanOrder, { merge: true }));
+          });
+        }
 
-        cartData.forEach((item, index) => {
-          if (item.product.type === 'final' && !item.product.isFixedStock && item.product.recipe) {
-             item.product.recipe.forEach((ri, riIndex) => {
-                const ing = allProducts.find(p => p.id === ri.productId);
-                if (ing) {
-                  const outQty = item.quantity * ri.quantity;
-                  const currentVirtualStock = stockUpdates.has(ing.id) ? stockUpdates.get(ing.id)! : ing.currentStock;
-                  
-                  const movementRef = doc(db, `${tenantPrefix}movements`, `mov_${Date.now()}_${index}_${riIndex}_${ing.id}_req_${item.product.id}`);
-                  batch.set(movementRef, {
-                    id: movementRef.id,
-                    productId: ing.id,
-                    date: new Date().toISOString(),
-                    type: 'Out',
-                    quantity: outQty,
-                    previousStock: currentVirtualStock,
-                    newStock: currentVirtualStock - outQty,
-                    note: `Insumo consumido por Venta POS #${sale.ticketNumber} (${item.product.name})`
-                  });
-                  
-                  stockUpdates.set(ing.id, currentVirtualStock - outQty);
-                  const prodRef = doc(db, `${tenantPrefix}products`, ing.id);
-                  batch.update(prodRef, {
-                    currentStock: currentVirtualStock - outQty
-                  });
-                }
-             });
-          } else if (item.product.type !== 'service') {
-            const currentVirtualStock = stockUpdates.has(item.product.id) ? stockUpdates.get(item.product.id)! : item.product.currentStock;
-            const movementRef = doc(db, `${tenantPrefix}movements`, `mov_${Date.now()}_${index}_${item.product.id}`);
-            
-            batch.set(movementRef, {
-              id: movementRef.id,
-              productId: item.product.id,
-              date: new Date().toISOString(),
-              type: 'Out',
-              quantity: item.quantity,
-              previousStock: currentVirtualStock,
-              newStock: currentVirtualStock - item.quantity,
-              note: `Venta POS #${sale.ticketNumber}`
-            });
-            
-            stockUpdates.set(item.product.id, currentVirtualStock - item.quantity);
-            const prodRef = doc(db, `${tenantPrefix}products`, item.product.id);
-            batch.update(prodRef, {
-              currentStock: currentVirtualStock - item.quantity
-            });
-          }
-        });
+        const deductionOps = buildStockDeductionOps(
+          tenantPrefix,
+          cartData,
+          allProducts,
+          `Venta POS #${sale.ticketNumber}`,
+          `sale_${sale.ticketNumber}`
+        );
+        ops.push(...deductionOps);
 
-        await batch.commit();
+        await commitChunkedBatch(ops);
       } catch (e) {
         handleFirestoreError(e, OperationType.CREATE, 'sales transaction');
       }
@@ -1163,14 +1207,13 @@ export function useFirebaseSync() {
       try { 
         await updateDoc(doc(db, `${tenantPrefix}cash_sessions`, val.id), val as any); 
         if (val.status === 'closed') {
-          // Borrar todos los pedidos pagados del turno de manera atómica con writeBatch (profesional y óptimo)
           const paidOrders = (orders || []).filter(o => o.status === 'paid');
           if (paidOrders.length > 0) {
-            const batch = writeBatch(db);
-            paidOrders.forEach(order => {
-              batch.delete(doc(db, `${tenantPrefix}orders`, order.id));
-            });
-            await batch.commit();
+            await commitChunkedBatch(
+              paidOrders.map(order => (batch: WriteBatch) => {
+                batch.delete(doc(db, `${tenantPrefix}orders`, order.id));
+              })
+            );
           }
           console.log(`[useFirebaseSync] Se borraron ${paidOrders.length} pedidos pagados al cerrar la caja.`);
         }
@@ -1185,11 +1228,11 @@ export function useFirebaseSync() {
       try {
         const paidOrders = (orders || []).filter(o => o.status === 'paid');
         if (paidOrders.length > 0) {
-          const batch = writeBatch(db);
-          paidOrders.forEach(order => {
-            batch.delete(doc(db, `${tenantPrefix}orders`, order.id));
-          });
-          await batch.commit();
+          await commitChunkedBatch(
+            paidOrders.map(order => (batch: WriteBatch) => {
+              batch.delete(doc(db, `${tenantPrefix}orders`, order.id));
+            })
+          );
         }
       } catch (e) {
         handleFirestoreError(e, OperationType.DELETE, 'orders');
@@ -1318,69 +1361,34 @@ export function useFirebaseSync() {
     }) => {
       if(!user || !tenantPrefix) return;
       try {
-        const batch = writeBatch(db);
+        const ops: ((batch: WriteBatch) => void)[] = [];
         const cleanTx = Object.fromEntries(Object.entries(params.tx).filter(([, v]) => v !== undefined));
-        batch.set(doc(db, `${tenantPrefix}agreement_transactions`, params.tx.id), cleanTx);
+        ops.push(batch => batch.set(doc(db, `${tenantPrefix}agreement_transactions`, params.tx.id), cleanTx));
 
         if (params.excessSale) {
           const cleanSale = Object.fromEntries(Object.entries(params.excessSale).filter(([, v]) => v !== undefined));
-          batch.set(doc(db, `${tenantPrefix}sales`, params.excessSale.id), cleanSale);
+          ops.push(batch => batch.set(doc(db, `${tenantPrefix}sales`, params.excessSale!.id), cleanSale));
         }
 
         if (params.orderToMarkPaid) {
           const paidOrder: Order = { ...params.orderToMarkPaid, status: 'paid', updatedAt: new Date().toISOString() };
           const cleanOrder = Object.fromEntries(Object.entries(paidOrder).filter(([, v]) => v !== undefined));
-          batch.set(doc(db, `${tenantPrefix}orders`, paidOrder.id), cleanOrder, { merge: true });
+          ops.push(batch => batch.set(doc(db, `${tenantPrefix}orders`, paidOrder.id), cleanOrder, { merge: true }));
         }
 
         if (params.cartData && params.allProducts && params.cartData.length > 0) {
-          const stockUpdates = new Map<string, number>();
-          params.cartData.forEach((item, index) => {
-            if (item.product.type === 'final' && !item.product.isFixedStock && item.product.recipe) {
-              item.product.recipe.forEach((ri, riIndex) => {
-                const ing = params.allProducts!.find(p => p.id === ri.productId);
-                if (ing) {
-                  const outQty = item.quantity * ri.quantity;
-                  const currentVirtualStock = stockUpdates.has(ing.id) ? stockUpdates.get(ing.id)! : ing.currentStock;
-                  const movementRef = doc(db, `${tenantPrefix}movements`, `mov_${Date.now()}_${index}_${riIndex}_${ing.id}_ag`);
-                  batch.set(movementRef, {
-                    id: movementRef.id,
-                    productId: ing.id,
-                    date: new Date().toISOString(),
-                    type: 'Out',
-                    quantity: outQty,
-                    previousStock: currentVirtualStock,
-                    newStock: currentVirtualStock - outQty,
-                    note: `Insumo consumido por Convenio (${item.product.name})`
-                  });
-                  stockUpdates.set(ing.id, currentVirtualStock - outQty);
-                  batch.update(doc(db, `${tenantPrefix}products`, ing.id), {
-                    currentStock: currentVirtualStock - outQty
-                  });
-                }
-              });
-            } else if (item.product.type !== 'service') {
-              const currentVirtualStock = stockUpdates.has(item.product.id) ? stockUpdates.get(item.product.id)! : item.product.currentStock;
-              const movementRef = doc(db, `${tenantPrefix}movements`, `mov_${Date.now()}_${index}_${item.product.id}_ag`);
-              batch.set(movementRef, {
-                id: movementRef.id,
-                productId: item.product.id,
-                date: new Date().toISOString(),
-                type: 'Out',
-                quantity: item.quantity,
-                previousStock: currentVirtualStock,
-                newStock: currentVirtualStock - item.quantity,
-                note: `Consumo en Convenio`
-              });
-              stockUpdates.set(item.product.id, currentVirtualStock - item.quantity);
-              batch.update(doc(db, `${tenantPrefix}products`, item.product.id), {
-                currentStock: currentVirtualStock - item.quantity
-              });
-            }
-          });
+          ops.push(
+            ...buildStockDeductionOps(
+              tenantPrefix,
+              params.cartData,
+              params.allProducts,
+              'Convenio',
+              'ag'
+            )
+          );
         }
 
-        await batch.commit();
+        await commitChunkedBatch(ops);
       } catch (e) {
         handleFirestoreError(e, OperationType.CREATE, 'agreement_transactions batch');
       }

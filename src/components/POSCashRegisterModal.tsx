@@ -1,9 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, lazy, Suspense } from 'react';
 import { X, HandCoins, AlertCircle, History, Info, TrendingUp, ArrowDownLeft, ArrowUpRight, ArrowRight, User, Calendar, CircleDollarSign, FileSpreadsheet } from 'lucide-react';
 import { CashSession, CashTransaction, Sale, StoreSettings, UserProfile, Order } from '../types';
 import { hasRole } from '../lib/permissions';
 import { cn } from '../lib/utils';
-import { ManagerCashCloseSheet } from './ManagerCashCloseSheet';
+const ManagerCashCloseSheet = lazy(() => import('./ManagerCashCloseSheet').then(m => ({ default: m.ManagerCashCloseSheet })));
 
 interface POSCashRegisterModalProps {
   isOpen: boolean;
@@ -846,22 +846,24 @@ export function POSCashRegisterModal({
               </div>
             )
           ) : activeTab === 'manager_excel' ? (
-            <ManagerCashCloseSheet
-              isDark={isDark}
-              currentUserProfile={currentUserProfile}
-              cashSessions={cashSessions}
-              cashTransactions={cashTransactions}
-              sales={sales}
-              orders={orders}
-              storeSettings={storeSettings}
-              formatPrice={formatPrice}
-              updateStoreSettings={updateStoreSettings}
-              addCashSession={addCashSession}
-              updateCashSession={updateCashSession}
-              addCashTransaction={addCashTransaction}
-              updateCashTransaction={updateCashTransaction}
-              deleteCashTransaction={deleteCashTransaction}
-            />
+            <Suspense fallback={<div className="p-12 text-center text-sm opacity-70">Cargando planilla de cierre...</div>}>
+              <ManagerCashCloseSheet
+                isDark={isDark}
+                currentUserProfile={currentUserProfile}
+                cashSessions={cashSessions}
+                cashTransactions={cashTransactions}
+                sales={sales}
+                orders={orders}
+                storeSettings={storeSettings}
+                formatPrice={formatPrice}
+                updateStoreSettings={updateStoreSettings}
+                addCashSession={addCashSession}
+                updateCashSession={updateCashSession}
+                addCashTransaction={addCashTransaction}
+                updateCashTransaction={updateCashTransaction}
+                deleteCashTransaction={deleteCashTransaction}
+              />
+            </Suspense>
           ) : (
             // History Tab
             <div className="space-y-4">

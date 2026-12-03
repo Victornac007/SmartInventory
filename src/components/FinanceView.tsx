@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, lazy, Suspense } from 'react';
 import { motion } from 'motion/react';
 import { hasRole } from '../lib/permissions';
 import { cn } from '../lib/utils';
@@ -7,8 +7,8 @@ import { Sale, StoreSettings, CashSession, CashTransaction, UserProfile, Product
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Legend, ComposedChart } from 'recharts';
 import { PaginationWrapper } from './PaginationWrapper';
 import { SubscriptionPaywall } from './SubscriptionPaywall';
-import { CustomersView } from './CustomersView';
-import { ManagerCashCloseSheet } from './ManagerCashCloseSheet';
+const CustomersView = lazy(() => import('./CustomersView').then(m => ({ default: m.CustomersView })));
+const ManagerCashCloseSheet = lazy(() => import('./ManagerCashCloseSheet').then(m => ({ default: m.ManagerCashCloseSheet })));
 
 interface FinanceViewProps {
   isDark: boolean;
@@ -129,6 +129,7 @@ export function FinanceView({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const isSuperAdmin = hasRole(currentUserProfile, 'superadmin');
@@ -282,11 +283,15 @@ export function FinanceView({
     const sessionSales = sales.filter(s => s.date >= currentSession.openedAt && s.paymentMethod === 'Efectivo');
     const reportedSalesCash = sessionSales.reduce((sum, s) => sum + s.totalAmount, 0);
 
+    const sessionIncomes = cashTransactions
+      .filter(t => t.sessionId === currentSession.id && t.type === 'income')
+      .reduce((sum, t) => sum + t.amount, 0);
+
     const sessionExpenses = cashTransactions
       .filter(t => t.sessionId === currentSession.id && t.type === 'expense')
       .reduce((sum, t) => sum + t.amount, 0);
 
-    const expectedCash = currentSession.openingAmount + reportedSalesCash - sessionExpenses;
+    const expectedCash = currentSession.openingAmount + reportedSalesCash + sessionIncomes - sessionExpenses;
     const variance = countedCash - expectedCash;
 
     try {
@@ -496,35 +501,39 @@ export function FinanceView({
 
       {activeTab === 'customers' && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <CustomersView 
-            customers={customers}
-            isDark={isDark}
-            onAddCustomer={onAddCustomer}
-            onUpdateCustomer={onUpdateCustomer}
-            onDeleteCustomer={onDeleteCustomer}
-            onAddCashTransaction={addCashTransaction}
-          />
+          <Suspense fallback={<div className="p-12 text-center text-sm opacity-70">Cargando cartera de clientes...</div>}>
+            <CustomersView 
+              customers={customers}
+              isDark={isDark}
+              onAddCustomer={onAddCustomer}
+              onUpdateCustomer={onUpdateCustomer}
+              onDeleteCustomer={onDeleteCustomer}
+              onAddCashTransaction={addCashTransaction}
+            />
+          </Suspense>
         </motion.div>
       )}
 
       {activeTab === 'manager_excel' && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <ManagerCashCloseSheet
-            isDark={isDark}
-            currentUserProfile={currentUserProfile}
-            cashSessions={cashSessions}
-            cashTransactions={cashTransactions}
-            sales={sales}
-            orders={orders}
-            storeSettings={storeSettings}
-            formatPrice={formatPrice}
-            updateStoreSettings={updateStoreSettings}
-            addCashSession={addCashSession}
-            updateCashSession={updateCashSession}
-            addCashTransaction={addCashTransaction}
-            updateCashTransaction={updateCashTransaction}
-            deleteCashTransaction={deleteCashTransaction}
-          />
+          <Suspense fallback={<div className="p-12 text-center text-sm opacity-70">Cargando planilla de cierre...</div>}>
+            <ManagerCashCloseSheet
+              isDark={isDark}
+              currentUserProfile={currentUserProfile}
+              cashSessions={cashSessions}
+              cashTransactions={cashTransactions}
+              sales={sales}
+              orders={orders}
+              storeSettings={storeSettings}
+              formatPrice={formatPrice}
+              updateStoreSettings={updateStoreSettings}
+              addCashSession={addCashSession}
+              updateCashSession={updateCashSession}
+              addCashTransaction={addCashTransaction}
+              updateCashTransaction={updateCashTransaction}
+              deleteCashTransaction={deleteCashTransaction}
+            />
+          </Suspense>
         </motion.div>
       )}
 

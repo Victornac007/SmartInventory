@@ -35,6 +35,7 @@ export function PaymentModal({
   cart,
   paymentMethodsList,
   companyAgreements = [],
+  loyaltyCampaigns = [],
   isDark,
   storeSettings,
   customers,
@@ -56,7 +57,10 @@ export function PaymentModal({
       setEqualPartsCount(2);
       setCurrentEqualPart(1);
       setCustomAmount('');
-      setPendingCart(JSON.parse(JSON.stringify(cart)));
+      setPendingCart(cart.map(item => ({
+        ...item,
+        modifiers: item.modifiers ? item.modifiers.map(m => ({ ...m })) : undefined
+      })));
       setSelectedForPayment([]);
     }
   }, [isOpen, cart]);
@@ -93,51 +97,41 @@ export function PaymentModal({
   const selectedProductsTotal = useMemo(() => calcCartTotal(selectedForPayment), [selectedForPayment]);
 
   const handleSelectProduct = (item: CartItem, idx: number, addQty: number) => {
-     // Move quantity from pendingCart to selectedForPayment
-     const newPending = [...pendingCart];
-     const newSelected = [...selectedForPayment];
-     
-     const pendingItem = newPending[idx];
+     const pendingItem = pendingCart[idx];
      if (!pendingItem || pendingItem.quantity < addQty) return;
-     
-     pendingItem.quantity -= addQty;
-     if (pendingItem.quantity <= 0) {
-       newPending.splice(idx, 1);
-     }
-     
-     // Find if already in selected
-     const existingSelectedIdx = newSelected.findIndex(s => s.product.id === item.product.id && JSON.stringify(s.modifiers) === JSON.stringify(item.modifiers) && s.notes === item.notes);
-     if (existingSelectedIdx >= 0) {
-       newSelected[existingSelectedIdx].quantity += addQty;
-     } else {
-       newSelected.push({ ...item, quantity: addQty });
-     }
-     
+
+     const newPending = pendingItem.quantity - addQty <= 0
+       ? pendingCart.filter((_, i) => i !== idx)
+       : pendingCart.map((p, i) => i === idx ? { ...p, quantity: p.quantity - addQty } : p);
+
+     const itemModsKey = JSON.stringify(item.modifiers);
+     const existingSelectedIdx = selectedForPayment.findIndex(
+       s => s.product.id === item.product.id && JSON.stringify(s.modifiers) === itemModsKey && s.notes === item.notes
+     );
+     const newSelected = existingSelectedIdx >= 0
+       ? selectedForPayment.map((s, i) => i === existingSelectedIdx ? { ...s, quantity: s.quantity + addQty } : s)
+       : [...selectedForPayment, { ...item, quantity: addQty }];
+
      setPendingCart(newPending);
      setSelectedForPayment(newSelected);
   };
   
   const handleDeselectProduct = (item: CartItem, idx: number, removeQty: number) => {
-     // Move quantity from selectedForPayment to pendingCart
-     const newSelected = [...selectedForPayment];
-     const newPending = [...pendingCart];
-     
-     const selectedItem = newSelected[idx];
+     const selectedItem = selectedForPayment[idx];
      if (!selectedItem || selectedItem.quantity < removeQty) return;
-     
-     selectedItem.quantity -= removeQty;
-     if (selectedItem.quantity <= 0) {
-       newSelected.splice(idx, 1);
-     }
-     
-     // Find if already in pending
-     const existingPendingIdx = newPending.findIndex(p => p.product.id === item.product.id && JSON.stringify(p.modifiers) === JSON.stringify(item.modifiers) && p.notes === item.notes);
-     if (existingPendingIdx >= 0) {
-       newPending[existingPendingIdx].quantity += removeQty;
-     } else {
-       newPending.push({ ...item, quantity: removeQty });
-     }
-     
+
+     const newSelected = selectedItem.quantity - removeQty <= 0
+       ? selectedForPayment.filter((_, i) => i !== idx)
+       : selectedForPayment.map((s, i) => i === idx ? { ...s, quantity: s.quantity - removeQty } : s);
+
+     const itemModsKey = JSON.stringify(item.modifiers);
+     const existingPendingIdx = pendingCart.findIndex(
+       p => p.product.id === item.product.id && JSON.stringify(p.modifiers) === itemModsKey && p.notes === item.notes
+     );
+     const newPending = existingPendingIdx >= 0
+       ? pendingCart.map((p, i) => i === existingPendingIdx ? { ...p, quantity: p.quantity + removeQty } : p)
+       : [...pendingCart, { ...item, quantity: removeQty }];
+
      setSelectedForPayment(newSelected);
      setPendingCart(newPending);
   };
@@ -241,7 +235,10 @@ export function PaymentModal({
                       const confirm = window.confirm("Cambiar el modo de división reiniciará los pagos parciales ya registrados. ¿Continuar?");
                       if (!confirm) return;
                       setSubSales([]);
-                      setPendingCart(JSON.parse(JSON.stringify(cart)));
+                      setPendingCart(cart.map(item => ({
+        ...item,
+        modifiers: item.modifiers ? item.modifiers.map(m => ({ ...m })) : undefined
+      })));
                       setSelectedForPayment([]);
                     }
                     setSplitMode(tab.id as SplitMode);
@@ -400,7 +397,8 @@ export function PaymentModal({
               <PaymentForm 
                 amountToPay={currentAmountToPay}
                 paymentMethodsList={paymentMethodsList}
-                  companyAgreements={companyAgreements}
+                companyAgreements={companyAgreements}
+                loyaltyCampaigns={loyaltyCampaigns}
                 isDark={isDark}
                 storeSettings={storeSettings}
                 customers={customers}
@@ -526,8 +524,10 @@ function PaymentForm({
              // discount_percentage on the target product
              const targetItem = cart.find(i => i.product.id === campaign.targetProductId);
              if (targetItem) {
-                discountAmount = targetItem.product.price * (campaign.rewardValue / 100) * rewardsEarned;
-                label = `Descuento Fidelidad: ${campaign.rewardValue}%`;
+                const unitPrice = Number.isFinite(targetItem.product.price) ? (targetItem.product.price || 0) : 0;
+                const rewardPct = Number.isFinite(campaign.rewardValue) ? (campaign.rewardValue || 0) : 0;
+                discountAmount = unitPrice * (rewardPct / 100) * rewardsEarned;
+                label = `Descuento Fidelidad: ${rewardPct}%`;
              }
           }
           
@@ -625,9 +625,7 @@ function PaymentForm({
                         key={m.value}
                         type="button"
                         onClick={() => {
-                          const newSplits = [...splits];
-                          newSplits[idx].method = m.value;
-                          setSplits(newSplits);
+                          setSplits(prev => prev.map((s, i) => i === idx ? { ...s, method: m.value } : s));
                         }}
                         className={cn(
                           "py-2 px-3 rounded-lg text-xs font-bold transition-all border flex items-center gap-1.5 justify-center whitespace-nowrap",
@@ -666,18 +664,20 @@ function PaymentForm({
                           onChange={(e) => {
                             const agId = e.target.value || undefined;
                             const ag = companyAgreements.find(a => a.id === agId);
-                            const newSplits = [...splits];
-                            newSplits[idx].companyAgreementId = agId;
-                            if (ag?.agreementType === 'voucher') {
-                              newSplits[idx].voucherCount = newSplits[idx].voucherCount ?? 1;
-                              newSplits[idx].voucherValue = ag.voucherValue || 0;
-                              newSplits[idx].excessPolicy = ag.voucherExcessPolicy || 'customer_pays';
-                            } else {
-                              delete newSplits[idx].voucherCount;
-                              delete newSplits[idx].voucherValue;
-                              delete newSplits[idx].excessPolicy;
-                            }
-                            setSplits(newSplits);
+                            setSplits(prev => prev.map((s, i) => {
+                              if (i !== idx) return s;
+                              if (ag?.agreementType === 'voucher') {
+                                return {
+                                  ...s,
+                                  companyAgreementId: agId,
+                                  voucherCount: s.voucherCount ?? 1,
+                                  voucherValue: ag.voucherValue || 0,
+                                  excessPolicy: ag.voucherExcessPolicy || 'customer_pays',
+                                };
+                              }
+                              const { voucherCount: _vc, voucherValue: _vv, excessPolicy: _ep, ...rest } = s;
+                              return { ...rest, companyAgreementId: agId };
+                            }));
                           }}
                           className={cn(
                             "w-full p-2 text-sm font-bold rounded-lg border focus:outline-none", 
@@ -703,13 +703,12 @@ function PaymentForm({
                               value={vCount}
                               onChange={(e) => {
                                 const cnt = Math.max(0, parseInt(e.target.value) || 0);
-                                const newSplits = [...splits];
-                                newSplits[idx].voucherCount = cnt;
-                                newSplits[idx].voucherValue = vVal;
-                                if (selectedAg.voucherExcessPolicy !== 'company_absorbs') {
-                                  newSplits[idx].amount = Math.min(effectiveAmountToPay, vVal * cnt);
-                                }
-                                setSplits(newSplits);
+                                setSplits(prev => prev.map((s, i) => i === idx ? {
+                                  ...s,
+                                  voucherCount: cnt,
+                                  voucherValue: vVal,
+                                  ...(selectedAg.voucherExcessPolicy !== 'company_absorbs' ? { amount: Math.min(effectiveAmountToPay, vVal * cnt) } : {})
+                                } : s));
                               }}
                               className={cn("w-16 px-2 py-1 rounded border text-center font-mono font-bold", isDark ? "bg-black/30 border-white/20 text-white" : "bg-white border-gray-300 text-gray-900")}
                             />
@@ -722,12 +721,10 @@ function PaymentForm({
                             <button
                               type="button"
                               onClick={() => {
-                                const newSplits = [...splits];
-                                newSplits[idx].amount = covered;
-                                newSplits[idx].voucherCount = vCount;
-                                newSplits[idx].voucherValue = vVal;
-                                newSplits.push({ method: paymentMethodsList[0] || 'Efectivo', amount: excess });
-                                setSplits(newSplits);
+                                setSplits(prev => [
+                                  ...prev.map((s, i) => i === idx ? { ...s, amount: covered, voucherCount: vCount, voucherValue: vVal } : s),
+                                  { method: paymentMethodsList[0] || 'Efectivo', amount: excess }
+                                ]);
                               }}
                               className="w-full py-1.5 px-2 rounded-lg bg-brand-gold text-brand-blue-dark font-bold text-[11px] hover:brightness-105 cursor-pointer"
                             >
@@ -743,9 +740,8 @@ function PaymentForm({
                           type="text"
                           value={split.referenceCode || ''}
                           onChange={(e) => {
-                            const newSplits = [...splits];
-                            newSplits[idx].referenceCode = e.target.value || undefined;
-                            setSplits(newSplits);
+                            const val = e.target.value || undefined;
+                            setSplits(prev => prev.map((s, i) => i === idx ? { ...s, referenceCode: val } : s));
                           }}
                           placeholder="Ej. Nombre del trabajador"
                           className={cn(
@@ -768,9 +764,8 @@ function PaymentForm({
                     type="number"
                     value={split.amount || ''}
                     onChange={(e) => {
-                      const newSplits = [...splits];
-                      newSplits[idx].amount = parseInt(e.target.value) || 0;
-                      setSplits(newSplits);
+                      const val = Math.max(0, parseInt(e.target.value) || 0);
+                      setSplits(prev => prev.map((s, i) => i === idx ? { ...s, amount: val } : s));
                     }}
                     className={cn(
                       "w-full pl-7 pr-3 py-2 text-sm font-bold rounded-lg border focus:outline-none font-mono", 

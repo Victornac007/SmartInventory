@@ -167,20 +167,18 @@ export function OrderModal({
   });
 
   const handleToggleViewMode = () => {
-    setViewMode(prev => {
-      const nextMode: 'full' | 'compact' = prev === 'full' ? 'compact' : 'full';
-      try {
-        localStorage.setItem(ORDER_VIEW_MODE_STORAGE_KEY, nextMode);
-        if (nextMode === 'full' && modalWidthPref === 'compact') {
-          localStorage.setItem(ORDER_WIDTH_MODE_STORAGE_KEY, 'full');
-          setModalWidthPref('full');
-        }
-      } catch {}
-      onUpdateStoreSettings?.({
-        defaultOrderViewMode: nextMode,
-        ...(nextMode === 'full' && storeSettings?.modalWidthMode === 'compact' ? { modalWidthMode: 'full' } : {})
-      });
-      return nextMode;
+    const nextMode: 'full' | 'compact' = viewMode === 'full' ? 'compact' : 'full';
+    setViewMode(nextMode);
+    try {
+      localStorage.setItem(ORDER_VIEW_MODE_STORAGE_KEY, nextMode);
+      if (nextMode === 'full' && modalWidthPref === 'compact') {
+        localStorage.setItem(ORDER_WIDTH_MODE_STORAGE_KEY, 'full');
+        setModalWidthPref('full');
+      }
+    } catch {}
+    onUpdateStoreSettings?.({
+      defaultOrderViewMode: nextMode,
+      ...(nextMode === 'full' && storeSettings?.modalWidthMode === 'compact' ? { modalWidthMode: 'full' } : {})
     });
   };
 
@@ -323,33 +321,40 @@ export function OrderModal({
     });
   }, [restaurantProducts, searchTerm, selectedCategory, productSalesCount]);
 
-  const handleAddProduct = (product: Product, modifiers: OrderItemModifier[] = [], finalPrice: number = product.price || 0) => {
-    setItems(prev => {
-      let availableQty = 0;
-      if (product.isFixedStock) {
-        availableQty = product.currentStock;
-      } else if (product.recipe && product.recipe.length > 0) {
-         availableQty = Math.min(...product.recipe.map(r => {
-           const ing = products.find(ingr => ingr.id === r.productId);
-           return ing ? Math.floor(ing.currentStock / r.quantity) : 0;
-         }));
-      } else {
-         availableQty = 999;
-      }
+  const getAvailableQtyForProduct = (product: Product): number => {
+    if (product.isFixedStock) {
+      return product.currentStock;
+    }
+    if (product.recipe && product.recipe.length > 0) {
+      return Math.min(...product.recipe.map(r => {
+        const ing = products.find(ingr => ingr.id === r.productId);
+        return ing ? Math.floor(ing.currentStock / r.quantity) : 0;
+      }));
+    }
+    return 999;
+  };
 
-      const isCustomized = modifiers.length > 0;
-      
+  const handleAddProduct = (product: Product, modifiers: OrderItemModifier[] = [], finalPrice: number = product.price || 0) => {
+    const availableQty = getAvailableQtyForProduct(product);
+    const isCustomized = modifiers.length > 0;
+
+    if (!isCustomized) {
+      const existing = items.find(i => i.productId === product.id && (!i.notes || i.notes.trim() === '') && (!i.modifiers || i.modifiers.length === 0));
+      if (existing && existing.quantity + 1 > availableQty) {
+        alert('Stock insuficiente para añadir más unidades');
+        return;
+      }
+    }
+
+    setItems(prev => {
       if (!isCustomized) {
         const existing = prev.find(i => i.productId === product.id && (!i.notes || i.notes.trim() === '') && (!i.modifiers || i.modifiers.length === 0));
         if (existing) {
-          if (existing.quantity + 1 > availableQty) {
-             alert('Stock insuficiente para añadir más unidades');
-             return prev;
-          }
+          if (existing.quantity + 1 > availableQty) return prev;
           return prev.map(i => i === existing ? { ...i, quantity: i.quantity + 1 } : i);
         }
       }
-      
+
       return [...prev, { 
         productId: product.id, 
         name: product.name, 
@@ -366,33 +371,26 @@ export function OrderModal({
   const confirmAddItem = (quantity: number, notes: string, modifiers: OrderItemModifier[], finalPrice: number) => {
     if (!selectedProductToCustomize) return;
     const product = selectedProductToCustomize;
+    const availableQty = getAvailableQtyForProduct(product);
+    const isCustomized = notes.trim() !== '' || modifiers.length > 0;
+
+    if (!isCustomized) {
+      const existing = items.find(i => i.productId === product.id && (!i.notes || i.notes.trim() === '') && (!i.modifiers || i.modifiers.length === 0));
+      if (existing && existing.quantity + quantity > availableQty) {
+        alert('Stock insuficiente para añadir más unidades');
+        return;
+      }
+    }
 
     setItems(prev => {
-      let availableQty = 0;
-      if (product.isFixedStock) {
-        availableQty = product.currentStock;
-      } else if (product.recipe && product.recipe.length > 0) {
-         availableQty = Math.min(...product.recipe.map(r => {
-           const ing = products.find(ingr => ingr.id === r.productId);
-           return ing ? Math.floor(ing.currentStock / r.quantity) : 0;
-         }));
-      } else {
-         availableQty = 999;
-      }
-
-      const isCustomized = notes.trim() !== '' || modifiers.length > 0;
-      
       if (!isCustomized) {
         const existing = prev.find(i => i.productId === product.id && (!i.notes || i.notes.trim() === '') && (!i.modifiers || i.modifiers.length === 0));
         if (existing) {
-          if (existing.quantity + quantity > availableQty) {
-             alert('Stock insuficiente para añadir más unidades');
-             return prev;
-          }
+          if (existing.quantity + quantity > availableQty) return prev;
           return prev.map(i => i === existing ? { ...i, quantity: i.quantity + quantity } : i);
         }
       }
-      
+
       return [...prev, { 
         productId: product.id, 
         name: product.name, 
@@ -409,55 +407,39 @@ export function OrderModal({
   };
 
   const updateQuantity = (index: number, delta: number) => {
-    setItems(prev => {
-      const existingItem = prev[index];
-      if (!existingItem) return prev;
-      
-      const newQuantity = existingItem.quantity + delta;
-      
-      if (delta > 0) {
-         const p = products.find(prod => prod.id === existingItem.productId);
-         if (p) {
-            let availableQty = 0;
-            if (p.isFixedStock) {
-              availableQty = p.currentStock;
-            } else if (p.recipe && p.recipe.length > 0) {
-               availableQty = Math.min(...p.recipe.map(r => {
-                 const ing = products.find(ingr => ingr.id === r.productId);
-                 return ing ? Math.floor(ing.currentStock / r.quantity) : 0;
-               }));
-            } else {
-               availableQty = 999;
-            }
-            if (newQuantity > availableQty) {
-               alert('Stock insuficiente para añadir más unidades');
-               return prev;
-            }
-         }
-      }
+    const existingItem = items[index];
+    if (!existingItem) return;
+    const newQuantity = existingItem.quantity + delta;
 
-      // Check if user is trying to delete an already saved item
-      if (activeOrder && delta < 0) {
-        // Since we allow duplicate productIds for different modifiers, we need to handle permissions carefully.
-        // If they try to reduce, we should just check strictly.
-        const savedItemMatches = activeOrder.items.filter(i => i.productId === existingItem.productId);
-        const savedQuantity = savedItemMatches.reduce((sum, i) => sum + i.quantity, 0);
-        
-        // This is a naive check but works for the permission gate
-        if (savedQuantity > 0 && newQuantity < existingItem.quantity) {
-           const canDelete = hasPermission(userProfile, 'action_order_delete');
-           if (!canDelete) {
-             alert('No tienes permisos para eliminar o reducir productos que ya han sido comandados y enviados a cocina.');
-             return prev;
-           }
+    if (delta > 0) {
+      const p = products.find(prod => prod.id === existingItem.productId);
+      if (p && newQuantity > getAvailableQtyForProduct(p)) {
+        alert('Stock insuficiente para añadir más unidades');
+        return;
+      }
+    }
+
+    if (activeOrder && delta < 0) {
+      const savedItemMatches = activeOrder.items.filter(i => i.productId === existingItem.productId);
+      const savedQuantity = savedItemMatches.reduce((sum, i) => sum + i.quantity, 0);
+      if (savedQuantity > 0 && newQuantity < existingItem.quantity) {
+        const canDelete = hasPermission(userProfile, 'action_order_delete');
+        if (!canDelete) {
+          alert('No tienes permisos para eliminar o reducir productos que ya han sido comandados y enviados a cocina.');
+          return;
         }
       }
+    }
 
+    setItems(prev => {
+      const current = prev[index];
+      if (!current) return prev;
+      const nextQty = current.quantity + delta;
       const nextItems = [...prev];
-      if (newQuantity <= 0) {
+      if (nextQty <= 0) {
         nextItems.splice(index, 1);
       } else {
-        nextItems[index] = { ...existingItem, quantity: newQuantity };
+        nextItems[index] = { ...current, quantity: nextQty };
       }
       return nextItems;
     });

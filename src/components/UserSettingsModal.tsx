@@ -53,8 +53,6 @@ export function UserSettingsModal({
   onJoinTenant,
   initialTab = 'general'
 }: UserSettingsModalProps) {
-  if (!isOpen) return null;
-
   const [activeTab, setActiveTab] = React.useState<'general' | 'features' | 'subscription'>(initialTab);
 
   React.useEffect(() => {
@@ -71,6 +69,8 @@ export function UserSettingsModal({
   const [syncCodeStatus, setSyncCodeStatus] = React.useState<{ type: 'success' | 'error'; msg: string } | null>(null);
   const [isJoiningTenant, setIsJoiningTenant] = React.useState(false);
   const [copiedTenantCode, setCopiedTenantCode] = React.useState(false);
+
+  if (!isOpen) return null;
 
   const disabledModules = storeSettings?.disabledModules || [];
 

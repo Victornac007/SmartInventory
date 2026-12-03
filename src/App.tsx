@@ -101,7 +101,7 @@ const getTimeSafe = (dateStr?: string | null) => {
 const OrderModal = lazy(() => import('./components/OrderModal').then(m => ({ default: m.OrderModal })));
 const MenuView = lazy(() => import('./components/MenuView').then(m => ({ default: m.MenuView })));
 const KitchenView = lazy(() => import('./components/KitchenView').then(m => ({ default: m.KitchenView })));
-import { KitchenTicketModal } from './components/KitchenTicketModal';
+const KitchenTicketModal = lazy(() => import('./components/KitchenTicketModal').then(m => ({ default: m.KitchenTicketModal })));
 const PrinterSettings = lazy(() => import('./components/PrinterSettings').then(m => ({ default: m.PrinterSettings })));
 const UserSettingsModal = lazy(() => import('./components/UserSettingsModal').then(m => ({ default: m.UserSettingsModal })));
 const UserPermissionsModal = lazy(() => import('./components/UserPermissionsModal').then(m => ({ default: m.UserPermissionsModal })));
@@ -117,122 +117,8 @@ const DigitalSignageAdmin = lazy(() => import('./components/DigitalSignageAdmin'
 const DigitalSignageViewer = lazy(() => import('./components/DigitalSignageViewer').then(m => ({ default: m.DigitalSignageViewer })));
 const AgreementsView = lazy(() => import('./components/AgreementsView'));
 const LoyaltyCampaignsView = lazy(() => import('./components/LoyaltyCampaignsView').then(m => ({ default: m.LoyaltyCampaignsView })));
-import * as qz from 'qz-tray';
-
-// --- Initial Data ---
-const INITIAL_MOVEMENTS: StockMovement[] = [
-  { id: 'm1', productId: 'p1', date: '2026-05-10T10:00:00Z', type: 'Adjustment', quantity: 45, previousStock: 0, newStock: 45, note: 'Stock inicial' },
-  { id: 'm2', productId: 'p3', date: '2026-05-12T14:30:00Z', type: 'Out', quantity: 7, previousStock: 15, newStock: 8, note: 'Uso en cocina (Cena)' },
-];
-
-const INITIAL_CATEGORIES: Category[] = [
-  { id: 'cat1', name: 'Abarrotes' },
-  { id: 'cat2', name: 'Proteínas' },
-  { id: 'cat3', name: 'Bebidas' },
-  { id: 'cat4', name: 'Vegetales' },
-  { id: 'cat5', name: 'Lácteos' },
-  { id: 'cat6', name: 'Limpieza' },
-  { id: 'cat7', name: 'Insumos' },
-];
-
-const INITIAL_SUPPLIERS: Supplier[] = [
-  { id: 'sup1', name: 'Alimentos Central', contactName: 'Juan Pérez', phone: '+56912345678' },
-  { id: 'sup2', name: 'Carnes Premium', contactName: 'Marta Soto', phone: '+56987654321' },
-  { id: 'sup3', name: 'Distribuidora Global', contactName: 'Carlos Ruiz', phone: '+56955544433' },
-  { id: 'sup4', name: 'Campo Fresco', contactName: 'Ana Morales', phone: '+56944433322' },
-  { id: 'sup5', name: 'Dairy King', contactName: 'Luis Lagos', phone: '+56933322211' },
-  { id: 'sup6', name: 'Clean Solutions', contactName: 'Sergio Jara', phone: '+56922211100' },
-  { id: 'sup_castro', name: 'Distribuidora CASTRO', contactName: 'Ventas Castro', phone: '+56900000000' },
-  { id: 'sup_sanjorge', name: 'San Jorge', contactName: 'Ventas San Jorge', phone: '+56900000001' },
-  { id: 'sup_polo', name: 'Polo', contactName: 'Ventas Polo', phone: '+56900000002' },
-  { id: 'sup_agrosuper', name: 'Agrosuper', contactName: 'Ventas Agrosuper', phone: '+56900000003' },
-];
-
-const INITIAL_PRODUCTS: Product[] = [
-  { id: 'p1', name: 'Arroz Grado 1', categoryId: 'cat1', type: 'No perecedero', unit: 'Kg', minStock: 50, currentStock: 45, supplierId: 'sup1' },
-  { id: 'p2', name: 'Aceite Vegetal', categoryId: 'cat1', type: 'No perecedero', unit: 'L', minStock: 20, currentStock: 30, supplierId: 'sup1' },
-  { id: 'p3', name: 'Filete de Vacuno', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 15, currentStock: 8, supplierId: 'sup2' },
-  { id: 'p4', name: 'Vino Tinto Reserva', categoryId: 'cat3', type: 'No perecedero', unit: 'Botella', minStock: 24, currentStock: 10, supplierId: 'sup3' },
-  { id: 'p5', name: 'Tomate Larga Vida', categoryId: 'cat4', type: 'Perecedero', unit: 'Kg', minStock: 40, currentStock: 60, supplierId: 'sup4' },
-  { id: 'p6', name: 'Leche Entera 1L', categoryId: 'cat5', type: 'Perecedero', unit: 'Unid', minStock: 30, currentStock: 22, supplierId: 'sup5' },
-  { id: 'p7', name: 'Salmón Fresco', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 10, currentStock: 4, supplierId: 'sup2' },
-  { id: 'p8', name: 'Detergente Industrial', categoryId: 'cat6', type: 'No perecedero', unit: 'Galón', minStock: 10, currentStock: 3, supplierId: 'sup6' },
-  { id: 'p9', name: 'Servilletas Premium', categoryId: 'cat7', type: 'No perecedero', unit: 'Caja', minStock: 15, currentStock: 20, supplierId: 'sup1' },
-  { id: 'p10', name: 'Harina de Trigo', categoryId: 'cat1', type: 'No perecedero', unit: 'Kg', minStock: 100, currentStock: 120, supplierId: 'sup1' },
-  { id: 'p11', name: 'Pechuga de Pollo', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 30, currentStock: 12, supplierId: 'sup2' },
-  { id: 'p12', name: 'Queso Mantecoso', categoryId: 'cat5', type: 'Perecedero', unit: 'Kg', minStock: 10, currentStock: 15, supplierId: 'sup5' },
-  // Nuevos productos de CASTRO
-  { id: 'p_castro_1', name: 'Lomo', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 10, currentStock: 15, supplierId: 'sup_castro' },
-  { id: 'p_castro_2', name: 'Molida', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 20, currentStock: 25, supplierId: 'sup_castro' },
-  { id: 'p_castro_3', name: 'Posta Picada', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 15, currentStock: 18, supplierId: 'sup_castro' },
-  { id: 'p_castro_4', name: 'Posta Negra', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 10, currentStock: 12, supplierId: 'sup_castro' },
-  { id: 'p_castro_5', name: 'Hueso Carnudo', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 15, currentStock: 20, supplierId: 'sup_castro' },
-  { id: 'p_castro_6', name: 'Arrollado', categoryId: 'cat2', type: 'Perecedero', unit: 'Unid', minStock: 10, currentStock: 14, supplierId: 'sup_castro' },
-  { id: 'p_castro_7', name: 'Queso Mantecoso (Castro)', categoryId: 'cat5', type: 'Perecedero', unit: 'Kg', minStock: 10, currentStock: 15, supplierId: 'sup_castro' },
-  { id: 'p_castro_8', name: 'Queso Laminado', categoryId: 'cat5', type: 'Perecedero', unit: 'Kg', minStock: 5, currentStock: 8, supplierId: 'sup_castro' },
-  { id: 'p_castro_9', name: 'Manteca', categoryId: 'cat5', type: 'Perecedero', unit: 'Kg', minStock: 5, currentStock: 10, supplierId: 'sup_castro' },
-  { id: 'p_castro_10', name: 'Mantequilla', categoryId: 'cat5', type: 'Perecedero', unit: 'Kg', minStock: 5, currentStock: 12, supplierId: 'sup_castro' },
-  { id: 'p_castro_11', name: 'Porotos Verdes', categoryId: 'cat4', type: 'Perecedero', unit: 'Kg', minStock: 10, currentStock: 15, supplierId: 'sup_castro' },
-  { id: 'p_castro_12', name: 'Té', categoryId: 'cat1', type: 'No perecedero', unit: 'Caja', minStock: 20, currentStock: 30, supplierId: 'sup_castro' },
-  // Nuevos productos de San Jorge
-  { id: 'p_sanjorge_1', name: 'Jamón Pierna', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 5, currentStock: 8, supplierId: 'sup_sanjorge' },
-  { id: 'p_sanjorge_2', name: 'Jamón de Pavo', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 5, currentStock: 10, supplierId: 'sup_sanjorge' },
-  { id: 'p_sanjorge_3', name: 'Salchichas', categoryId: 'cat2', type: 'Perecedero', unit: 'Paquete', minStock: 20, currentStock: 25, supplierId: 'sup_sanjorge' },
-  { id: 'p_sanjorge_4', name: 'Mortadela Jamonada', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 5, currentStock: 7, supplierId: 'sup_sanjorge' },
-  { id: 'p_sanjorge_5', name: 'Paté', categoryId: 'cat2', type: 'Perecedero', unit: 'Unid', minStock: 15, currentStock: 22, supplierId: 'sup_sanjorge' },
-  { id: 'p_sanjorge_6', name: 'Chorizo', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 10, currentStock: 12, supplierId: 'sup_sanjorge' },
-  { id: 'p_sanjorge_7', name: 'Salame', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 3, currentStock: 5, supplierId: 'sup_sanjorge' },
-  // Nuevos productos de Polo
-  { id: 'p_polo_1', name: 'Salsa Ají', categoryId: 'cat7', type: 'No perecedero', unit: 'Unid', minStock: 5, currentStock: 10, supplierId: 'sup_polo' },
-  { id: 'p_polo_2', name: 'Americana', categoryId: 'cat7', type: 'No perecedero', unit: 'Unid', minStock: 5, currentStock: 8, supplierId: 'sup_polo' },
-  { id: 'p_polo_3', name: 'Ketchup', categoryId: 'cat7', type: 'No perecedero', unit: 'Unid', minStock: 10, currentStock: 15, supplierId: 'sup_polo' },
-  { id: 'p_polo_4', name: 'Mostaza', categoryId: 'cat7', type: 'No perecedero', unit: 'Unid', minStock: 10, currentStock: 14, supplierId: 'sup_polo' },
-  { id: 'p_polo_5', name: 'Sachet Ketchup', categoryId: 'cat7', type: 'No perecedero', unit: 'Caja', minStock: 5, currentStock: 12, supplierId: 'sup_polo' },
-  { id: 'p_polo_6', name: 'Sachet Mostaza', categoryId: 'cat7', type: 'No perecedero', unit: 'Caja', minStock: 5, currentStock: 10, supplierId: 'sup_polo' },
-  { id: 'p_polo_7', name: 'Sachet Ají', categoryId: 'cat7', type: 'No perecedero', unit: 'Caja', minStock: 5, currentStock: 9, supplierId: 'sup_polo' },
-  // Nuevos productos de Agrosuper
-  { id: 'p_agrosuper_1', name: 'Pechuga Entera (3 un/bolsa)', categoryId: 'cat2', type: 'Perecedero', unit: 'Bolsa', minStock: 5, currentStock: 10, supplierId: 'sup_agrosuper' },
-  { id: 'p_agrosuper_2', name: 'Trutro Corto (3 un/bolsa)', categoryId: 'cat2', type: 'Perecedero', unit: 'Bolsa', minStock: 5, currentStock: 10, supplierId: 'sup_agrosuper' },
-  { id: 'p_agrosuper_3', name: 'Carne de Cerdo (Chancho)', categoryId: 'cat2', type: 'Perecedero', unit: 'Kg', minStock: 10, currentStock: 20, supplierId: 'sup_agrosuper' },
-];
-
-// Hook para lector de código de barras
-function useBarcodeScanner(onScan: (barcode: string) => void) {
-  useEffect(() => {
-    let currentKeys = '';
-    let timeout: ReturnType<typeof setTimeout>;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT'
-      ) {
-        return;
-      }
-
-      if (e.key === 'Enter') {
-        if (currentKeys.length > 3) {
-          onScan(currentKeys);
-        }
-        currentKeys = '';
-        return;
-      }
-
-      if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
-        currentKeys += e.key;
-        clearTimeout(timeout);
-        timeout = setTimeout(() => {
-          currentKeys = '';
-        }, 50);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onScan]);
-}
+import { loadQzTray, isQzActive, withQzTimeout, withCrossTabPrintLock } from './services/printService';
+import { useBarcodeScanner, playBarcodeBeep } from './hooks/useBarcodeScanner';
 
 const SuperAdminDashboard = lazy(() => import('./components/SuperAdminDashboard').then(m => ({ default: m.SuperAdminDashboard })));
 const AuditLogsView = lazy(() => import('./components/AuditLogsView').then(m => ({ default: m.AuditLogsView })));
@@ -493,10 +379,11 @@ export default function App() {
 
   const [paymentMethod, setPaymentMethod] = useState<string>('Efectivo');
 
-  // Immediately map the settings to window so children read the latest value during this very render
-  if (storeSettings && storeSettings.currencyDecimals !== undefined) {
-    (window as any).appCurrencyDecimals = storeSettings.currencyDecimals;
-  }
+  useEffect(() => {
+    if (storeSettings && storeSettings.currencyDecimals !== undefined) {
+      (window as any).appCurrencyDecimals = storeSettings.currencyDecimals;
+    }
+  }, [storeSettings?.currencyDecimals]);
 
   useEffect(() => {
     if (paymentMethodsList.length > 0 && !paymentMethodsList.includes(paymentMethod)) {
@@ -510,7 +397,7 @@ export default function App() {
   // Synchronize ticket number dynamically with the highest ticket number in the database
   useEffect(() => {
     if (sales) {
-      const maxNo = sales.length > 0 ? Math.max(...sales.map(s => s.ticketNumber || 0)) : 0;
+      const maxNo = sales.reduce((max, s) => Math.max(max, s.ticketNumber || 0), 0);
       setTicketNumber(maxNo + 1);
     }
   }, [sales]);
@@ -523,8 +410,10 @@ export default function App() {
   const [editingTable, setEditingTable] = useState<Table | null>(null);
   const [activeTableForOrder, setActiveTableForOrder] = useState<{table: Table, order?: Order} | null>(null);
 
+  const [pendingMergedOrders, setPendingMergedOrders] = useState<Order[]>([]);
+
   const handleMergeAndPay = (tablesToMerge: Table[], ordersToMerge: Order[]) => {
-    // Combine items for cart
+    // Combine items for cart without prematurely marking orders as paid before payment confirms
     const newCartItems: CartItem[] = [];
     ordersToMerge.forEach(order => {
       order.items.forEach(item => {
@@ -538,10 +427,9 @@ export default function App() {
           });
         }
       });
-      // Optimistically mark as paid (like individual order pay)
-      updateOrder({ ...order, status: 'paid' });
     });
     
+    setPendingMergedOrders(ordersToMerge);
     setCart(newCartItems);
     setShowPaymentModal(true);
     showToast(`Unificando ${ordersToMerge.length} cuentas...`, 'info');
@@ -622,22 +510,8 @@ export default function App() {
   const [printerStatus, setPrinterStatus] = useState<'disconnected' | 'connected' | 'error'>('disconnected');
   const qzPrintMutexRef = useRef<Promise<any>>(Promise.resolve());
 
-  const withQzTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
-    return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`Timeout (${label})`)), ms);
-      promise
-        .then(val => {
-          clearTimeout(timer);
-          resolve(val);
-        })
-        .catch(err => {
-          clearTimeout(timer);
-          reject(err);
-        });
-    });
-  };
-
   const ensureQzConnected = async (): Promise<boolean> => {
+    const qz = await loadQzTray();
     if (!(window as any).__qzSecurityConfigured) {
       qz.security.setCertificatePromise((resolve) => {
         resolve("");
@@ -722,7 +596,8 @@ export default function App() {
       if (foundLegacy) printerName = foundLegacy.trim();
     }
 
-    if (!printerName && qz.websocket.isActive()) {
+    if (!printerName && isQzActive()) {
+      const qz = await loadQzTray();
       try {
         const defaultPrinter = await withQzTimeout(qz.printers.getDefault(), 3000, 'getDefault');
         if (defaultPrinter && String(defaultPrinter).trim()) {
@@ -961,6 +836,7 @@ export default function App() {
         group.combinedData.push(...jobData);
       }
 
+      const qz = await loadQzTray();
       const printerGroups = Array.from(byPrinter.values());
       for (let i = 0; i < printerGroups.length; i++) {
         const group = printerGroups[i];
@@ -1045,7 +921,7 @@ export default function App() {
 
   // Monitor cloud print jobs in real-time with atomic Firestore transaction claim so two devices/tabs NEVER print the same job twice
   useEffect(() => {
-    if (!(isCloudPrintServer || printerStatus === 'connected' || qz.websocket.isActive()) || !isModuleEnabled('printers') || !printJobs || printJobs.length === 0) return;
+    if (!(isCloudPrintServer || printerStatus === 'connected' || isQzActive()) || !isModuleEnabled('printers') || !printJobs || printJobs.length === 0) return;
 
     const pendingJobs = printJobs.filter(
       job =>
@@ -1060,10 +936,9 @@ export default function App() {
     const processJobs = async () => {
       const claimedJobs: PrintJob[] = [];
       for (const job of pendingJobs) {
-        if (!acquireCrossTabLock(job.id)) {
-          continue;
-        }
-        const claimed = await claimPrintJob(job.id, printStationIdRef.current);
+        const claimed = await withCrossTabPrintLock(job.id, printStationIdRef.current, () =>
+          claimPrintJob(job.id, printStationIdRef.current)
+        );
         if (claimed) {
           claimedJobs.push(job);
         }
@@ -1103,11 +978,12 @@ export default function App() {
     processJobs();
   }, [isCloudPrintServer, printerStatus, printJobs, storeSettings?.printSettings]);
 
-  // Auto-connect to QZ Tray on startup when printers module is enabled
+  // Auto-connect to QZ Tray on startup when printers module is enabled (dynamically loaded)
   useEffect(() => {
     if (!storeSettingsLoaded || !isModuleEnabled('printers')) return;
     const autoConnectQZ = async () => {
       try {
+        const qz = await loadQzTray();
         qz.security.setCertificatePromise((resolve) => resolve(""));
         qz.security.setSignaturePromise(() => (resolve) => resolve(""));
         
@@ -1132,8 +1008,9 @@ export default function App() {
 
   const openCashDrawer = async () => {
     if (storeSettings?.printSettings?.cashierOpenDrawer && storeSettings?.printSettings?.cashierPrinterName) {
-      if (qz.websocket.isActive()) {
+      if (isQzActive()) {
         try {
+          const qz = await loadQzTray();
           const printerName = storeSettings.printSettings.cashierPrinterName;
           const isIP = /^(\d{1,3}\.){3}\d{1,3}$/.test(printerName);
           const config = qz.configs.create(isIP ? { host: printerName, port: 9100 } : printerName);
@@ -1155,7 +1032,8 @@ export default function App() {
 
     const intervalId = setInterval(async () => {
       try {
-        if (!qz.websocket.isActive()) return;
+        if (!isQzActive()) return;
+        const qz = await loadQzTray();
         const ips = storeSettings.printSettings?.printers
           ?.map(p => p.name)
           .filter(n => typeof n === 'string' && /^(\d{1,3}\.){3}\d{1,3}$/.test(n)) || [];
@@ -1275,20 +1153,8 @@ export default function App() {
     }
     setScannerFlash(true);
     setTimeout(() => setScannerFlash(false), 500);
-    // Beep sound
-    try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const oscillator = audioCtx.createOscillator();
-      const gainNode = audioCtx.createGain();
-      oscillator.connect(gainNode);
-      gainNode.connect(audioCtx.destination);
-      oscillator.type = 'sine';
-      oscillator.frequency.value = 800;
-      gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
-      oscillator.start();
-      oscillator.stop(audioCtx.currentTime + 0.1);
-    } catch(e) { console.error(e); }
+    // Beep sound (singleton AudioContext)
+    playBarcodeBeep();
 
     const product = products.find(p => p.barcode === barcode || p.id === barcode);
     if (activeModule === 'pos') {
@@ -2634,15 +2500,15 @@ export default function App() {
               icon={<Package className="text-blue-500" />} 
               title="Total Productos" 
               value={products.length.toString()}
-              trend="+12%"
+              trend={`${categories.length} cat.`}
               isDark={isDark}
             />
             <StatCard 
               icon={<AlertTriangle className="text-red-500" />} 
               title="Stock Crítico" 
               value={criticalProducts.length.toString()}
-              trend={criticalProducts.length > 5 ? "+2" : "-1"}
-              trendColor={criticalProducts.length > 5 ? "red" : "green"}
+              trend={criticalProducts.length > 0 ? "Revisar" : "OK"}
+              trendColor={criticalProducts.length > 0 ? "red" : "green"}
               isDark={isDark}
             />
             <StatCard 
@@ -2654,7 +2520,7 @@ export default function App() {
             <StatCard 
               icon={<ArrowUpRight className="text-brand-gold" />} 
               title="Pedidos Pendientes" 
-              value="4" 
+              value={orders.filter(o => o.status === 'pending' || o.status === 'preparing').length.toString()} 
               isDark={isDark}
             />
           </div>
@@ -2796,7 +2662,7 @@ export default function App() {
                         <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
                         <span className="text-sm font-medium opacity-70">{item.name}</span>
                       </div>
-                      <span className="text-sm font-bold">{item.value} ({Math.round(item.value/products.length*100)}%)</span>
+                      <span className="text-sm font-bold">{item.value} ({products.length > 0 ? Math.round((item.value / products.length) * 100) : 0}%)</span>
                     </div>
                   ))}
                 </div>
@@ -3085,6 +2951,7 @@ export default function App() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -4327,13 +4194,20 @@ export default function App() {
                             <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Proveedor Verificado</p>
                           </div>
                           <div className={cn("pt-4 border-t h-12 flex items-center justify-between", isDark ? "border-white/5" : "border-gray-100")}>
-                            <p className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Siguiente Entrega:</p>
-                            <p className="text-xs font-bold">Lunes 18, May</p>
+                            <p className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Productos Asociados:</p>
+                            <p className="text-xs font-bold">{products.filter(p => p.supplierId === sup.id).length} ítems</p>
                           </div>
                         </div>
                       </div>
-                      <button className={cn("w-full mt-6 py-3 rounded-xl text-xs font-bold uppercase tracking-widest border transition-all", isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-100 border-gray-200 hover:bg-gray-200")}>
-                        Ver Historial de Pedidos
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchTerm(sup.name);
+                          setActiveModule('inventory');
+                        }}
+                        className={cn("w-full mt-6 py-3 rounded-xl text-xs font-bold uppercase tracking-widest border transition-all cursor-pointer", isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-100 border-gray-200 hover:bg-gray-200")}
+                      >
+                        Ver Productos del Proveedor
                       </button>
                     </div>
                   ))}
@@ -6650,7 +6524,7 @@ export default function App() {
 
               // Imprimir todas las secciones en un solo lote atómico (Cocina + Plancha juntas con corte individual)
               (async () => {
-                const isLocalPrintHost = isCloudPrintServer || printerStatus === 'connected' || qz.websocket.isActive();
+                const isLocalPrintHost = isCloudPrintServer || printerStatus === 'connected' || isQzActive();
 
                 // Si este dispositivo NO tiene QZ Tray conectado (ej. tablet/celular), enviar directo a la nube para que lo imprima la Caja Central una sola vez
                 if (!isLocalPrintHost) {
@@ -6713,7 +6587,7 @@ export default function App() {
             showToast("¡Imprimiendo precuenta por QZ Tray!", "info");
 
             (async () => {
-              const isLocalPrintHost = isCloudPrintServer || printerStatus === 'connected' || qz.websocket.isActive();
+              const isLocalPrintHost = isCloudPrintServer || printerStatus === 'connected' || isQzActive();
               if (!isLocalPrintHost) {
                 addPrintJob(receiptJob);
                 return;
@@ -6770,31 +6644,33 @@ export default function App() {
 
       {/* Kitchen Printer Trigger Modal */}
       {kitchenOrdersToPrint.length > 0 && (
-        <KitchenTicketModal
-          key={`${(kitchenOrdersToPrint[0] as any).printJobId || kitchenOrdersToPrint[0].order.id}-${kitchenOrdersToPrint[0].area || 'default'}-${kitchenOrdersToPrint[0].printerName || 'default'}`}
-          order={kitchenOrdersToPrint[0].order}
-          tableName={kitchenOrdersToPrint[0].tableName}
-          isDark={isDark}
-          autoPrint={true}
-          onClose={() => {
-            const firstJob = kitchenOrdersToPrint[0] as any;
-            if (!firstJob) return;
+        <Suspense fallback={null}>
+          <KitchenTicketModal
+            key={`${(kitchenOrdersToPrint[0] as any).printJobId || kitchenOrdersToPrint[0].order.id}-${kitchenOrdersToPrint[0].area || 'default'}-${kitchenOrdersToPrint[0].printerName || 'default'}`}
+            order={kitchenOrdersToPrint[0].order}
+            tableName={kitchenOrdersToPrint[0].tableName}
+            isDark={isDark}
+            autoPrint={true}
+            onClose={() => {
+              const firstJob = kitchenOrdersToPrint[0] as any;
+              if (!firstJob) return;
 
-            // Eliminar de Firestore de inmediato al completarse para mantener la cola vacía y ágil
-            if (Array.isArray(firstJob.printJobIds) && firstJob.printJobIds.length > 0) {
-              firstJob.printJobIds.forEach((id: string) => deletePrintJob(id));
-            } else if (firstJob.printJobId) {
-              deletePrintJob(firstJob.printJobId);
-            }
+              // Eliminar de Firestore de inmediato al completarse para mantener la cola vacía y ágil
+              if (Array.isArray(firstJob.printJobIds) && firstJob.printJobIds.length > 0) {
+                firstJob.printJobIds.forEach((id: string) => deletePrintJob(id));
+              } else if (firstJob.printJobId) {
+                deletePrintJob(firstJob.printJobId);
+              }
 
-            setKitchenOrdersToPrint(prev => prev.slice(1));
-          }}
-          storeSettings={storeSettings}
-          area={kitchenOrdersToPrint[0].area}
-          printerName={kitchenOrdersToPrint[0].printerName}
-          items={kitchenOrdersToPrint[0].items}
-          sections={(kitchenOrdersToPrint[0] as any).sections}
-        />
+              setKitchenOrdersToPrint(prev => prev.slice(1));
+            }}
+            storeSettings={storeSettings}
+            area={kitchenOrdersToPrint[0].area}
+            printerName={kitchenOrdersToPrint[0].printerName}
+            items={kitchenOrdersToPrint[0].items}
+            sections={(kitchenOrdersToPrint[0] as any).sections}
+          />
+        </Suspense>
       )}
 
       {/* Printer Settings */}
@@ -6964,7 +6840,10 @@ export default function App() {
                    tipAmount: subSale.tipAmount || 0,
                    documentType: subSale.billingType,
                    ...((subSale.billingType === 'factura' || subSale.customerData?.name) ? { customerData: subSale.customerData } : {})
-                 }, finalItems, products);
+                 }, finalItems, products, index === 0 ? pendingMergedOrders : undefined);
+                 if (index === 0 && pendingMergedOrders.length > 0) {
+                   setPendingMergedOrders([]);
+                 }
 
                  if (isModuleEnabled('agreements')) {
                    const agreementSplits = subSale.splits.filter(s => Boolean(s.companyAgreementId));

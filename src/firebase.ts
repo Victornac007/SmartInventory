@@ -11,7 +11,7 @@ setLogLevel('error');
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   ignoreUndefinedProperties: true,
-  experimentalForceLongPolling: true
+  experimentalAutoDetectLongPolling: true
 }, firebaseConfig.firestoreDatabaseId);
 
 export const auth = getAuth(app);
@@ -79,7 +79,9 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 
   if (isPermissionDenied) {
     console.error('Firestore Permission Error: ', JSON.stringify(errInfo));
-    throw new Error(JSON.stringify(errInfo));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('firestore-permission-error', { detail: errInfo }));
+    }
   } else {
     // For connection warnings, quota limits, or offline status, log nicely so the 
     // app remains robust and onSnapshot listeners can automatically reconnect.

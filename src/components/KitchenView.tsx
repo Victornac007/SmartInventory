@@ -46,20 +46,43 @@ export function KitchenView({ orders, tables, isDark, onUpdateOrderStatus, curre
 
   useEffect(() => {
     const currentPending = orders.filter(o => o.status === 'pending');
+    let alertTimer: ReturnType<typeof setTimeout> | undefined;
     
     if (currentPending.length > prevPendingCount.current) {
       const hasNew = currentPending.some(o => (Date.now() - new Date(o.createdAt).getTime()) < 15000);
       if (hasNew) {
         setIsAlerting(true);
+        // Local Web Audio chime (100% offline-ready, no external MP3 dependency)
         try {
-          const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-          audio.play().catch(() => {});
-        } catch (e) {}
+          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const nowSec = ctx.currentTime;
+            [880, 1174.66].forEach((freq, i) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, nowSec + i * 0.12);
+              gain.gain.setValueAtTime(0.18, nowSec + i * 0.12);
+              gain.gain.exponentialRampToValueAtTime(0.001, nowSec + i * 0.12 + 0.25);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(nowSec + i * 0.12);
+              osc.stop(nowSec + i * 0.12 + 0.26);
+            });
+            setTimeout(() => ctx.close().catch(() => {}), 700);
+          }
+        } catch (e) {
+          console.warn('KDS chime error:', e);
+        }
         
-        setTimeout(() => setIsAlerting(false), 4000);
+        alertTimer = setTimeout(() => setIsAlerting(false), 4000);
       }
     }
     prevPendingCount.current = currentPending.length;
+    return () => {
+      if (alertTimer) clearTimeout(alertTimer);
+    };
   }, [orders]);
 
   const activeOrdersRaw = useMemo(() => {
@@ -114,7 +137,8 @@ export function KitchenView({ orders, tables, isDark, onUpdateOrderStatus, curre
     return Array.from(map.values()).sort((a,b) => b.quantity - a.quantity);
   }, [activeOrders]);
 
-  const getTableName = (id: string) => tables.find(t => t.id === id)?.name || 'Mesa ?';
+  const tablesById = useMemo(() => new Map(tables.map(t => [t.id, t])), [tables]);
+  const getTableName = (id: string) => tablesById.get(id)?.name || 'Mesa ?';
 
   const formatElapsed = (isoStr: string) => {
     const min = Math.floor((now - new Date(isoStr).getTime()) / 60000);

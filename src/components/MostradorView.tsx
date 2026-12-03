@@ -313,6 +313,22 @@ export function MostradorView({
     }
   }, []);
 
+  const releaseWakeLockAndAudioKeepAlive = useCallback(async () => {
+    if (wakeLockSentinelRef.current) {
+      try {
+        await wakeLockSentinelRef.current.release();
+      } catch {}
+      wakeLockSentinelRef.current = null;
+    }
+    if (keepAliveAudioCtxRef.current) {
+      try {
+        await keepAliveAudioCtxRef.current.close();
+      } catch {}
+      keepAliveAudioCtxRef.current = null;
+    }
+    setWakeLockActive(false);
+  }, []);
+
   const toggleWakeLockMode = async () => {
     const next = !wakeLockEnabled;
     setWakeLockEnabled(next);
@@ -321,13 +337,7 @@ export function MostradorView({
       await requestWakeLockAndAudioKeepAlive();
       playAlertChime('15m');
     } else {
-      if (wakeLockSentinelRef.current) {
-        try {
-          await wakeLockSentinelRef.current.release();
-        } catch {}
-        wakeLockSentinelRef.current = null;
-      }
-      setWakeLockActive(false);
+      await releaseWakeLockAndAudioKeepAlive();
     }
   };
 
@@ -343,8 +353,9 @@ export function MostradorView({
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      releaseWakeLockAndAudioKeepAlive();
     };
-  }, [wakeLockEnabled, requestWakeLockAndAudioKeepAlive]);
+  }, [wakeLockEnabled, requestWakeLockAndAudioKeepAlive, releaseWakeLockAndAudioKeepAlive]);
 
   // Modal state for creating a new order with schedule/delivery details
   const [showNewOrderModal, setShowNewOrderModal] = useState(false);
@@ -410,14 +421,14 @@ export function MostradorView({
     return orders
       .filter(
         o =>
-          takeawayTables.some(t => t.id === o.tableId) ||
+          tableMap.has(o.tableId) ||
           o.tableId.startsWith('takeaway_') ||
           o.serviceMode === 'delivery' ||
           o.serviceMode === 'pickup' ||
           o.serviceMode === 'counter'
       )
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [orders, takeawayTables]);
+  }, [orders, tableMap]);
 
   // Status filter first
   const statusFilteredOrders = useMemo(() => {

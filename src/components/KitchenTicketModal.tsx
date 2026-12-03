@@ -568,7 +568,7 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
 
         {/* Paper Ticket Content */}
         <div className={cn(
-          "font-mono leading-tight mx-auto print:mx-0 print:max-w-none text-black bg-white rounded-lg p-4 print:p-0 flex-1 min-h-0 overflow-y-auto w-full",
+          "kitchen-ticket-print-area font-mono leading-tight mx-auto print:mx-0 print:max-w-none text-black bg-white rounded-lg p-4 print:p-0 flex-1 min-h-0 overflow-y-auto w-full",
           printConfig.paperSize === '80mm' ? "max-w-[80mm]" : "max-w-[58mm]"
         )}>
           {printConfig.kitchenBlocks.map(block => renderBlock(block))}
