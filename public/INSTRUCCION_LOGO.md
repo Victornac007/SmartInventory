@@ -1,0 +1,1 @@
+Por favor, carga el archivo de imagen que has adjuntado en el chat directamente dentro de la carpeta `public` y nómbralo exactamente como `logo.png`. La aplicación está configurada para recortar automáticamente la mitad correspondiente dependiendo del tema seleccionado.

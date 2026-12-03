@@ -1,0 +1,1627 @@
+import React, { useState, useMemo } from 'react';
+import { motion } from 'motion/react';
+import { hasRole } from '../lib/permissions';
+import { cn } from '../lib/utils';
+import { Wallet, Landmark, TrendingUp, TrendingDown, HandCoins, AlertCircle, Plus, Users, Download, Percent, BarChart3, PieChartIcon, CircleDollarSign, BookOpen, FileSpreadsheet } from 'lucide-react';
+import { Sale, StoreSettings, CashSession, CashTransaction, UserProfile, Product, OperatingExpense, Category, Customer, Order } from '../types';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Legend, ComposedChart } from 'recharts';
+import { PaginationWrapper } from './PaginationWrapper';
+import { SubscriptionPaywall } from './SubscriptionPaywall';
+import { CustomersView } from './CustomersView';
+import { ManagerCashCloseSheet } from './ManagerCashCloseSheet';
+
+interface FinanceViewProps {
+  isDark: boolean;
+  sales: Sale[];
+  products: Product[];
+  categories: Category[];
+  storeSettings: StoreSettings;
+  cashSessions: CashSession[];
+  cashTransactions: CashTransaction[];
+  operatingExpenses: OperatingExpense[];
+  currentUserProfile: UserProfile | null;
+  formatPrice: (p: number) => string;
+  updateStoreSettings: (settings: Partial<StoreSettings>) => void;
+  addCashSession: (s: CashSession) => void;
+  updateCashSession: (s: CashSession) => void;
+  addCashTransaction: (t: CashTransaction) => void;
+  updateCashTransaction?: (t: CashTransaction) => void;
+  deleteCashTransaction?: (id: string) => void;
+  addOperatingExpense: (o: OperatingExpense) => void;
+  deleteOperatingExpense: (id: string) => void;
+  plans?: any[];
+  currentTenant?: any;
+  updateTenant?: (id: string, updates: any) => void;
+  isAdmin?: boolean;
+  customers: Customer[];
+  onAddCustomer: (c: Customer) => void;
+  onUpdateCustomer: (c: Customer) => void;
+  onDeleteCustomer: (id: string) => void;
+  orders: Order[];
+}
+
+export function FinanceView({
+  isDark,
+  sales,
+  products,
+  categories,
+  storeSettings,
+  cashSessions,
+  cashTransactions,
+  operatingExpenses,
+  currentUserProfile,
+  formatPrice,
+  updateStoreSettings,
+  addCashSession,
+  updateCashSession,
+  addCashTransaction,
+  updateCashTransaction,
+  deleteCashTransaction,
+  addOperatingExpense,
+  deleteOperatingExpense,
+  plans = [],
+  currentTenant,
+  updateTenant,
+  isAdmin = false,
+  customers,
+  onAddCustomer,
+  onUpdateCustomer,
+  onDeleteCustomer,
+  orders
+}: FinanceViewProps) {
+  const [activeTab, setActiveTab] = useState<'kpis' | 'cash_drawer' | 'manager_excel' | 'reports' | 'tips' | 'cogs' | 'opex' | 'analytics' | 'customers'>('manager_excel');
+  const [closeSessionError, setCloseSessionError] = useState<string | null>(null);
+
+  // Calculemos las proyecciones en base a los registros reales en Firestore
+  const projections = useMemo(() => {
+    if (sales.length === 0) {
+      return {
+        dailyAverage: 0,
+        weeklyAverage: 0,
+        biweeklyAverage: 0,
+        monthlyAverage: 0,
+        daysCount: 0
+      };
+    }
+
+    // Agrupar ventas por día (YYYY-MM-DD) para saber cuántos días reales de operación tenemos
+    const salesByDay: Record<string, number> = {};
+    sales.forEach(sale => {
+      const day = sale.date.split('T')[0];
+      salesByDay[day] = (salesByDay[day] || 0) + sale.totalAmount;
+    });
+
+    const totalSalesAmount = sales.reduce((sum, s) => sum + s.totalAmount, 0);
+    const uniqueDaysWithSales = Object.keys(salesByDay).length;
+
+    // Si no hay días de venta, evitamos dividir por cero
+    const daysCount = uniqueDaysWithSales || 1;
+    const dailyAverage = totalSalesAmount / daysCount;
+
+    return {
+      dailyAverage,
+      weeklyAverage: dailyAverage * 7,
+      biweeklyAverage: dailyAverage * 15,
+      monthlyAverage: dailyAverage * 30,
+      daysCount
+    };
+  }, [sales]);
+
+  // Provide sorted sales (memoized)
+  const sortedSales = useMemo(() => {
+    return [...sales].sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [sales]);
+
+  const exportFiscalSummary = () => {
+    // Generate CSV data from sales
+    const header = "Fecha,Documento,RUT_Cliente,Razon_Social,Folio/Ticket,Usuario,Metodo,Neto(Local),IVA(Retenido),Total(Bruto)\n";
+    const rows = sortedSales.map(s => {
+      const docType = s.documentType || 'boleta';
+      const custTax = s.customerData?.taxId || '';
+      const custName = (s.customerData?.name || '').replace(/,/g, ' ');
+      return `${new Date(s.date).toLocaleString()},${docType},${custTax},${custName},#${s.ticketNumber},${s.userName || 'Desconocido'},${s.paymentMethod},${s.netAmount},${s.taxAmount},${s.totalAmount}`;
+    }).join("\n");
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `Libro_Ventas_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const isSuperAdmin = hasRole(currentUserProfile, 'superadmin');
+  const taxPercentage = storeSettings.taxPercentage || 0;
+
+  // Active session
+  const currentSession = cashSessions.find(s => s.status === 'open');
+
+  const currentPlan = plans?.find(p => p.id === currentTenant?.planId) || plans?.[0] || {
+    hasCashControl: false,
+    hasOpexAndCashflow: false,
+    hasProAnalytics: false,
+    hasElectronicBilling: false
+  };
+
+  // KPI Calculations (memoized)
+  const totalBruto = useMemo(() => sales.reduce((acc, s) => acc + s.totalAmount, 0), [sales]);
+  const totalIVA = useMemo(() => sales.reduce((acc, s) => acc + s.taxAmount, 0), [sales]);
+  const totalNeto = useMemo(() => totalBruto - totalIVA, [totalBruto, totalIVA]);
+
+  // Ventas de Hoy en Vivo (Administración)
+  const todayLiveSales = useMemo(() => {
+    const todayStr = new Date().toISOString().split('T')[0]; // "YYYY-MM-DD"
+    // También soportar coincidencia de fecha local para ser absolutamente robustos
+    const localTodayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
+    
+    return sales.filter(s => {
+      const saleDateStr = s.date.split('T')[0];
+      return saleDateStr === todayStr || saleDateStr === localTodayStr;
+    });
+  }, [sales]);
+
+  const todayLiveTotal = useMemo(() => {
+    return todayLiveSales.reduce((sum, s) => sum + s.totalAmount, 0);
+  }, [todayLiveSales]);
+
+  const todayLiveSalesByMethod = useMemo(() => {
+    const counts: Record<string, number> = {};
+    todayLiveSales.forEach(s => {
+      const method = s.paymentMethod || 'Efectivo';
+      counts[method] = (counts[method] || 0) + s.totalAmount;
+    });
+    return counts;
+  }, [todayLiveSales]);
+
+  // Tips Calculations (memoized)
+  const totalTips = useMemo(() => sales.reduce((acc, s) => acc + (s.tipAmount || 0), 0), [sales]);
+  const totalTipsEfectivo = useMemo(() => sales.filter(s => s.paymentMethod === 'Efectivo').reduce((acc, s) => acc + (s.tipAmount || 0), 0), [sales]);
+  const totalTipsTarjeta = useMemo(() => totalTips - totalTipsEfectivo, [totalTips, totalTipsEfectivo]);
+
+  // Breakdown of sales by payment method
+  const paymentMethodsBreakdown = useMemo(() => {
+    const methods = storeSettings?.paymentMethods && storeSettings.paymentMethods.length > 0
+      ? storeSettings.paymentMethods
+      : ['Efectivo', 'Tarjeta', 'Para Llevar', 'Transferencia'];
+
+    const results: Record<string, { total: number; count: number }> = {};
+    
+    // Initialize
+    methods.forEach(m => {
+      results[m] = { total: 0, count: 0 };
+    });
+
+    // Accumulate
+    sales.forEach(sale => {
+      const method = sale.paymentMethod || 'Efectivo';
+      if (!results[method]) {
+        results[method] = { total: 0, count: 0 };
+      }
+      results[method].total += sale.totalAmount || 0;
+      results[method].count += 1;
+    });
+
+    return Object.entries(results).map(([method, data]) => ({
+      method,
+      total: data.total,
+      count: data.count
+    }));
+  }, [sales, storeSettings?.paymentMethods]);
+
+  // Recent Sales Line Chart (memoized)
+  const chartData = useMemo(() => {
+    const salesByDate: Record<string, { date: string; Total: number; dateValue: Date }> = {};
+    sales.forEach(s => {
+      const dStr = s.date.split('T')[0];
+      if (!salesByDate[dStr]) {
+        salesByDate[dStr] = { date: dStr.split('-').slice(1).join('/'), Total: 0, dateValue: new Date(s.date) };
+      }
+      salesByDate[dStr].Total += s.totalAmount;
+    });
+
+    return Object.values(salesByDate)
+      .sort((a, b) => a.dateValue.getTime() - b.dateValue.getTime())
+      .slice(-14);
+  }, [sales]);
+
+  // Cash Drawer Handlers
+  const handleOpenDrawer = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!currentUserProfile) return;
+    const formData = new FormData(e.currentTarget);
+    const amount = Number(formData.get('amount'));
+    
+    addCashSession({
+      id: `session_${Date.now()}`,
+      openedAt: new Date().toISOString(),
+      openedBy: currentUserProfile.id,
+      openedByName: currentUserProfile.email,
+      openingAmount: amount,
+      status: 'open'
+    });
+    e.currentTarget.reset();
+  };
+
+  const handleWithdrawal = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!currentUserProfile || !currentSession) return;
+    const formData = new FormData(e.currentTarget);
+    const amount = Number(formData.get('amount'));
+    const reason = formData.get('reason') as string;
+
+    addCashTransaction({
+      id: `tx_${Date.now()}`,
+      sessionId: currentSession.id,
+      type: 'expense',
+      amount,
+      reason,
+      date: new Date().toISOString(),
+      userId: currentUserProfile.id,
+      userName: currentUserProfile.email
+    });
+    e.currentTarget.reset();
+  };
+
+  const handleCloseDrawer = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!currentUserProfile || !currentSession) return;
+    setCloseSessionError(null);
+
+    // Validar si existen pedidos abiertos/sin cobrar
+    const openOrders = orders ? orders.filter(o => o.status !== 'paid') : [];
+    if (openOrders.length > 0) {
+      setCloseSessionError(`No se puede cerrar la caja. Aún existen ${openOrders.length} pedido(s) abierto(s) o pendiente(s) de cobro (en mesas o mostrador).`);
+      return;
+    }
+
+    const formData = new FormData(e.currentTarget);
+    const countedCash = Number(formData.get('countedCash'));
+
+    // Calcular ventas en efectivo durante la sesión
+    const sessionSales = sales.filter(s => s.date >= currentSession.openedAt && s.paymentMethod === 'Efectivo');
+    const reportedSalesCash = sessionSales.reduce((sum, s) => sum + s.totalAmount, 0);
+
+    const sessionExpenses = cashTransactions
+      .filter(t => t.sessionId === currentSession.id && t.type === 'expense')
+      .reduce((sum, t) => sum + t.amount, 0);
+
+    const expectedCash = currentSession.openingAmount + reportedSalesCash - sessionExpenses;
+    const variance = countedCash - expectedCash;
+
+    try {
+      await updateCashSession({
+        ...currentSession,
+        closedAt: new Date().toISOString(),
+        closedBy: currentUserProfile.id,
+        closedByName: currentUserProfile.email,
+        closingAmount: countedCash,
+        reportedSalesCash,
+        totalExpenses: sessionExpenses,
+        variance,
+        status: 'closed'
+      });
+    } catch (err: any) {
+      setCloseSessionError(err?.message || 'Error al realizar el cierre de caja.');
+    }
+  };
+
+  // Paginator for history
+  const [sessionPage, setSessionPage] = useState(1);
+  const SESSIONS_PER_PAGE = 5;
+  const closedSessions = useMemo(() => {
+    return cashSessions
+      .filter(s => s.status === 'closed')
+      .sort((a, b) => new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime());
+  }, [cashSessions]);
+  const maxSessionPage = Math.ceil(closedSessions.length / SESSIONS_PER_PAGE) || 1;
+  const paginatedSessions = useMemo(() => {
+    return closedSessions.slice((sessionPage - 1) * SESSIONS_PER_PAGE, sessionPage * SESSIONS_PER_PAGE);
+  }, [closedSessions, sessionPage]);
+
+  return (
+    <motion.div 
+      key="finances"
+      initial={{ opacity: 0, scale: 0.98 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.98 }}
+      className="space-y-6"
+    >
+      {/* Panel de Monitoreo en Vivo de Hoy (Solo para Administradores) */}
+      {(currentUserProfile?.role === 'admin' || currentUserProfile?.role === 'superadmin' || isAdmin) && (
+        <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+          <div className="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1 bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 rounded-full text-[10px] font-bold tracking-wider uppercase animate-pulse">
+            <span className="w-1.5 h-1.5 bg-amber-600 dark:bg-amber-400 rounded-full"></span>
+            En Vivo (Hoy)
+          </div>
+          
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+            <div>
+              <h3 className="font-display font-bold text-lg flex items-center gap-2">
+                <CircleDollarSign className="text-brand-gold" size={20} />
+                Monitoreo en Tiempo Real (Administración)
+              </h3>
+              <p className={cn("text-xs mt-1", isDark ? "text-slate-300" : "text-slate-600")}>
+                Resumen instantáneo de todos los cobros concretados durante el día actual ({new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}), sin importar si la caja del turno se ha cerrado o sigue abierta.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className={cn("p-4 rounded-2xl border flex flex-col justify-between", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
+              <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Total Recaudado Hoy</span>
+              <p className="text-2xl font-bold font-mono text-brand-gold mt-1">
+                {formatPrice(todayLiveTotal)}
+              </p>
+              <span className={cn("text-xs mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Suma total de cobros realizados</span>
+            </div>
+
+            <div className={cn("p-4 rounded-2xl border flex flex-col justify-between", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
+              <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Transacciones Cobradas</span>
+              <p className="text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-1">
+                {todayLiveSales.length} {todayLiveSales.length === 1 ? 'Venta' : 'Ventas'}
+              </p>
+              <span className={cn("text-xs mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Frecuencia de clientes atendidos</span>
+            </div>
+
+            <div className={cn("p-4 rounded-2xl border flex flex-col justify-between", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
+              <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Desglose por Métodos de Pago</span>
+              <div className="space-y-1 mt-2">
+                {Object.keys(todayLiveSalesByMethod).length === 0 ? (
+                  <p className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>Ningún cobro registrado aún</p>
+                ) : (
+                  Object.entries(todayLiveSalesByMethod).map(([method, amount]) => (
+                    <div key={method} className="flex justify-between text-xs">
+                      <span className={isDark ? "text-slate-300" : "text-slate-600"}>{method}:</span>
+                      <span className="font-bold font-mono">{formatPrice(amount)}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2 border-b border-gray-200 dark:border-white/10 mb-6 pb-3">
+        <button 
+          onClick={() => setActiveTab('manager_excel')}
+          className={cn(
+            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
+            activeTab === 'manager_excel' 
+              ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20" 
+              : "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+          )}
+        >
+          <FileSpreadsheet size={16} />
+          <span>Cierre de Caja Encargado (Excel)</span>
+        </button>
+        <button 
+          onClick={() => setActiveTab('cash_drawer')}
+          className={cn(
+            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
+            activeTab === 'cash_drawer' 
+              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
+              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
+          )}
+        >
+          <Wallet size={16} />
+          <span>Ajuste de Caja</span>
+        </button>
+        <button 
+          onClick={() => setActiveTab('kpis')}
+          className={cn(
+            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
+            activeTab === 'kpis' 
+              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
+              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
+          )}
+        >
+          <TrendingUp size={16} />
+          <span>Métricas y Configuración</span>
+        </button>
+        <button 
+          onClick={() => setActiveTab('reports')}
+          className={cn(
+            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
+            activeTab === 'reports' 
+              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
+              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
+          )}
+        >
+          <Landmark size={16} />
+          <span>Reportes y Auditoría</span>
+        </button>
+        <button 
+          onClick={() => setActiveTab('tips')}
+          className={cn(
+            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
+            activeTab === 'tips' 
+              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
+              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
+          )}
+        >
+          <HandCoins size={16} />
+          <span>Propinas (Tips)</span>
+        </button>
+        <button 
+          onClick={() => setActiveTab('cogs')}
+          className={cn(
+            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
+            activeTab === 'cogs' 
+              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
+              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
+          )}
+        >
+          <Percent size={16} />
+          <span>COGS & Rentabilidad</span>
+        </button>
+        <button 
+          onClick={() => setActiveTab('opex')}
+          className={cn(
+            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
+            activeTab === 'opex' 
+              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
+              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
+          )}
+        >
+          <TrendingDown size={16} />
+          <span>OPEX & Flujo Neto</span>
+        </button>
+        <button 
+          onClick={() => setActiveTab('analytics')}
+          className={cn(
+            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
+            activeTab === 'analytics' 
+              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
+              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
+          )}
+        >
+          <PieChartIcon size={16} />
+          <span>Analítica Pro</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('customers')}
+          className={cn(
+            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
+            activeTab === 'customers' 
+              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
+              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
+          )}
+        >
+          <BookOpen size={16} />
+          <span>Cartera de Clientes</span>
+        </button>
+      </div>
+
+      {activeTab === 'customers' && (
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+          <CustomersView 
+            customers={customers}
+            isDark={isDark}
+            onAddCustomer={onAddCustomer}
+            onUpdateCustomer={onUpdateCustomer}
+            onDeleteCustomer={onDeleteCustomer}
+            onAddCashTransaction={addCashTransaction}
+          />
+        </motion.div>
+      )}
+
+      {activeTab === 'manager_excel' && (
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+          <ManagerCashCloseSheet
+            isDark={isDark}
+            currentUserProfile={currentUserProfile}
+            cashSessions={cashSessions}
+            cashTransactions={cashTransactions}
+            sales={sales}
+            orders={orders}
+            storeSettings={storeSettings}
+            formatPrice={formatPrice}
+            updateStoreSettings={updateStoreSettings}
+            addCashSession={addCashSession}
+            updateCashSession={updateCashSession}
+            addCashTransaction={addCashTransaction}
+            updateCashTransaction={updateCashTransaction}
+            deleteCashTransaction={deleteCashTransaction}
+          />
+        </motion.div>
+      )}
+
+      {activeTab === 'cash_drawer' && (
+        !currentPlan.hasCashControl ? (
+          <SubscriptionPaywall 
+            isDark={isDark}
+            featureName="Control de Arqueo y Turnos"
+            featureDescription="Gestione aperturas y cierres de caja ciegos, registre egresos de turno y audite descuadraraturas de efectivo en tiempo real para evitar pérdida de dinero o robos hormiga."
+            requiredPlan="Pro"
+            currentTenant={currentTenant}
+            plans={plans}
+            onUpdateTenant={updateTenant!}
+            isAdmin={isAdmin}
+          />
+        ) : (
+        <div className="space-y-6">
+          {!currentSession ? (
+            <div className={cn("p-8 rounded-3xl border flex flex-col items-center text-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className="w-16 h-16 rounded-full bg-brand-gold/20 flex items-center justify-center text-brand-gold mb-4">
+                <HandCoins size={32} />
+              </div>
+              <h3 className="font-display font-bold text-2xl mb-2">Apertura de Caja</h3>
+              <p className={cn("text-sm mb-6 max-w-md", isDark ? "text-slate-300" : "text-slate-600")}>Ingresa el monto inicial o fondo fijo disponible en caja antes de comenzar a operar.</p>
+              
+              <form onSubmit={handleOpenDrawer} className="w-full max-w-sm space-y-4">
+                <div>
+                  <label className={cn("block text-sm font-bold mb-1", isDark ? "text-slate-200" : "text-slate-700")}>Monto de Apertura</label>
+                  <input 
+                    name="amount"
+                    type="number"
+                    step="any"
+                    required
+                    min={0}
+                    className={cn("w-full px-4 py-3 text-lg font-bold rounded-xl border focus:outline-none focus:border-brand-gold", isDark ? "bg-black/30 border-white/10 text-white" : "bg-gray-50 border-gray-200 text-gray-900")}
+                    placeholder="0.00"
+                  />
+                </div>
+                <button type="submit" className="w-full py-3 bg-brand-gold text-brand-blue-dark font-bold rounded-xl hover:scale-[1.02] active:scale-95 transition-all">
+                  Abrir Turno
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Egresos de Turno */}
+              <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className="flex items-center gap-3 mb-6">
+                  <HandCoins className="text-red-700 dark:text-red-400" />
+                  <h3 className="font-display font-bold text-lg">Egresos de Turno (Retiros)</h3>
+                </div>
+                
+                <form onSubmit={handleWithdrawal} className="space-y-4 mb-8">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-200" : "text-slate-700")}>Monto a retirar</label>
+                      <input 
+                        name="amount"
+                        type="number"
+                        step="any"
+                        required
+                        min={0.01}
+                        className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-black/30 border-white/10 text-white" : "bg-gray-50 border-gray-200 text-gray-900")}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div>
+                      <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-200" : "text-slate-700")}>Motivo (Hielo, Insumo)</label>
+                      <input 
+                        name="reason"
+                        type="text"
+                        required
+                        className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-black/30 border-white/10 text-white" : "bg-gray-50 border-gray-200 text-gray-900")}
+                        placeholder="Ej: Compra de Hielo"
+                      />
+                    </div>
+                  </div>
+                  <button type="submit" className="w-full py-2 bg-red-100 dark:bg-red-500/15 text-red-700 dark:text-red-300 font-bold rounded-lg hover:bg-red-200 dark:hover:bg-red-500/25 transition-all text-sm">
+                    Registrar Egreso
+                  </button>
+                </form>
+
+                <div className="space-y-2">
+                  <h4 className={cn("text-xs font-bold uppercase tracking-widest mb-2", isDark ? "text-slate-300" : "text-slate-600")}>Retiros Recientes</h4>
+                  {cashTransactions.filter(t => t.sessionId === currentSession.id && t.type === 'expense').length === 0 ? (
+                    <p className={cn("text-sm text-center py-4", isDark ? "text-slate-300" : "text-slate-600")}>No hay egresos registrados</p>
+                  ) : (
+                    cashTransactions.filter(t => t.sessionId === currentSession.id && t.type === 'expense').map(tx => (
+                      <div key={tx.id} className={cn("p-3 rounded-lg border flex justify-between items-center", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
+                        <div>
+                          <p className="text-sm font-bold">{tx.reason}</p>
+                          <p className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>{new Date(tx.date).toLocaleTimeString()} - {tx.userName}</p>
+                        </div>
+                        <p className="text-sm font-bold text-red-700 dark:text-red-400">-{formatPrice(tx.amount)}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Cierre de Caja */}
+              <div className={cn("p-6 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className="flex items-center gap-3 mb-6">
+                  <AlertCircle className="text-brand-gold" />
+                  <h3 className="font-display font-bold text-lg">Cierre de Caja (X/Z Report)</h3>
+                </div>
+                
+                {closeSessionError && (
+                  <div className="mb-4 p-3.5 bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-300 rounded-xl text-sm font-bold flex items-center gap-2">
+                    <AlertCircle size={16} />
+                    <span>{closeSessionError}</span>
+                  </div>
+                )}
+
+                <div className="flex-1">
+                  <div className={cn("space-y-3 mb-6 text-sm", isDark ? "text-slate-200" : "text-slate-700")}>
+                    <div className="flex justify-between">
+                      <span>Fondo Inicial:</span>
+                      <span className="font-mono font-bold">{formatPrice(currentSession.openingAmount)}</span>
+                    </div>
+                    <div className="flex justify-between text-brand-gold font-semibold">
+                      <span>Ventas en Efectivo (POS):</span>
+                      <span className="font-mono">
+                        +{formatPrice(sales.filter(s => s.date >= currentSession.openedAt && s.paymentMethod === 'Efectivo').reduce((sum, s) => sum + s.totalAmount, 0))}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
+                      <span>Ingresos / Abonos Efectivo:</span>
+                      <span className="font-mono">
+                        +{formatPrice(cashTransactions.filter(t => t.sessionId === currentSession.id && t.type === 'income' && (!t.paymentMethod || t.paymentMethod === 'Efectivo')).reduce((sum, t) => sum + t.amount, 0))}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-red-700 dark:text-red-400 font-semibold">
+                      <span>Total Egresos:</span>
+                      <span className="font-mono">
+                        -{formatPrice(cashTransactions.filter(t => t.sessionId === currentSession.id && t.type === 'expense').reduce((sum, t) => sum + t.amount, 0))}
+                      </span>
+                    </div>
+                    <div className="flex justify-between font-bold text-base pt-2 border-t border-gray-200 dark:border-white/10">
+                      <span>Efectivo Esperado:</span>
+                      <span className="font-mono">
+                        {formatPrice(
+                          currentSession.openingAmount + 
+                          sales.filter(s => s.date >= currentSession.openedAt && s.paymentMethod === 'Efectivo').reduce((sum, s) => sum + s.totalAmount, 0) +
+                          cashTransactions.filter(t => t.sessionId === currentSession.id && t.type === 'income' && (!t.paymentMethod || t.paymentMethod === 'Efectivo')).reduce((sum, t) => sum + t.amount, 0) - 
+                          cashTransactions.filter(t => t.sessionId === currentSession.id && t.type === 'expense').reduce((sum, t) => sum + t.amount, 0)
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleCloseDrawer} className="space-y-4">
+                    <div>
+                      <label className={cn("block text-sm font-bold mb-1", isDark ? "text-slate-200" : "text-slate-700")}>Efectivo Físico Contado</label>
+                      <input 
+                        name="countedCash"
+                        type="number"
+                        step="any"
+                        required
+                        className={cn("w-full px-4 py-3 text-lg font-bold rounded-xl border focus:outline-none focus:border-brand-gold", isDark ? "bg-black/30 border-white/10 text-white" : "bg-gray-50 border-gray-200 text-gray-900")}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <button type="submit" className="w-full py-3 bg-brand-gold text-brand-blue-dark font-bold rounded-xl hover:scale-[1.02] active:scale-95 transition-all">
+                      Cerrar Turno y Calcular
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Ingresos y Abonos de Convenios / Otros */}
+          {(() => {
+            const incomeTxs = cashTransactions
+              .filter(t => t.type === 'income')
+              .slice()
+              .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+            const totalIncomes = incomeTxs.reduce((s, t) => s + t.amount, 0);
+            return (
+              <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <div>
+                    <h3 className="font-display font-bold text-lg">Ingresos por Abonos y Convenios</h3>
+                    <p className={cn("text-xs", isDark ? "text-slate-400" : "text-slate-600")}>
+                      Liquidaciones y pagos parciales registrados desde Empresas en Convenio o caja.
+                    </p>
+                  </div>
+                  <div className="text-right font-mono tabular-nums">
+                    <span className={cn("text-xs block", isDark ? "text-slate-400" : "text-slate-500")}>Total Recaudado</span>
+                    <strong className="text-lg text-emerald-600 dark:text-emerald-400">+{formatPrice(totalIncomes)}</strong>
+                  </div>
+                </div>
+                {incomeTxs.length === 0 ? (
+                  <p className={cn("text-sm text-center py-4", isDark ? "text-slate-400" : "text-slate-500")}>
+                    No hay abonos ni ingresos adicionales registrados aún.
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto custom-scrollbar">
+                    {incomeTxs.slice(0, 20).map(tx => (
+                      <div key={tx.id} className={cn("p-3 rounded-xl border flex justify-between items-center gap-3", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold truncate">{tx.reason}</p>
+                          <p className={cn("text-xs", isDark ? "text-slate-400" : "text-slate-600")}>
+                            {new Date(tx.date).toLocaleString('es-CL')} · {tx.paymentMethod || 'Efectivo'} · {tx.userName || 'Sistema'}
+                          </p>
+                        </div>
+                        <p className="text-sm font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 shrink-0">
+                          +{formatPrice(tx.amount)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Historial de Turnos */}
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <h3 className="font-display font-bold text-lg mb-4">Historial de Turnos</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gray-200 dark:border-white/10 text-left">
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Fecha</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Apertura</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Cierre</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Ventas Efec.</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Egresos</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Descuadre</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 dark:divide-white/5">
+                  {paginatedSessions.map((session) => (
+                    <tr key={session.id}>
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        <div className="font-bold">{new Date(session.openedAt).toLocaleDateString()}</div>
+                        <div className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>{session.openedByName}</div>
+                      </td>
+                      <td className="py-3 pr-4 font-mono">{formatPrice(session.openingAmount)}</td>
+                      <td className="py-3 pr-4 font-mono">{session.closingAmount !== undefined ? formatPrice(session.closingAmount) : '-'}</td>
+                      <td className="py-3 pr-4 font-mono text-brand-gold">+{formatPrice(session.reportedSalesCash || 0)}</td>
+                      <td className="py-3 pr-4 font-mono text-red-700 dark:text-red-400">-{formatPrice(session.totalExpenses || 0)}</td>
+                      <td className="py-3 font-mono">
+                        {session.variance !== undefined ? (
+                          <span className={session.variance > 0 ? "text-emerald-700 dark:text-emerald-400 font-bold" : session.variance < 0 ? "text-red-700 dark:text-red-400 font-bold" : (isDark ? "text-slate-300" : "text-slate-600")}>
+                            {session.variance > 0 ? '+' : ''}{formatPrice(session.variance)}
+                          </span>
+                        ) : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                  {paginatedSessions.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay turnos cerrados todavía.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              
+              {maxSessionPage > 1 && (
+                <div className="flex justify-between items-center mt-4">
+                  <button 
+                    onClick={() => setSessionPage(p => Math.max(1, p - 1))}
+                    disabled={sessionPage === 1}
+                    className={cn("px-3 py-1.5 text-sm font-bold rounded-lg border disabled:opacity-40 transition-colors", isDark ? "bg-white/10 border-white/15 text-white hover:bg-white/20" : "bg-gray-100 border-gray-300 text-gray-800 hover:bg-gray-200")}
+                  >
+                    Anterior
+                  </button>
+                  <span className={cn("text-sm font-medium", isDark ? "text-slate-300" : "text-slate-600")}>Página {sessionPage} de {maxSessionPage}</span>
+                  <button 
+                    onClick={() => setSessionPage(p => Math.min(maxSessionPage, p + 1))}
+                    disabled={sessionPage === maxSessionPage}
+                    className={cn("px-3 py-1.5 text-sm font-bold rounded-lg border disabled:opacity-40 transition-colors", isDark ? "bg-white/10 border-white/15 text-white hover:bg-white/20" : "bg-gray-100 border-gray-300 text-gray-800 hover:bg-gray-200")}
+                  >
+                    Siguiente
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        )
+      )}
+
+      {activeTab === 'kpis' && (
+        <div className="space-y-6">
+          {/* Configuration */}
+          {isSuperAdmin && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+              <div className={cn("p-6 rounded-3xl border flex items-center justify-between gap-4", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div>
+                  <h3 className="font-display font-bold text-lg">Configuración de Impuestos</h3>
+                  <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>El porcentaje definido se aplicará a todas las nuevas ventas.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold">IVA:</span>
+                  <input 
+                    type="number" 
+                    defaultValue={taxPercentage}
+                    onBlur={(e) => updateStoreSettings({ taxPercentage: Number(e.target.value) })}
+                    className={cn("w-20 px-3 py-2 text-center font-bold rounded-lg border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
+                  />
+                  <span className="font-bold">%</span>
+                </div>
+              </div>
+              <div className={cn("p-6 rounded-3xl border flex items-center justify-between gap-4", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div>
+                  <h3 className="font-display font-bold text-lg">Formato de Moneda</h3>
+                  <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>Cantidad de decimales para mostrar en precios.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold">Decimales:</span>
+                  <select
+                    value={storeSettings.currencyDecimals ?? 0}
+                    onChange={(e) => updateStoreSettings({ currencyDecimals: Number(e.target.value) })}
+                    className={cn("w-20 px-3 py-2 text-center font-bold rounded-lg border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
+                  >
+                    <option value={0}>0</option>
+                    <option value={1}>1</option>
+                    <option value={2}>2</option>
+                  </select>
+                </div>
+              </div>
+              <div className={cn("md:col-span-2 p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                 <h3 className="font-display font-bold text-lg mb-4">Datos Legales para Facturación Electrónica</h3>
+                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                   <div>
+                     <label className={cn("text-xs font-bold uppercase tracking-widest mb-1 block", isDark ? "text-slate-300" : "text-slate-600")}>RUT / NIT (Identificador Fiscal)</label>
+                     <input
+                       type="text"
+                       defaultValue={storeSettings.taxId || ''}
+                       onBlur={(e) => updateStoreSettings({ taxId: e.target.value })}
+                       placeholder="Ej: 76.123.456-K"
+                       className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
+                     />
+                   </div>
+                   <div>
+                     <label className={cn("text-xs font-bold uppercase tracking-widest mb-1 block", isDark ? "text-slate-300" : "text-slate-600")}>Razón Social</label>
+                     <input
+                       type="text"
+                       defaultValue={storeSettings.legalName || ''}
+                       onBlur={(e) => updateStoreSettings({ legalName: e.target.value })}
+                       className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
+                     />
+                   </div>
+                   <div>
+                     <label className={cn("text-xs font-bold uppercase tracking-widest mb-1 block", isDark ? "text-slate-300" : "text-slate-600")}>Giro Comercial (Actividad Económica)</label>
+                     <input
+                       type="text"
+                       defaultValue={storeSettings.taxActivity || ''}
+                       onBlur={(e) => updateStoreSettings({ taxActivity: e.target.value })}
+                       className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
+                     />
+                   </div>
+                   <div>
+                     <label className={cn("text-xs font-bold uppercase tracking-widest mb-1 block", isDark ? "text-slate-300" : "text-slate-600")}>Dirección Matriz</label>
+                     <input
+                       type="text"
+                       defaultValue={storeSettings.legalAddress || ''}
+                       onBlur={(e) => updateStoreSettings({ legalAddress: e.target.value })}
+                       className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
+                     />
+                   </div>
+                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* Scorecards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("flex items-center gap-3 mb-2", isDark ? "text-slate-200" : "text-slate-700")}>
+                <Wallet size={20} className="text-brand-gold" />
+                <span className="font-bold text-sm uppercase tracking-widest">Cartera del Local</span>
+              </div>
+              <div>
+                <p className="text-3xl font-bold font-mono tracking-tighter text-brand-gold mb-1">
+                  {formatPrice(totalNeto)}
+                </p>
+                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Ganancia Neta Real (Sin IVA)</p>
+              </div>
+            </div>
+            
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className="flex items-center gap-3 mb-2">
+                <Landmark size={20} className="text-blue-700 dark:text-blue-400" />
+                <span className="font-bold text-sm uppercase tracking-widest text-blue-700 dark:text-blue-400">Cartera de IVA</span>
+              </div>
+              <div>
+                <p className="text-3xl font-bold font-mono tracking-tighter text-blue-700 dark:text-blue-400 mb-1">
+                  {formatPrice(totalIVA)}
+                </p>
+                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Retención Fiscal Acumulada</p>
+              </div>
+            </div>
+
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className="flex items-center gap-3 mb-2">
+                <TrendingUp size={20} className="text-emerald-700 dark:text-emerald-400" />
+                <span className="font-bold text-sm uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Ingresos Totales</span>
+              </div>
+              <div>
+                <p className="text-3xl font-bold font-mono tracking-tighter text-emerald-700 dark:text-emerald-400 mb-1">
+                  {formatPrice(totalBruto)}
+                </p>
+                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Monto Bruto Recaudado</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Chart */}
+          <div className={cn("p-6 rounded-3xl border h-96", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <h3 className={cn("font-bold mb-6", isDark ? "text-slate-200" : "text-slate-700")}>Tendencia de Ingresos Brutos (Últimos 14 días)</h3>
+            <ResponsiveContainer width="100%" height="80%">
+              <LineChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)"} />
+                <XAxis dataKey="date" stroke={isDark ? "rgba(255,255,255,0.65)" : "rgba(15,23,42,0.7)"} fontSize={12} />
+                <YAxis stroke={isDark ? "rgba(255,255,255,0.65)" : "rgba(15,23,42,0.7)"} fontSize={12} tickFormatter={(val) => formatPrice(val)} width={80} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: isDark ? '#1a1f2e' : '#fff', borderRadius: '12px', border: 'none', color: isDark ? '#fff' : '#000', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                  formatter={(value: number) => formatPrice(value)}
+                  labelStyle={{ fontWeight: 'bold', marginBottom: '8px' }}
+                />
+                <Line type="monotone" dataKey="Total" stroke="#FBBF24" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* Proyecciones de Rendimiento Financiero */}
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className="flex items-center gap-2 mb-2">
+              <TrendingUp className="text-brand-gold" size={20} />
+              <h3 className="font-display font-bold text-lg">Proyecciones y Estimación de Rendimiento</h3>
+            </div>
+            <p className={cn("text-sm mb-6", isDark ? "text-slate-300" : "text-slate-600")}>
+              Proyección aproximada del rendimiento del restaurante basada en {projections.daysCount} {projections.daysCount === 1 ? 'día' : 'días'} con registros de ventas reales en el sistema.
+            </p>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className={cn("p-4 rounded-2xl border", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
+                <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Estimado Diario</span>
+                <p className="text-xl font-bold font-mono text-brand-gold mt-1">
+                  {formatPrice(projections.dailyAverage)}
+                </p>
+                <span className={cn("text-xs block mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Ingreso promedio por día</span>
+              </div>
+              <div className={cn("p-4 rounded-2xl border", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
+                <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Estimado Semanal</span>
+                <p className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-1">
+                  {formatPrice(projections.weeklyAverage)}
+                </p>
+                <span className={cn("text-xs block mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Proyección para 7 días</span>
+              </div>
+              <div className={cn("p-4 rounded-2xl border", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
+                <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Estimado Quincenal</span>
+                <p className="text-xl font-bold font-mono text-blue-700 dark:text-blue-400 mt-1">
+                  {formatPrice(projections.biweeklyAverage)}
+                </p>
+                <span className={cn("text-xs block mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Proyección para 15 días</span>
+              </div>
+              <div className={cn("p-4 rounded-2xl border", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
+                <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Estimado Mensual</span>
+                <p className="text-xl font-bold font-mono text-purple-700 dark:text-purple-400 mt-1">
+                  {formatPrice(projections.monthlyAverage)}
+                </p>
+                <span className={cn("text-xs block mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Proyección para 30 días</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'reports' && (
+        !currentPlan.hasElectronicBilling ? (
+          <SubscriptionPaywall 
+            isDark={isDark}
+            featureName="Facturación Electrónica y Libro de Ventas"
+            featureDescription="Exporte su libro de ventas y facturación para contabilidad, genere reportes validados por el SII y gestione los montos retenidos o declarables centralizadamente."
+            requiredPlan="Premium"
+            currentTenant={currentTenant}
+            plans={plans}
+            onUpdateTenant={updateTenant!}
+            isAdmin={isAdmin}
+          />
+        ) : (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-display font-bold text-2xl">Libro de Ventas y Auditoría</h2>
+              <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>Listado detallado de todas las transacciones realizadas.</p>
+            </div>
+            <button 
+              onClick={exportFiscalSummary}
+              className="flex items-center gap-2 px-4 py-2 bg-brand-gold text-brand-blue-dark font-bold rounded-lg hover:scale-105 transition-transform"
+            >
+              <Download size={18} />
+              Exportar CSV
+            </button>
+          </div>
+
+          {/* Resumen de Ventas por Medio de Pago (Administración) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {paymentMethodsBreakdown.map((item, index) => {
+              let methodColor = "text-blue-700 dark:text-blue-400 bg-blue-500/10 border-blue-500/25";
+              let textHighlightColor = "text-blue-700 dark:text-blue-400";
+              if (item.method.toLowerCase().includes('tarjeta')) {
+                methodColor = "text-purple-700 dark:text-purple-400 bg-purple-500/10 border-purple-500/25";
+                textHighlightColor = "text-purple-700 dark:text-purple-400";
+              }
+              if (item.method.toLowerCase().includes('transferencia')) {
+                methodColor = "text-cyan-700 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/25";
+                textHighlightColor = "text-cyan-700 dark:text-cyan-400";
+              }
+              if (item.method.toLowerCase().includes('llevar')) {
+                methodColor = "text-orange-700 dark:text-orange-400 bg-orange-500/10 border-orange-500/25";
+                textHighlightColor = "text-orange-700 dark:text-orange-400";
+              }
+              if (item.method.toLowerCase().includes('efectivo')) {
+                methodColor = "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/25";
+                textHighlightColor = "text-emerald-700 dark:text-emerald-400";
+              }
+
+              return (
+                <div 
+                  key={index} 
+                  className={cn(
+                    "p-5 rounded-3xl border flex flex-col justify-between transition-all hover:scale-[1.02]", 
+                    isDark ? "bg-white/5 text-white" : "bg-white text-gray-900 shadow-sm",
+                    methodColor
+                  )}
+                >
+                  <span className="text-[10px] items-center font-bold tracking-widest uppercase flex gap-1.5">
+                    <CircleDollarSign size={14} />
+                    {item.method}
+                  </span>
+                  <div className="mt-3">
+                    <span className={cn("text-2xl font-bold font-mono block", textHighlightColor)}>{formatPrice(item.total)}</span>
+                    <span className={cn("text-[10px] font-medium block mt-1", isDark ? "text-slate-300" : "text-slate-600")}>{item.count} transacciones</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gray-200 dark:border-white/10 text-left">
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Fecha y Hora</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Documento</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>RUT / Cliente</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Total Bruto</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Método</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 dark:divide-white/5">
+                  {sortedSales.slice(0, 100).map((sale) => (
+                    <tr key={sale.id} className="hover:bg-black/5 dark:hover:bg-white/5">
+                      <td className="py-3 pr-4 whitespace-nowrap">
+                        <div className="font-bold">{new Date(sale.date).toLocaleDateString()}</div>
+                        <div className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>{new Date(sale.date).toLocaleTimeString()}</div>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <span className="capitalize font-bold text-brand-blue dark:text-brand-gold">
+                          {sale.documentType || 'Boleta'}
+                        </span>
+                        <div className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>#{sale.ticketNumber} • {sale.userName}</div>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <div className="font-bold">{sale.customerData?.taxId || '-'}</div>
+                        <div className={cn("text-xs truncate max-w-[150px]", isDark ? "text-slate-300" : "text-slate-600")}>{sale.customerData?.name || ''}</div>
+                      </td>
+                      <td className="py-3 pr-4 font-mono font-bold text-lg">
+                        {formatPrice(sale.totalAmount)}
+                      </td>
+                      <td className="py-3 pr-4">
+                        <span className={cn(
+                          "px-2 py-1 rounded-md text-[10px] font-bold uppercase",
+                          (sale.paymentMethod || '').toLowerCase().includes('tarjeta') ? "bg-purple-500/15 text-purple-700 dark:text-purple-400" :
+                          (sale.paymentMethod || '').toLowerCase().includes('transferencia') ? "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400" :
+                          (sale.paymentMethod || '').toLowerCase().includes('llevar') ? "bg-orange-500/15 text-orange-700 dark:text-orange-400" :
+                          "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                        )}>
+                          {sale.paymentMethod}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  {sortedSales.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay ventas registradas.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            {sortedSales.length > 100 && (
+              <p className={cn("text-center text-xs mt-4", isDark ? "text-slate-300" : "text-slate-600")}>Mostrando últimas 100 transacciones. Descargue el CSV para ver el listado total.</p>
+            )}
+          </div>
+        </div>
+        )
+      )}
+
+      {activeTab === 'tips' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className="flex items-center gap-3 mb-2">
+                <Users size={20} className="text-brand-gold" />
+                <span className="font-bold text-sm uppercase tracking-widest text-brand-gold">Total Propinas</span>
+              </div>
+              <div>
+                <p className="text-3xl font-bold font-mono tracking-tighter text-brand-gold mb-1">
+                  {formatPrice(totalTips)}
+                </p>
+                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Acumulado global</p>
+              </div>
+            </div>
+            
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className="flex items-center gap-3 mb-2">
+                <HandCoins size={20} className="text-emerald-700 dark:text-emerald-400" />
+                <span className="font-bold text-sm uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Propinas en Efectivo</span>
+              </div>
+              <div>
+                <p className="text-3xl font-bold font-mono tracking-tighter text-emerald-700 dark:text-emerald-400 mb-1">
+                  {formatPrice(totalTipsEfectivo)}
+                </p>
+                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Recaudadas en billetes</p>
+              </div>
+            </div>
+
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className="flex items-center gap-3 mb-2">
+                <Landmark size={20} className="text-blue-700 dark:text-blue-400" />
+                <span className="font-bold text-sm uppercase tracking-widest text-blue-700 dark:text-blue-400">Propinas en Tarjeta</span>
+              </div>
+              <div>
+                <p className="text-3xl font-bold font-mono tracking-tighter text-blue-700 dark:text-blue-400 mb-1">
+                  {formatPrice(totalTipsTarjeta)}
+                </p>
+                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Por dispersar a staff</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Listado de propinas por mesero */}
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-display font-bold text-lg">Distribución de Propinas por Mesero</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gray-200 dark:border-white/10 text-left">
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Usuario / Mesero</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Total Generado</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>En Tarjeta (Pendiente)</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>En Efectivo</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200 dark:divide-white/5">
+                  {Array.from(new Set(sales.filter(s => (s.tipAmount || 0) > 0).map(s => s.userName || 'Usuario Desconocido'))).map(userName => {
+                    const userSales = sales.filter(s => (s.userName || 'Usuario Desconocido') === userName && (s.tipAmount || 0) > 0);
+                    const userTotal = userSales.reduce((sum, s) => sum + (s.tipAmount || 0), 0);
+                    const userCash = userSales.filter(s => s.paymentMethod === 'Efectivo').reduce((sum, s) => sum + (s.tipAmount || 0), 0);
+                    const userCard = userTotal - userCash;
+
+                    return (
+                      <tr key={userName}>
+                        <td className="py-4 font-bold">{userName}</td>
+                        <td className="py-4 font-mono text-brand-gold">{formatPrice(userTotal)}</td>
+                        <td className="py-4 font-mono text-blue-700 dark:text-blue-400">{formatPrice(userCard)}</td>
+                        <td className="py-4 font-mono text-emerald-700 dark:text-emerald-400">{formatPrice(userCash)}</td>
+                      </tr>
+                    );
+                  })}
+                  {sales.filter(s => (s.tipAmount || 0) > 0).length === 0 && (
+                    <tr>
+                      <td colSpan={4} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay propinas registradas.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'cogs' && (
+        !currentPlan.hasOpexAndCashflow ? (
+          <SubscriptionPaywall 
+            isDark={isDark}
+            featureName="COGS y Rentabilidad"
+            featureDescription="Visualice el Costo de los Bienes Vendidos (COGS), analice rentabilidad por producto e identifique áreas clave donde optimizar el menú."
+            requiredPlan="Pro"
+            currentTenant={currentTenant}
+            plans={plans}
+            onUpdateTenant={updateTenant!}
+            isAdmin={isAdmin}
+          />
+        ) : (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-display font-bold text-2xl">Costo de Ventas e Inventario (COGS)</h2>
+              <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>Análisis de rentabilidad por producto basado en los costos de proveedores.</p>
+            </div>
+          </div>
+
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gray-200 dark:border-white/10 text-left">
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Plato / Producto</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Unidades Vendidas</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Costo Unit. (Proveedor)</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Precio Unit. (Promedio)</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Ingreso Total</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Costo Total (COGS)</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Margen de Contribución</th>
+                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-white/5">
+                  {(() => {
+                    // Group sales by product
+                    const stats: Record<string, { name: string, qty: number, revenue: number, cost: number }> = {};
+                    sales.forEach(s => {
+                      s.items.forEach(item => {
+                        if (!stats[item.productId]) {
+                          // Find product to get the latest cost
+                          const prod = products.find(p => p.id === item.productId);
+                          stats[item.productId] = {
+                            name: item.name,
+                            qty: 0,
+                            revenue: 0,
+                            cost: prod?.cost || 0
+                          };
+                        }
+                        stats[item.productId].qty += item.quantity;
+                        stats[item.productId].revenue += item.price * item.quantity;
+                      });
+                    });
+
+                    const rows = Object.values(stats).sort((a, b) => b.revenue - a.revenue);
+
+                    if (rows.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={8} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay ventas registradas para analizar el costo.</td>
+                        </tr>
+                      );
+                    }
+
+                    return rows.map(r => {
+                      const avgPrice = r.revenue / r.qty;
+                      const totalCogs = r.qty * r.cost;
+                      const margin = r.revenue - totalCogs;
+                      const marginPercent = r.revenue > 0 ? (margin / r.revenue) * 100 : 0;
+                      
+                      let statusEl = null;
+                      if (r.cost === 0) {
+                         statusEl = <span className={cn("px-2 py-1 rounded-md text-xs font-bold", isDark ? "bg-slate-700 text-slate-200" : "bg-gray-200 text-gray-800")}>Sin Costo</span>;
+                      } else if (marginPercent >= 60) {
+                         statusEl = <span className="bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-300 px-2 py-1 rounded-md text-xs font-bold flex items-center w-fit gap-1"><TrendingUp size={12}/> Plato Estrella</span>;
+                      } else if (marginPercent >= 30) {
+                         statusEl = <span className="bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 px-2 py-1 rounded-md text-xs font-bold relative">Rentable</span>;
+                      } else {
+                         statusEl = <span className="bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 px-2 py-1 rounded-md text-xs font-bold flex items-center w-fit gap-1"><TrendingDown size={12}/> Deficiente</span>;
+                      }
+
+                      return (
+                        <tr key={r.name}>
+                          <td className="py-4 font-bold">{r.name}</td>
+                          <td className="py-4 font-mono">{r.qty}</td>
+                          <td className="py-4 font-mono text-red-700 dark:text-red-400">{formatPrice(r.cost)}</td>
+                          <td className="py-4 font-mono">{formatPrice(avgPrice)}</td>
+                          <td className="py-4 font-mono font-bold text-amber-700 dark:text-[#FFB800]">{formatPrice(r.revenue)}</td>
+                          <td className="py-4 font-mono text-red-700 dark:text-red-400">{formatPrice(totalCogs)}</td>
+                          <td className="py-4 font-mono font-bold">
+                            <span className={margin > 0 ? "text-emerald-700 dark:text-emerald-400" : margin < 0 ? "text-red-700 dark:text-red-400" : (isDark ? "text-slate-300" : "text-slate-600")}>
+                              {formatPrice(margin)} ({marginPercent.toFixed(1)}%)
+                            </span>
+                          </td>
+                          <td className="py-4">
+                            {statusEl}
+                          </td>
+                        </tr>
+                      );
+                    });
+                  })()}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        )
+      )}
+
+      {activeTab === 'opex' && (
+        !currentPlan.hasOpexAndCashflow ? (
+          <SubscriptionPaywall 
+            isDark={isDark}
+            featureName="OPEX y Flujo de Caja Maestro"
+            featureDescription="Gestione sus gastos operativos (OPEX) fijos y variables. Conectado al módulo de Arqueo, visualice en tiempo real su flujo de caja, EBITDA y utilidades netas del periodo para maximizar su éxito."
+            requiredPlan="Pro"
+            currentTenant={currentTenant}
+            plans={plans}
+            onUpdateTenant={updateTenant!}
+            isAdmin={isAdmin}
+          />
+        ) : (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-display font-bold text-2xl">Gastos Operativos (OPEX) y Flujo Neto</h2>
+              <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>Control de gastos fijos y cálculo de Utilidad Neta Real.</p>
+            </div>
+          </div>
+
+          {/* NET CASH FLOW SCORECARDS */}
+          {(() => {
+            const totalRevenue = sales.reduce((acc, s) => acc + s.netAmount, 0);
+            
+            let totalCogs = 0;
+            sales.forEach(s => {
+              s.items.forEach(item => {
+                const p = products.find(prod => prod.id === item.productId);
+                totalCogs += (p?.cost || 0) * item.quantity;
+              });
+            });
+
+            const grossMargin = totalRevenue - totalCogs;
+            const totalOpex = operatingExpenses.reduce((acc, exp) => acc + exp.amount, 0);
+            const netProfit = grossMargin - totalOpex;
+
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div className={cn("p-4 rounded-2xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}>
+                  <p className={cn("text-xs font-bold uppercase tracking-wider mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Ingreso Neto (Sin IVA)</p>
+                  <p className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400">{formatPrice(totalRevenue)}</p>
+                </div>
+                <div className={cn("p-4 rounded-2xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}>
+                  <p className={cn("text-xs font-bold uppercase tracking-wider mb-1", isDark ? "text-slate-300" : "text-slate-600")}>COGS (Costo Ventas)</p>
+                  <p className="text-xl font-bold font-mono text-red-700 dark:text-red-400">-{formatPrice(totalCogs)}</p>
+                </div>
+                <div className={cn("p-4 rounded-2xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}>
+                  <p className={cn("text-xs font-bold uppercase tracking-wider mb-1", isDark ? "text-slate-300" : "text-slate-600")}>OPEX (Gastos)</p>
+                  <p className="text-xl font-bold font-mono text-orange-700 dark:text-orange-400">-{formatPrice(totalOpex)}</p>
+                </div>
+                <div className={cn("p-4 rounded-2xl border bg-brand-gold/10", isDark ? "border-brand-gold/30" : "border-brand-gold/50")}>
+                  <p className="text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-[#FFB800] mb-1">Utilidad Neta Real</p>
+                  <p className={cn("text-2xl font-bold font-mono", netProfit >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
+                    {netProfit >= 0 ? '+' : ''}{formatPrice(netProfit)}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Formulario OPEX */}
+            <div className={cn("p-6 rounded-3xl border h-fit", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <h3 className="font-display font-bold text-lg mb-4">Registrar Nuevo Gasto</h3>
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                const fd = new FormData(e.currentTarget);
+                addOperatingExpense({
+                  id: `opex_${Date.now()}`,
+                  name: fd.get('name') as string,
+                  category: fd.get('category') as any,
+                  amount: Number(fd.get('amount')),
+                  recurrence: fd.get('recurrence') as any,
+                  date: new Date().toISOString()
+                });
+                e.currentTarget.reset();
+              }} className="space-y-4">
+                <div>
+                  <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-300" : "text-slate-700")}>Nombre del Gasto</label>
+                  <input name="name" required placeholder="Ej: Pago de Luz" className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-slate-900 border-white/15 text-white placeholder-slate-400" : "bg-gray-50 border-gray-300 text-gray-900 placeholder-slate-400")} />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-300" : "text-slate-700")}>Categoría</label>
+                    <select name="category" className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-slate-900 border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}>
+                      <option>Alquiler</option>
+                      <option>Sueldos</option>
+                      <option>Servicios</option>
+                      <option>Software</option>
+                      <option>Otros</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-300" : "text-slate-700")}>Monto</label>
+                    <input name="amount" type="number" step="any" required min={0} placeholder="0.00" className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-slate-900 border-white/15 text-white placeholder-slate-400" : "bg-gray-50 border-gray-300 text-gray-900 placeholder-slate-400")} />
+                  </div>
+                </div>
+                <div>
+                  <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-300" : "text-slate-700")}>Recurrencia</label>
+                  <select name="recurrence" className={cn("w-full px-3 py-2 text-sm font-bold rounded-lg border focus:outline-none", isDark ? "bg-slate-900 border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}>
+                    <option>Mensual</option>
+                    <option>Anual</option>
+                    <option>Único</option>
+                  </select>
+                </div>
+                <button type="submit" className="w-full py-2 bg-brand-gold text-brand-blue-dark font-bold rounded-lg hover:scale-[1.02] active:scale-95 transition-all text-sm">
+                  Registrar Gasto
+                </button>
+              </form>
+            </div>
+
+            {/* Listado OPEX */}
+            <div className={cn("lg:col-span-2 p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <h3 className="font-display font-bold text-lg mb-4">Gastos Operativos Registrados</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-200 dark:border-white/10 text-left">
+                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Fecha</th>
+                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Gasto</th>
+                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Categoría</th>
+                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Frecuencia</th>
+                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Monto</th>
+                      <th className="pb-3"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-white/5">
+                    {operatingExpenses.slice().sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map(exp => (
+                      <tr key={exp.id}>
+                        <td className={cn("py-3 font-bold", isDark ? "text-slate-300" : "text-slate-700")}>{new Date(exp.date).toLocaleDateString()}</td>
+                        <td className="py-3 font-bold">{exp.name}</td>
+                        <td className="py-3">
+                          <span className={cn("px-2 py-1 rounded-md text-xs font-bold", isDark ? "bg-white/10 text-slate-200" : "bg-slate-100 text-slate-800")}>
+                            {exp.category}
+                          </span>
+                        </td>
+                        <td className={cn("py-3 text-xs uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>{exp.recurrence}</td>
+                        <td className="py-3 font-mono text-orange-700 dark:text-orange-400 font-bold">-{formatPrice(exp.amount)}</td>
+                        <td className="py-3 text-right">
+                          <button onClick={() => deleteOperatingExpense(exp.id)} className="text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-500/20 text-xs font-bold px-2 py-1 bg-red-100 dark:bg-red-500/10 rounded-lg transition-colors">
+                            Eliminar
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {operatingExpenses.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay gastos operativos registrados.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        )
+      )}
+
+      {activeTab === 'analytics' && (
+        !currentPlan.hasProAnalytics ? (
+          <SubscriptionPaywall 
+            isDark={isDark}
+            featureName="Inteligencia Analítica Pro"
+            featureDescription="Gráficos combinados, tendencias de comportamiento de compra cruzada y reportes de rentabilidad multi-variable para elevar las métricas operativas al siguiente nivel."
+            requiredPlan="Premium"
+            currentTenant={currentTenant}
+            plans={plans}
+            onUpdateTenant={updateTenant!}
+            isAdmin={isAdmin}
+          />
+        ) : (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-display font-bold text-2xl">Tableros Analíticos Pro</h2>
+              <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>Visualizaciones avanzadas de rendimiento y comportamiento.</p>
+            </div>
+          </div>
+          
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Pie Chart - Contribución por Categoría */}
+            <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <h3 className="font-display font-bold text-lg mb-2">Contribución al Margen por Categoría</h3>
+              <p className={cn("text-xs mb-6", isDark ? "text-slate-300" : "text-slate-600")}>¿Qué familias de productos generan la mayor rentabilidad (Ingresos - COGS)?</p>
+              
+              <div className="h-64 w-full">
+                {(() => {
+                  const catStats: Record<string, { name: string, margin: number }> = {};
+                  sales.forEach(s => {
+                    s.items.forEach(item => {
+                      const prod = products.find(p => p.id === item.productId);
+                      const cat = categories.find(c => c.id === prod?.categoryId);
+                      const catName = cat?.name || 'Otras';
+                      const cost = prod?.cost || 0;
+                      const margin = (item.price - cost) * item.quantity;
+                      
+                      if (!catStats[catName]) {
+                        catStats[catName] = { name: catName, margin: 0 };
+                      }
+                      // only add positive margins to PieChart so it renders properly
+                      if (margin > 0) catStats[catName].margin += margin;
+                    });
+                  });
+
+                  const data = Object.values(catStats).filter(d => d.margin > 0).sort((a,b) => b.margin - a.margin);
+                  const COLORS = ['#FFB800', '#00C49F', '#0088FE', '#FF8042', '#AF19FF', '#FF19A3'];
+
+                  if (data.length === 0) {
+                    return <div className={cn("h-full flex items-center justify-center text-sm", isDark ? "text-slate-300" : "text-slate-600")}>Sin datos de margen suficientes</div>;
+                  }
+
+                  return (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={data}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={60}
+                          outerRadius={90}
+                          paddingAngle={2}
+                          dataKey="margin"
+                        >
+                          {data.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip 
+                          formatter={(value: number) => formatPrice(value)}
+                          contentStyle={{ backgroundColor: isDark ? '#1C2541' : '#fff', borderRadius: '8px', border: 'none', color: isDark ? '#fff' : '#000', fontWeight: 'bold' }} 
+                        />
+                        <Legend wrapperStyle={{ fontSize: '12px', fontWeight: 'bold' }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  );
+                })()}
+              </div>
+            </div>
+
+            {/* Composed Chart - Ingresos y Ticket Promedio por Hora */}
+            <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <h3 className="font-display font-bold text-lg mb-2">Ingresos y Ticket Promedio por Hora</h3>
+              <p className={cn("text-xs mb-6", isDark ? "text-slate-300" : "text-slate-600")}>Visualiza la concentración de ventas y el valor promedio de compra por cada hora.</p>
+
+              <div className="h-64 w-full">
+                {(() => {
+                  const hourStats: Record<string, { count: number, total: number }> = {};
+                  sales.forEach(s => {
+                    const h = new Date(s.date).getHours();
+                    const label = `${h.toString().padStart(2, '0')}:00`;
+                    if (!hourStats[label]) hourStats[label] = { count: 0, total: 0 };
+                    hourStats[label].count += 1;
+                    hourStats[label].total += s.netAmount;
+                  });
+
+                  const data = Object.keys(hourStats).sort().map(h => ({
+                    time: h,
+                    total: hourStats[h].total,
+                    ticket: hourStats[h].total / hourStats[h].count
+                  }));
+
+                  if (data.length === 0) {
+                    return <div className={cn("h-full flex items-center justify-center text-sm", isDark ? "text-slate-300" : "text-slate-600")}>Sin datos de ventas</div>;
+                  }
+
+                  return (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart data={data}>
+                        <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.12)"} vertical={false} />
+                        <XAxis dataKey="time" stroke={isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.7)"} fontSize={10} tickMargin={10} />
+                        <YAxis yAxisId="left" stroke={isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.7)"} fontSize={10} tickFormatter={(val) => `$${val}`} width={60} />
+                        <YAxis yAxisId="right" orientation="right" stroke={isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.7)"} fontSize={10} tickFormatter={(val) => `$${val}`} width={60} />
+                        <Tooltip 
+                          formatter={(value: number, name: string) => [formatPrice(value), name === 'total' ? 'Ingreso Total' : 'Ticket Promedio']}
+                          contentStyle={{ backgroundColor: isDark ? '#1C2541' : '#fff', borderRadius: '8px', border: 'none', color: isDark ? '#fff' : '#000', fontWeight: 'bold' }} 
+                        />
+                        <Legend wrapperStyle={{ fontSize: '12px', fontWeight: 'bold' }} />
+                        <Bar yAxisId="left" dataKey="total" fill="#10B981" radius={[4, 4, 0, 0]} name="total" />
+                        <Line yAxisId="right" type="monotone" dataKey="ticket" stroke="#FFB800" strokeWidth={3} name="ticket" />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        </div>
+        )
+      )}
+
+    </motion.div>
+  );
+}

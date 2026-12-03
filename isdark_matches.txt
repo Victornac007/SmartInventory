@@ -1,0 +1,210 @@
+861:  const isDark = theme === 'dark';
+921:              <p className={cn("text-[10px] uppercase tracking-widest font-semibold truncate", isDark ? "text-brand-gold" : "text-brand-gold")}>
+931:                isDark ? "hover:bg-white/10 text-gray-400 hover:text-white" : "hover:bg-gray-100 text-gray-500 hover:text-gray-900"
+946:              isDark={isDark}
+955:              isDark={isDark}
+964:              isDark={isDark}
+973:              isDark={isDark}
+982:              isDark={isDark}
+991:              isDark={isDark}
+1000:              isDark={isDark}
+1009:              isDark={isDark}
+1017:            isDark={isDark}
+1024:            isDark ? "bg-white/5 border-white/10" : "bg-blue-50 border-blue-100"
+1034:              isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-100 border-gray-200 hover:bg-gray-200"
+1037:            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+1038:            <span className="text-sm font-semibold">{isDark ? 'Modo Claro' : 'Modo Oscuro'}</span>
+1045:              isDark ? "bg-red-500/10 border-red-500/20 text-red-500 hover:bg-red-500/20" : "bg-red-50 border-red-200 text-red-600 hover:bg-red-100"
+1058:        isDark={isDark}
+1083:      <div className={cn("min-h-screen flex items-center justify-center p-4", isDark ? "bg-[#0f172a] text-white" : "bg-gray-50 text-gray-900")}>
+1111:                      isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200"
+1130:                            : (isDark ? "border-white/10 hover:bg-white/5" : "border-gray-200 hover:bg-gray-50")
+1199:      <div className={cn("min-h-screen flex items-center justify-center p-4", isDark ? "bg-[#0f172a] text-white" : "bg-gray-50 text-gray-900")}>
+1222:      <div className={cn("min-h-screen flex items-center justify-center p-4", isDark ? "bg-[#0f172a] text-white" : "bg-gray-50 text-gray-900")}>
+1253:              isDark={isDark}
+1261:              isDark={isDark}
+1267:              isDark={isDark}
+1273:              isDark={isDark}
+1280:            <div className={cn("p-5 md:p-8 rounded-2xl border", isDark ? "bg-brand-blue-dark/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+1290:                     className={cn("px-4 py-2 rounded-xl border text-sm font-bold focus:outline-none flex-1 sm:flex-none", isDark ? "bg-white/5 border-white/10" : "bg-gray-50 border-gray-200")}
+1302:                       className={cn("px-4 py-2 rounded-xl border text-sm font-bold focus:outline-none flex-1 sm:flex-none sm:w-48 truncate", isDark ? "bg-white/5 border-white/10" : "bg-gray-50 border-gray-200")}
+1313:                       className={cn("px-4 py-2 rounded-xl border text-sm font-bold focus:outline-none flex-1 sm:flex-none sm:w-48 truncate", isDark ? "bg-white/5 border-white/10" : "bg-gray-50 border-gray-200")}
+1324:                       className={cn("px-4 py-2 rounded-xl border text-sm font-bold focus:outline-none flex-1 sm:flex-none sm:w-48 truncate", isDark ? "bg-white/5 border-white/10" : "bg-gray-50 border-gray-200")}
+1336:                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? "#ffffff10" : "#00000010"} />
+1337:                    <XAxis dataKey="date" stroke={isDark ? "#ffffff40" : "#00000040"} fontSize={10} tickLine={false} axisLine={false} />
+1338:                    <YAxis stroke={isDark ? "#ffffff40" : "#00000040"} fontSize={10} tickLine={false} axisLine={false} />
+1341:                            background: isDark ? '#1C2541' : '#fff', 
+1345:                            color: isDark ? '#fff' : '#000'
+1357:              <div className={cn("lg:col-span-2 p-5 md:p-8 h-[400px]", isDark ? "glass-card" : "glass-card-light")}>
+1363:                    <XAxis dataKey="name" stroke={isDark ? "#ffffff40" : "#00000040"} fontSize={10} tickLine={false} axisLine={false} />
+1364:                    <YAxis stroke={isDark ? "#ffffff40" : "#00000040"} fontSize={10} tickLine={false} axisLine={false} />
+1367:                        background: isDark ? '#1C2541' : '#fff', 
+1371:                        color: isDark ? '#fff' : '#000'
+1376:                        <Cell key={`cell-${index}`} fill={entry.status === 'Critico' ? '#EF4444' : (isDark ? '#FFB800' : '#3B82F6')} />
+1379:                    <Bar dataKey="minimo" fill={isDark ? "#ffffff10" : "#00000010"} radius={[4, 4, 0, 0]} />
+1384:              <div className={cn("p-5 md:p-8 h-[400px]", isDark ? "glass-card" : "glass-card-light")}>
+1424:          <div className={cn("p-5 md:p-8", isDark ? "glass-card" : "glass-card-light")}>
+1440:                  isDark ? "bg-brand-blue-dark/50 border-white/10 hover:border-brand-gold/50" : "bg-gray-50 border-gray-200 hover:border-brand-gold hover:shadow-lg"
+1446:                        isDark ? "bg-red-500/20 text-red-500" : "bg-red-100 text-red-600"
+1494:          <div className={cn("p-5 md:p-8 rounded-2xl border", isDark ? "bg-brand-blue-dark/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+1510:                    isDark ? "bg-white/5 border-white/10" : "bg-gray-50 border-gray-100"
+1516:                          isIncrease ? (isDark ? "bg-red-500/20 text-red-500" : "bg-red-100 text-red-600") : 
+1517:                                      (isDark ? "bg-green-500/20 text-green-500" : "bg-green-100 text-green-600")
+1584:          <div className={cn("p-5 md:p-8", isDark ? "glass-card" : "glass-card-light")}>
+1599:                  <div key={m.id} className={cn("p-4 rounded-xl border flex flex-col gap-2", isDark ? "bg-red-500/10 border-red-500/20" : "bg-red-50 border-red-200")}>
+1614:                  <div key={m.id} className={cn("p-4 rounded-xl border flex flex-col gap-2", isDark ? "bg-orange-500/5 border-orange-500/20" : "bg-orange-50 border-orange-200")}>
+1631:          <div className={cn("p-5 md:p-8 rounded-2xl flex flex-col md:flex-row gap-6 items-start md:items-center justify-between", isDark ? "glass-card border border-white/10" : "bg-white border border-gray-200 shadow-sm")}>
+1653:                className={cn("px-6 py-3 rounded-xl font-bold transition-all text-sm whitespace-nowrap border", isDark ? "bg-white/10 hover:bg-white/20 border-white/10" : "bg-white border-gray-200 hover:bg-gray-50")}
+1657:              <div className={cn("px-6 py-3 rounded-xl text-sm whitespace-nowrap flex items-center gap-2", isDark ? "bg-black/20" : "bg-gray-100")}>
+1709:        isDark ? "bg-brand-blue-dark text-white" : "bg-gray-50 text-gray-900",
+1733:                isDark ? "bg-brand-blue border-white/10" : "bg-white border-gray-200"
+1745:        isDark ? "bg-brand-blue border-white/5" : "bg-white border-gray-200 shadow-sm"
+1755:          isDark ? "bg-brand-blue/50 border-white/5" : "bg-white/80 border-gray-200"
+1763:                  isDark 
+1796:              isDark ? "bg-brand-gold/10 text-brand-gold border border-brand-gold/20" : "bg-brand-gold text-brand-blue-dark"
+1810:                  isDark ? "bg-white/5 border-white/10 text-gray-400" : "bg-gray-100 border-gray-200 text-gray-500"
+1823:                  isDark ? "bg-brand-gold text-brand-blue-dark shadow-sm" : "bg-brand-blue-dark text-brand-gold shadow-sm"
+1834:                  isDark ? "bg-brand-blue/50 border-white/20 text-white" : "bg-white border-gray-300 text-gray-800"
+1857:                    isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-50 border-gray-200 hover:bg-gray-100"
+1871:                        : (isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-50 border-gray-200 hover:bg-gray-100")
+1900:              isDark ? "bg-white/5 border-white/10 text-gray-400" : "bg-gray-100 border-gray-200 text-gray-500 hover:bg-gray-200 transition-colors cursor-pointer"
+1910:                isDark ? "bg-white/5 border-white/10 text-gray-400 hover:text-white hover:bg-white/10" : "bg-gray-100 border-gray-200 text-gray-500 hover:text-brand-blue hover:bg-gray-200"
+1981:                  isDark={isDark}
+2012:                <div className={cn("flex-1 rounded-3xl border flex flex-col overflow-hidden max-h-full", isDark ? "bg-brand-blue border-white/5" : "bg-white border-gray-200")}>
+2023:                        isDark={isDark} 
+2067:                            isDark ? "bg-white/5 border-white/5 hover:border-brand-gold/50" : "bg-gray-50 border-gray-100 hover:border-brand-gold hover:shadow-md"
+2093:                <div className={cn("w-full md:w-96 shrink-0 rounded-3xl border flex flex-col h-[50vh] md:h-full md:max-h-full", isDark ? "bg-brand-blue border-white/5" : "bg-white border-gray-200")}>
+2106:                      <div key={idx} className={cn("flex gap-3 justify-between items-start group p-3 rounded-xl border", isDark ? "bg-white/5 border-white/5" : "bg-gray-50 border-gray-100")}>
+2142:                  <div className={cn("p-6 shrink-0 border-t", isDark ? "border-white/10 bg-black/20" : "border-gray-200 bg-gray-50 rounded-b-3xl")}>
+2187:                <div className={cn("p-6 rounded-2xl flex flex-col md:flex-row items-center gap-4", isDark ? "bg-brand-blue border border-white/5" : "bg-white border border-gray-200 shadow-sm")}>
+2191:                    isDark={isDark}
+2197:                      isDark ? "border-white/10 bg-brand-blue-dark/50" : "border-gray-200 bg-gray-50"
+2211:                      isDark ? "border-white/10 bg-brand-blue-dark/50" : "border-gray-200 bg-gray-50"
+2226:                      isDark ? "border-white/10 bg-brand-blue-dark/50" : "border-gray-200 bg-gray-50"
+2246:                      <div key={p.id} className={cn("p-4 rounded-xl border flex flex-col gap-3", isDark ? "bg-brand-blue border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+2249:                            <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center font-bold shrink-0", isDark ? "bg-brand-blue-dark" : "bg-gray-100")}>
+2289:                          <div className={cn("p-2 rounded-lg", isDark ? "bg-brand-blue-dark/50" : "bg-gray-50")}>
+2297:                          <div className={cn("p-2 rounded-lg flex flex-col justify-center items-start", isDark ? "bg-brand-blue-dark/50" : "bg-gray-50")}>
+2314:                          <div className="flex items-center justify-center gap-4 py-2 border-t border-dashed mt-1" style={{ borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }}>
+2325:                        <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)' }}>
+2355:                <div className={cn("hidden md:block rounded-2xl overflow-hidden border", isDark ? "bg-brand-blue border-white/10" : "bg-white border-gray-200 shadow-lg")}>
+2359:                      <tr className={cn("text-left uppercase text-[10px] tracking-widest font-black", isDark ? "bg-white/5 text-gray-400" : "bg-gray-100 text-gray-500")}>
+2373:                          <tr key={p.id} className={cn("group transition-colors", isDark ? "hover:bg-white/[0.02]" : "hover:bg-gray-50")}>
+2376:                                <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center font-bold", isDark ? "bg-brand-blue-dark" : "bg-gray-100")}>
+2510:                  <div key={sup.id} className={cn("p-5 md:p-8 group relative overflow-hidden flex flex-col justify-between", isDark ? "glass-card" : "glass-card-light")}>
+2529:                      <div className={cn("w-14 h-14 rounded-2xl flex items-center justify-center font-black text-xl mb-6", isDark ? "bg-brand-blue-dark text-brand-gold border border-white/10" : "bg-brand-blue text-white")}>
+2544:                          <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center border", isDark ? "bg-green-500/10 text-green-500 border-green-500/20" : "bg-green-50 bg border-green-100 text-green-600")}>
+2549:                        <div className={cn("pt-4 border-t h-12 flex items-center justify-between", isDark ? "border-white/5" : "border-gray-100")}>
+2555:                    <button className={cn("w-full mt-6 py-3 rounded-xl text-xs font-bold uppercase tracking-widest border transition-all", isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-100 border-gray-200 hover:bg-gray-200")}>
+2567:                      isDark ? "border-white/10 hover:border-brand-gold/30 hover:bg-brand-gold/[0.02]" : "border-gray-200 hover:border-brand-gold/50 hover:bg-brand-gold/[0.01]"
+2589:                  <div className={cn("p-6 rounded-3xl border flex items-center justify-between gap-4", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+2600:                        className={cn("w-20 px-3 py-2 text-center font-bold rounded-lg border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50 border-gray-200")}
+2609:                  <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+2619:                  <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-brand-blue-dark border-brand-gold/30" : "bg-brand-gold/10 border-brand-gold/30 shadow-sm")}>
+2629:                  <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+2642:                <div className={cn("p-6 md:p-8 rounded-3xl border h-[400px] flex flex-col", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+2647:                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? "#ffffff10" : "#00000010"} />
+2648:                        <XAxis dataKey="date" stroke={isDark ? "#ffffff40" : "#00000040"} fontSize={10} tickLine={false} axisLine={false} />
+2649:                        <YAxis stroke={isDark ? "#ffffff40" : "#00000040"} fontSize={10} tickLine={false} axisLine={false} />
+2652:                                background: isDark ? '#1C2541' : '#fff', 
+2656:                                color: isDark ? '#fff' : '#000'
+2666:                <div className={cn("p-6 md:p-8 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+2671:                      className={cn("flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all", isDark ? "bg-white/10 hover:bg-white/20 text-white" : "bg-gray-100 hover:bg-gray-200 text-gray-900")}
+2680:                        <tr className={cn("text-[10px] uppercase tracking-widest", isDark ? "text-gray-400 border-b border-white/10" : "text-gray-500 border-b border-gray-200")}>
+2691:                          <tr key={sale.id} className={cn("border-b last:border-0", isDark ? "border-white/5" : "border-gray-100")}>
+2725:                <div className={cn("p-6 md:p-8 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+2733:                        <tr className={cn("text-[10px] uppercase tracking-widest", isDark ? "text-gray-400 border-b border-white/10" : "text-gray-500 border-b border-gray-200")}>
+2753:                          <tr key={p.id} className={cn("border-b last:border-0", isDark ? "border-white/5" : "border-gray-100")}>
+2804:                  isDark={isDark}
+2818:                <div className={cn("p-5 md:p-8 rounded-3xl shadow-xl border mb-6", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
+2860:                          <tr key={u.id} className={cn("border-b border-black/5 hover:bg-black/5 transition-colors", isDark ? "border-white/5 hover:bg-white/5" : "")}>
+2880:                                    isDark ? "bg-brand-blue border-white/20" : "bg-gray-100 border-gray-300"
+2901:                                  isDark ? "bg-brand-blue border-white/20" : "bg-gray-100 border-gray-300",
+2917:                                className={cn("px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-black/5 transition-colors", isDark ? "hover:bg-white/10" : "")}
+2929:                <div className={cn("p-5 md:p-8 rounded-3xl shadow-xl border mb-6", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
+2947:                        isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200"
+2955:                        isDark ? "bg-brand-blue border-white/20" : "bg-gray-100 border-gray-300"
+2991:                            <tr key={i.id} className={cn("border-b border-black/5 hover:bg-black/5 transition-colors", isDark ? "border-white/5 hover:bg-white/5" : "")}>
+3036:                isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
+3055:                  isDark 
+3079:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-brand-gold/20", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3084:                    <select name="categoryId" className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")} defaultValue={editingProduct?.categoryId}>
+3090:                    <select name="type" className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")} defaultValue={editingProduct?.type}>
+3104:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3125:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none focus:border-brand-blue", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3136:                          className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none focus:border-brand-blue", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3146:                          className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none focus:border-brand-blue", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3156:                          className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none focus:border-brand-blue", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3177:                          className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3188:                          className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3206:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3216:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3227:                          className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3235:                          className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3248:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3259:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3292:                        className={cn("text-xs font-bold transition-colors flex items-center gap-1", isDark ? "text-brand-gold hover:text-white" : "text-brand-blue hover:text-brand-blue-dark")}
+3297:                    <select name="supplierId" className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")} defaultValue={editingProduct?.supplierId}>
+3308:                      className={cn("flex-1 py-4 rounded-xl font-bold transition-all border", isDark ? "hover:bg-white/5 border-white/10" : "bg-gray-50 border-gray-200 hover:bg-gray-100")}
+3350:                isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
+3375:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-brand-gold/20", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3386:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3397:                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3407:                      className={cn("flex-1 py-4 rounded-xl font-bold transition-all border", isDark ? "hover:bg-white/5 border-white/10" : "bg-gray-50 border-gray-200 hover:bg-gray-100")}
+3442:                isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
+3448:                  <p className={cn("text-sm font-medium", isDark ? "text-brand-gold" : "text-brand-blue")}>
+3454:                  className={cn("p-2 rounded-full transition-colors", isDark ? "hover:bg-white/5 text-gray-400" : "hover:bg-gray-100 text-gray-500")}
+3466:                      ? (isDark ? "bg-white/10 text-white shadow" : "bg-white text-gray-900 shadow-sm") 
+3477:                      ? (isDark ? "bg-white/10 text-white shadow" : "bg-white text-gray-900 shadow-sm") 
+3495:                          isDark ? "bg-white/5 border-white/5 hover:border-white/10" : "bg-gray-50 border-gray-100 hover:border-gray-200"
+3569:                            isDark ? "bg-white/5 border-white/5 hover:border-white/10" : "bg-gray-50 border-gray-100 hover:border-gray-200"
+3668:                    isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-100 border-gray-200 hover:bg-gray-200"
+3696:                isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
+3702:                  <p className={cn("text-sm font-medium", isDark ? "text-brand-gold" : "text-brand-blue")}>
+3708:                  className={cn("p-2 rounded-full transition-colors", isDark ? "hover:bg-white/5 text-gray-400" : "hover:bg-gray-100 text-gray-500")}
+3728:                          isDark ? "bg-white/5 border-white/5" : "bg-gray-50 border-gray-100"
+3738:                            isDark ? "bg-[#25D366]/20 text-[#25D366]" : "bg-[#25D366]/10 text-green-700"
+3774:                    isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-100 border-gray-200 hover:bg-gray-200"
+3815:                isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
+3821:                  <p className={cn("text-sm font-medium", isDark ? "text-brand-gold" : "text-brand-blue")}>
+3827:                  className={cn("p-2 rounded-full transition-colors", isDark ? "hover:bg-white/5 text-gray-400" : "hover:bg-gray-100 text-gray-500")}
+3840:                    className={cn("flex-1 px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-brand-gold/20", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+3846:                    <button type="button" onClick={() => setEditingCategory(null)} className={cn("px-4 py-3 rounded-xl font-bold transition-all border", isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-100 border-gray-200 hover:bg-gray-200")}>
+3860:                        isDark ? "bg-white/5 border-white/5 hover:border-white/10" : "bg-gray-50 border-gray-100 hover:border-gray-200"
+3899:          isDark={isDark}
+3959:          isDark={isDark}
+3969:          isDark={isDark}
+3995:                isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
+4009:                       ? (isDark ? "border-brand-gold bg-brand-gold/10" : "border-brand-gold bg-brand-gold/10") 
+4010:                       : (isDark ? "border-white/5 hover:bg-white/5" : "border-gray-100 hover:bg-gray-50")
+4021:                       ? (isDark ? "border-brand-gold bg-brand-gold/10" : "border-brand-gold bg-brand-gold/10") 
+4022:                       : (isDark ? "border-white/5 hover:bg-white/5" : "border-gray-100 hover:bg-gray-50")
+4107:                isDark ? "text-white" : "text-white"
+4224:                isDark ? "bg-brand-blue-dark border border-white/10" : "bg-white border border-gray-200"
+4244:                          isDark ? "bg-white/5 hover:bg-white/10" : "bg-gray-100 hover:bg-gray-200"
+4261:                        isDark ? "bg-white/5 hover:bg-white/10" : "bg-gray-100 hover:bg-gray-200"
+4278:          isDark ? "bg-brand-blue-dark/95 backdrop-blur-xl border-white/10" : "bg-white/95 backdrop-blur-xl border-gray-200"
+4283:              className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px]", activeModule === 'dashboard' ? (isDark ? "text-brand-gold" : "text-brand-blue-dark") : "text-gray-500")}
+4285:              <LayoutDashboard size={22} className={cn("transition-colors", activeModule === 'dashboard' ? (isDark ? "text-brand-gold" : "text-brand-blue") : "text-gray-500")} />
+4292:              className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px]", activeModule === 'tables' ? (isDark ? "text-brand-gold" : "text-brand-blue-dark") : "text-gray-500")}
+4294:              <MessageCircle size={22} className={cn("transition-colors", activeModule === 'tables' ? (isDark ? "text-brand-gold" : "text-brand-blue") : "text-gray-500")} />
+4301:              className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px]", activeModule === 'kitchen' ? (isDark ? "text-brand-gold" : "text-brand-blue-dark") : "text-gray-500")}
+4303:              <BellRing size={22} className={cn("transition-colors", activeModule === 'kitchen' ? (isDark ? "text-brand-gold" : "text-brand-blue") : "text-gray-500")} />
+4310:              className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px]", activeModule === 'pos' ? (isDark ? "text-brand-gold" : "text-brand-blue-dark") : "text-gray-500")}
+4312:              <ShoppingCart size={22} className={cn("transition-colors", activeModule === 'pos' ? (isDark ? "text-brand-gold" : "text-brand-blue") : "text-gray-500")} />
+4319:              className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px]", activeModule === 'inventory' ? (isDark ? "text-brand-gold" : "text-brand-blue-dark") : "text-gray-500")}
+4321:              <Package size={22} className={cn("transition-colors", activeModule === 'inventory' ? (isDark ? "text-brand-gold" : "text-brand-blue") : "text-gray-500")} />
+4328:              className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px]", activeModule === 'suppliers' ? (isDark ? "text-brand-gold" : "text-brand-blue-dark") : "text-gray-500")}
+4330:              <Truck size={22} className={cn("transition-colors", activeModule === 'suppliers' ? (isDark ? "text-brand-gold" : "text-brand-blue") : "text-gray-500")} />
+4337:              className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px]", activeModule === 'finances' ? (isDark ? "text-brand-gold" : "text-brand-blue-dark") : "text-gray-500")}
+4339:              <Wallet size={22} className={cn("transition-colors", activeModule === 'finances' ? (isDark ? "text-brand-gold" : "text-brand-blue") : "text-gray-500")} />
+4346:              className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px]", activeModule === 'users' ? (isDark ? "text-brand-gold" : "text-brand-blue-dark") : "text-gray-500")}
+4348:              <Users size={22} className={cn("transition-colors", activeModule === 'users' ? (isDark ? "text-brand-gold" : "text-brand-blue") : "text-gray-500")} />
+4356:            {isDark ? <Sun size={22} /> : <Moon size={22} />}
+4382:        isDark={isDark}
+4395:          isDark={isDark}
+4406:function NavItem({ icon, label, active, onClick, isDark }: { icon: React.ReactNode, label: string, active: boolean, onClick: () => void, isDark: boolean }) {
+4414:          : cn("hover:translate-x-1 outline-none", isDark ? "text-gray-400 hover:text-white hover:bg-white/5" : "text-gray-500 hover:text-brand-blue hover:bg-gray-100")
+4431:function StatCard({ icon, title, value, trend, trendColor = 'green', isDark }: { icon: React.ReactNode, title: string, value: string, trend?: string, trendColor?: 'green' | 'red', isDark: boolean }) {
+4435:      isDark 
+4440:        <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center border", isDark ? "bg-brand-blue-dark border-white/5" : "bg-gray-50 border-gray-100")}>

@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "A product category",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "A supplier who provides products",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "contactName": { "type": "string" },
+        "phone": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "An inventory product",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "type": { "type": "string", "enum": ["Perecedero", "No perecedero"] },
+        "unit": { "type": "string" },
+        "minStock": { "type": "number" },
+        "currentStock": { "type": "number" },
+        "supplierId": { "type": "string" }
+      },
+      "required": ["id", "name", "categoryId", "type", "unit", "minStock", "currentStock", "supplierId"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "A record of stock going in or out",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "productId": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "type": { "type": "string", "enum": ["In", "Out", "Adjustment"] },
+        "quantity": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "note": { "type": "string" }
+      },
+      "required": ["id", "productId", "date", "type", "quantity", "previousStock", "newStock"]
+    },
+    "AccessLog": {
+      "title": "AccessLog",
+      "description": "A record of user login/entry to the business",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "userAgent": { "type": "string" }
+      },
+      "required": ["id", "userId", "email", "displayName", "role", "timestamp"]
+    },
+    "CompanyAgreement": {
+      "title": "CompanyAgreement",
+      "description": "A corporate agreement account (voucher exchange or current account)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "agreementType": { "type": "string", "enum": ["current_account", "voucher"] },
+        "voucherValue": { "type": "number" },
+        "voucherExcessPolicy": { "type": "string", "enum": ["customer_pays", "company_absorbs"] },
+        "billingCycle": { "type": "string", "enum": ["daily", "weekly"] },
+        "contactName": { "type": "string" },
+        "contactEmail": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "name", "isActive"]
+    },
+    "AgreementTransaction": {
+      "title": "AgreementTransaction",
+      "description": "Daily charge or payment/settlement entry for a company agreement",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "agreementId": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "type": { "type": "string", "enum": ["charge", "payment"] },
+        "grossAmount": { "type": "number" },
+        "netAgreementAmount": { "type": "number" }
+      },
+      "required": ["id", "agreementId", "date", "type", "grossAmount", "netAgreementAmount"]
+    }
+  },
+  "firestore": {
+    "categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Company categories"
+    },
+    "suppliers/{supplierId}": {
+      "schema": "Supplier",
+      "description": "Company suppliers"
+    },
+    "products/{productId}": {
+      "schema": "Product",
+      "description": "Company products"
+    },
+    "movements/{movementId}": {
+      "schema": "StockMovement",
+      "description": "Company stock movements"
+    },
+    "tenants/{tenantId}/access_logs/{logId}": {
+      "schema": "AccessLog",
+      "description": "Company access and session log entries"
+    },
+    "tenants/{tenantId}/company_agreements/{agreementId}": {
+      "schema": "CompanyAgreement",
+      "description": "Corporate agreement accounts"
+    },
+    "tenants/{tenantId}/agreement_transactions/{txId}": {
+      "schema": "AgreementTransaction",
+      "description": "Corporate agreement charges and settlement payments"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "SI360 Smart Inventory",
+  "description": "High-end smart inventory management with predictive ordering and WhatsApp automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

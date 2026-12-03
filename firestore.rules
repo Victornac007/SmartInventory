@@ -1,0 +1,225 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helpers
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    
+    function getUserRole() {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(path) ? get(path).data.get('role', 'viewer') : 'viewer';
+    }
+    
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email != null && request.auth.token.email.lower() in [
+          'carmenvherrera01@gmail.com', 
+          'victornac38@gmail.com'
+        ]) ||
+        getUserRole() == 'superadmin'
+      );
+    }
+
+    function isEditorOrAdmin() {
+      return isSignedIn() && (getUserRole() == 'editor' || isSuperAdmin());
+    }
+
+    function bootstrapSuperAdmin(userId) {
+       return request.auth.uid == userId 
+              && incoming().get('role', 'viewer') == 'superadmin' 
+              && request.auth.token.email != null 
+              && request.auth.token.email.lower() in [
+                   'carmenvherrera01@gmail.com', 
+                   'victornac38@gmail.com'
+                 ];
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+    
+    function isValidOptionalString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'name']) && 
+             data.keys().size() == 2 &&
+             isValidString(data.id, 128) &&
+             isValidString(data.name, 100);
+    }
+    
+    function isValidSupplier(data) {
+      return data.keys().hasAll(['id', 'name']) && 
+             (data.keys().size() >= 2 && data.keys().size() <= 4) &&
+             isValidString(data.id, 128) &&
+             isValidString(data.name, 100) &&
+             isValidOptionalString(data.get('contactName', null), 100) &&
+             isValidOptionalString(data.get('phone', null), 50);
+    }
+    
+    function isValidProduct(data) {
+      return data.keys().hasAll(['id', 'name', 'categoryId', 'type', 'currentStock']) &&
+             isValidString(data.id, 128) &&
+             isValidString(data.name, 150) &&
+             isValidString(data.categoryId, 128) &&
+             isValidString(data.type, 50) &&
+             (data.get('unit', null) == null || isValidString(data.get('unit', null), 50)) &&
+             (data.get('minStock', 0) is number && data.get('minStock', 0) >= 0) &&
+             data.currentStock is number &&
+             isValidOptionalString(data.get('supplierId', null), 128) &&
+             isValidOptionalString(data.get('barcode', null), 128) &&
+             (data.get('cost', null) == null || (data.get('cost', null) is number && data.get('cost', null) >= 0)) &&
+             (data.get('price', null) == null || (data.get('price', null) is number && data.get('price', null) >= 0)) &&
+             (data.get('costHistory', null) == null || data.costHistory is list);
+    }
+
+    function isValidMovement(data) {
+      return data.keys().hasAll(['id', 'productId', 'date', 'type', 'quantity', 'previousStock', 'newStock']) &&
+             isValidString(data.id, 128) &&
+             isValidString(data.productId, 128) &&
+             isValidString(data.date, 50) &&
+             (data.type == 'In' || data.type == 'Out' || data.type == 'Adjustment') &&
+             data.quantity is number &&
+             data.previousStock is number &&
+             data.newStock is number &&
+             isValidOptionalString(data.get('note', null), 300) &&
+             isValidOptionalString(data.get('batchNumber', null), 100) &&
+             isValidOptionalString(data.get('expiryDate', null), 50);
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll(['id', 'date', 'items', 'netAmount', 'taxAmount', 'totalAmount', 'paymentMethod', 'ticketNumber']) &&
+             isValidString(data.id, 128) &&
+             isValidString(data.date, 50) &&
+             data.items is list &&
+             data.netAmount is number && data.netAmount >= 0 &&
+             data.taxAmount is number && data.taxAmount >= 0 &&
+             data.totalAmount is number && data.totalAmount >= 0 &&
+             isValidString(data.paymentMethod, 100) &&
+             data.ticketNumber is number &&
+             (data.get('tipAmount', 0) is number && data.get('tipAmount', 0) >= 0);
+    }
+
+    function isValidAccessLog(data) {
+      return data.keys().hasAll(['id', 'userId', 'email', 'displayName', 'role', 'timestamp']) &&
+             isValidString(data.id, 128) &&
+             isValidString(data.userId, 128) &&
+             isValidString(data.displayName, 150) &&
+             isValidString(data.role, 50) &&
+             isValidString(data.timestamp, 50) &&
+             isValidOptionalString(data.get('userAgent', null), 500);
+    }
+
+    function getUserTenantId() {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(path) ? get(path).data.get('tenantId', '') : '';
+    }
+
+    function isTenantUser(tenantId) {
+       return isSuperAdmin() || getUserTenantId() == tenantId;
+    }
+
+    // Global access for SuperAdmins across all tenants (simplify rules for SA)
+    // For regular users, we check permissions per tenant path
+    
+    // Path definitions
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin() || (getUserRole() in ['admin', 'manager', 'cashier', 'warehouse', 'kitchen', 'waiter', 'delivery', 'editor'] && resource.data.tenantId == getUserTenantId())); // We allow users to read other users to display assignees
+      allow create: if isSignedIn() && request.auth.uid == userId && (
+        incoming().get('role', 'viewer') in ['viewer', 'admin', 'cashier', 'warehouse', 'kitchen', 'waiter', 'delivery', 'editor'] ||
+        (incoming().get('role', 'viewer') == 'superadmin' && request.auth.token.email != null && request.auth.token.email.lower() in ['carmenvherrera01@gmail.com', 'victornac38@gmail.com'])
+      );
+      allow update: if isSignedIn() && (
+        (request.auth.uid == userId && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['id', 'email', 'lastLogin', 'displayName', 'photoURL', 'dashboardLayout', 'theme', 'navigationStyle', 'tenantId', 'role', 'roles', 'customPermissions']) &&
+         (incoming().get('role', 'viewer') in ['viewer', 'admin', 'cashier', 'warehouse', 'kitchen', 'waiter', 'delivery', 'editor'] || (incoming().get('role', 'viewer') == 'superadmin' && request.auth.token.email != null && request.auth.token.email.lower() in ['carmenvherrera01@gmail.com', 'victornac38@gmail.com']))
+        ) ||
+        (isSuperAdmin()) ||
+        (getUserRole() == 'admin' && existing().tenantId == getUserTenantId() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'roles', 'customPermissions', 'tenantId']) && incoming().get('role', existing().get('role', 'viewer')) != 'superadmin')
+      );
+      allow delete: if isSignedIn() && (
+        isSuperAdmin() ||
+        (getUserRole() == 'admin' && existing() != null && existing().tenantId == getUserTenantId())
+      );
+    }
+    
+    match /invitations/{invitationId} {
+      allow read: if request.auth != null && (
+        isSuperAdmin() || 
+        (existing() != null && existing().tenantId == getUserTenantId()) ||
+        (request.auth.token.email != null && invitationId.lower() == request.auth.token.email.lower())
+      );
+      allow create, update: if request.auth != null && (
+        isSuperAdmin() || 
+        (getUserRole() == 'admin' && incoming().tenantId == getUserTenantId())
+      );
+      allow delete: if request.auth != null && (
+        isSuperAdmin() || 
+        (getUserRole() == 'admin' && existing().tenantId == getUserTenantId()) ||
+        (request.auth.token.email != null && invitationId.lower() == request.auth.token.email.lower())
+      );
+    }
+
+    match /tenants/{tenantId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && (isSuperAdmin() || isTenantUser(tenantId));
+      allow create: if isSignedIn(); // Allow anyone to create their own tenant
+      allow update: if isSuperAdmin() || (isSignedIn() && getUserRole() == 'admin' && isTenantUser(tenantId));
+      allow delete: if isSuperAdmin();
+    }
+    
+    match /plans/{planId} {
+      allow read: if request.auth != null;
+      allow write: if isSuperAdmin();
+    }
+    
+    // Multi-tenant sub-collections
+    match /tenants/{tenantId}/access_logs/{logId} {
+      allow read: if isSignedIn() && isTenantUser(tenantId) && (getUserRole() in ['admin', 'superadmin', 'editor']);
+      allow create: if isSignedIn() && isTenantUser(tenantId) && isValidAccessLog(incoming());
+      allow update, delete: if isSuperAdmin();
+    }
+    match /tenants/{tenantId}/audit_logs/{logId} {
+      allow read: if isSignedIn() && isTenantUser(tenantId) && (getUserRole() in ['admin', 'superadmin', 'editor']);
+      allow create: if isSignedIn() && isTenantUser(tenantId);
+      allow update, delete: if isSuperAdmin();
+    }
+
+    match /tenants/{tenantId}/{collection}/{docId} {
+      allow read: if isSignedIn() && isTenantUser(tenantId);
+      allow write: if isSignedIn() && getUserRole() != 'viewer' && isTenantUser(tenantId) && (
+        (collection == 'products' && (request.method == 'delete' || isValidProduct(incoming()))) ||
+        (collection == 'categories' && (request.method == 'delete' || isValidCategory(incoming()))) ||
+        (collection == 'suppliers' && (request.method == 'delete' || isValidSupplier(incoming()))) ||
+        (collection == 'movements' && (request.method == 'delete' || isValidMovement(incoming()))) ||
+        (collection == 'sales' && (request.method == 'delete' || isValidSale(incoming()))) ||
+        (collection == 'settings') ||
+        (collection == 'orders') ||
+        (collection == 'tables') ||
+        (collection == 'cash_sessions') ||
+        (collection == 'cash_transactions') ||
+        (collection == 'operating_expenses') ||
+        (collection == 'print_jobs') ||
+        (collection == 'customers') ||
+        (collection == 'company_agreements') ||
+        (collection == 'agreement_transactions') ||
+        (collection == 'loyalty_campaigns') ||
+        (collection == 'display_screens')
+      );
+    }
+  }
+}

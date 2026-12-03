@@ -1,0 +1,179 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --app-brand-gold: #f59e0b; /* Vibrant amber-gold for UI elements and buttons */
+  --app-brand-gold-text: #b45309; /* Deep amber with >5.4:1 contrast on white/gray surfaces */
+  color-scheme: light;
+}
+.dark {
+  --app-brand-gold: #FFB800; /* Luminous gold for dark mode */
+  --app-brand-gold-text: #FFB800;
+  color-scheme: dark;
+}
+
+/* Ensure high-contrast readable text for text-brand-gold in both themes */
+:root:not(.dark) .text-brand-gold {
+  color: var(--app-brand-gold-text);
+}
+.dark .text-brand-gold {
+  color: var(--app-brand-gold-text);
+}
+
+/* Base form controls styling for universal readability across browsers and themes */
+input, select, textarea {
+  color: inherit;
+}
+
+:root:not(.dark) input:not([type="checkbox"]):not([type="radio"]),
+:root:not(.dark) select,
+:root:not(.dark) textarea {
+  color: #111827;
+}
+
+.dark input:not([type="checkbox"]):not([type="radio"]),
+.dark select,
+.dark textarea {
+  color: #f9fafb;
+}
+
+/* Ensure native dropdown options have proper contrast across all operating systems */
+select option {
+  background-color: #ffffff;
+  color: #111827;
+}
+
+.dark select option {
+  background-color: #0A1128;
+  color: #f9fafb;
+}
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Montserrat", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-brand-gold: var(--app-brand-gold);
+  --color-brand-blue: #0A1128; /* Deep Night Blue */
+  --color-brand-blue-light: #1C2541;
+  --color-brand-blue-dark: #050A1A;
+}
+
+@layer base {
+  body {
+    @apply font-sans antialiased transition-colors duration-300;
+  }
+
+  /* Custom scrollbar for that premium feel */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-brand-gold/20 rounded-full hover:bg-brand-gold/40 transition-colors;
+  }
+}
+
+.glass-card {
+  @apply bg-white/10 backdrop-blur-md border border-white/10 shadow-xl rounded-2xl;
+}
+
+.glass-card-light {
+  @apply bg-white/80 backdrop-blur-sm border border-gray-200 shadow-lg rounded-2xl;
+}
+
+.active-nav-item {
+  @apply bg-brand-gold text-brand-blue-dark shadow-[0_0_15px_rgba(255,184,0,0.3)];
+}
+
+.mode-transition {
+  transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease, box-shadow 0.5s ease;
+}
+
+@supports (padding-bottom: env(safe-area-inset-bottom)) {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+@utility hide-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media print {
+  @page {
+    margin: 0;
+    size: auto;
+  }
+  
+  html, body {
+    height: 100% !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #root {
+    height: 100vh !important;
+    max-height: 100vh !important;
+    overflow: hidden !important;
+    position: relative !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .receipt-print-area, .receipt-print-area * {
+    visibility: visible !important;
+  }
+
+  .receipt-print-area {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Allow Kitchen Ticket fallback printing to work correctly */
+  div[class*="KitchenTicketModal"],
+  div[class*="KitchenTicketModal"] * {
+    visibility: visible !important;
+  }
+
+  div[class*="KitchenTicketModal"] {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    z-index: 99999 !important;
+    background: white !important;
+  }
+
+  .no-print, .no-print * {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    width: 0 !important;
+    overflow: hidden !important;
+  }
+}

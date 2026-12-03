@@ -1,0 +1,145 @@
+src/App.tsx:935:                isDark ? "hover:bg-white/10 text-gray-400 hover:text-white" : "hover:bg-gray-100 text-gray-500 hover:text-gray-900"
+src/App.tsx:1088:      <div className={cn("min-h-screen flex items-center justify-center p-4", isDark ? "bg-[#0f172a] text-white" : "bg-gray-50 text-gray-900")}>
+src/App.tsx:1205:      <div className={cn("min-h-screen flex items-center justify-center p-4", isDark ? "bg-[#0f172a] text-white" : "bg-gray-50 text-gray-900")}>
+src/App.tsx:1210:          <h1 className="text-2xl font-bold mb-2 text-white">Servicio Suspendido</h1>
+src/App.tsx:1217:            className="w-full py-4 px-6 border border-white/10 font-bold hover:bg-white/5 rounded-xl transition-colors text-white"
+src/App.tsx:1228:      <div className={cn("min-h-screen flex items-center justify-center p-4", isDark ? "bg-[#0f172a] text-white" : "bg-gray-50 text-gray-900")}>
+src/App.tsx:1233:          <h1 className="text-2xl font-bold mb-2 text-white">Pago Pendiente (Moroso)</h1>
+src/App.tsx:1240:            className="w-full py-4 px-6 border border-white/10 font-bold hover:bg-white/5 rounded-xl transition-colors text-white"
+src/App.tsx:1477:                    className="w-full py-3 bg-[#25D366] text-white rounded-xl flex items-center justify-center gap-2 font-bold shadow-lg shadow-green-500/20 hover:scale-[1.02] active:scale-95 transition-all"
+src/App.tsx:1608:                      <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded bg-red-500 text-white">VENCIDO</span>
+src/App.tsx:1715:        isDark ? "bg-brand-blue-dark text-white" : "bg-gray-50 text-gray-900",
+src/App.tsx:1841:                  isDark ? "bg-brand-blue/50 border-white/20 text-white" : "bg-white border-gray-300 text-gray-800"
+src/App.tsx:1888:                  className="bg-[#25D366] text-white px-4 py-2.5 rounded-xl flex items-center gap-2 font-bold hover:scale-105 active:scale-95 transition-all shadow-xl shadow-green-500/20"
+src/App.tsx:1917:                isDark ? "bg-white/5 border-white/10 text-gray-400 hover:text-white hover:bg-white/10" : "bg-gray-100 border-gray-200 text-gray-500 hover:text-brand-blue hover:bg-gray-200"
+src/App.tsx:2478:                                    className="p-2 hover:bg-brand-blue-light rounded-lg transition-colors text-gray-400 hover:text-white"
+src/App.tsx:2522:                        className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white transition-colors"
+src/App.tsx:2537:                      <div className={cn("w-14 h-14 rounded-2xl flex items-center justify-center font-black text-xl mb-6", isDark ? "bg-brand-blue-dark text-brand-gold border border-white/10" : "bg-brand-blue text-white")}>
+src/App.tsx:2679:                      className={cn("flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all", isDark ? "bg-white/10 hover:bg-white/20 text-white" : "bg-gray-100 hover:bg-gray-200 text-gray-900")}
+src/App.tsx:2891:                                      isDark ? "bg-brand-blue border-white/20 text-white" : "bg-gray-100 border-gray-300 text-gray-800"
+src/App.tsx:2912:                                    isDark ? "bg-brand-blue border-white/20 text-white" : "bg-gray-100 border-gray-300 text-gray-800",
+src/App.tsx:2969:                                <span className="font-bold text-sm block text-gray-900 dark:text-white">{u.displayName || 'Sin Nombre'}</span>
+src/App.tsx:3003:                                    isDark ? "bg-brand-blue border-white/20 text-white" : "bg-white border-gray-300 text-gray-800"
+src/App.tsx:3028:                                  isDark ? "bg-brand-blue border-white/20 text-white" : "bg-white border-gray-300 text-gray-800",
+src/App.tsx:3044:                              className={cn("w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-bold transition-transform active:scale-95 border", isDark ? "border-white/10 bg-white/5 text-white hover:bg-white/10" : "border-gray-250 bg-white text-gray-700 hover:bg-gray-50 shadow-sm")}
+src/App.tsx:3120:                                <td className="py-4 px-4 text-sm font-bold text-gray-900 dark:text-white">{i.email}</td>
+src/App.tsx:3174:                      <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-cyan-400 to-indigo-500 flex items-center justify-center text-white">
+src/App.tsx:3242:                                  <td className="py-4 px-4 text-sm font-bold text-gray-900 dark:text-white">{log.displayName || 'Sin Nombre'}</td>
+src/App.tsx:3608:                        className={cn("text-xs font-bold transition-colors flex items-center gap-1", isDark ? "text-brand-gold hover:text-white" : "text-brand-blue hover:text-brand-blue-dark")}
+src/App.tsx:3782:                      ? (isDark ? "bg-white/10 text-white shadow" : "bg-white text-gray-900 shadow-sm") 
+src/App.tsx:3783:                      : "text-gray-500 hover:text-gray-900 dark:hover:text-white"
+src/App.tsx:3793:                      ? (isDark ? "bg-white/10 text-white shadow" : "bg-white text-gray-900 shadow-sm") 
+src/App.tsx:3794:                      : "text-gray-500 hover:text-gray-900 dark:hover:text-white"
+src/App.tsx:3918:                                  <p className="font-semibold text-gray-700 dark:text-white">${c.previousCost.toFixed(2)}</p>
+src/App.tsx:3924:                                  <p className="font-semibold text-gray-700 dark:text-white">${c.newCost.toFixed(2)}</p>
+src/App.tsx:3947:                                      <p className="font-semibold text-gray-700 dark:text-white">${c.previousPrice!.toFixed(2)}</p>
+src/App.tsx:3953:                                      <p className="font-semibold text-gray-700 dark:text-white">${c.newPrice!.toFixed(2)}</p>
+src/App.tsx:4102:                      : "bg-[#25D366] text-white hover:scale-[1.02] shadow-green-500/20"
+src/App.tsx:4184:                            className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white transition-colors"
+src/App.tsx:4423:                isDark ? "text-white" : "text-white"
+src/App.tsx:4427:                <CheckCircle2 size={40} className="text-white" />
+src/App.tsx:4502:                  className="flex-1 py-4 bg-white/10 hover:bg-white/20 rounded-xl font-bold transition-all text-white backdrop-blur-sm"
+src/App.tsx:4567:                        className="flex-1 px-4 py-3 rounded-xl font-bold bg-red-500 text-white hover:bg-red-600 transition-colors"
+src/App.tsx:4685:              "fixed right-6 flex items-center gap-2 px-4 py-3 rounded-full text-white shadow-2xl z-40 border border-brand-gold/30",
+src/App.tsx:4730:          : cn("hover:translate-x-1 outline-none", isDark ? "text-gray-400 hover:text-white hover:bg-white/5" : "text-gray-500 hover:text-brand-blue hover:bg-gray-100")
+src/components/AuthGuard.tsx:19:      <div className="min-h-screen flex items-center justify-center bg-[#0f172a] text-white p-4">
+src/components/KitchenTicketModal.tsx:102:        isDark ? 'bg-brand-blue text-white' : 'bg-white text-gray-900',
+src/components/KitchenView.tsx:127:                  className="w-full flex items-center justify-center gap-2 py-3 bg-emerald-500 text-white font-bold rounded-xl uppercase tracking-wider text-sm shadow-lg active:scale-95 transition-all"
+src/components/OrderModal.tsx:108:        isDark ? "bg-[#0f172a] text-white" : "bg-white text-gray-900"
+src/components/PrinterSettings.tsx:216:        isDark ? "bg-[#0f172a] text-white border border-white/10" : "bg-white text-gray-900"
+src/components/SuperAdminDashboard.tsx:293:              <span className={cn("font-display font-bold text-2xl tracking-tighter leading-none", isDark ? "text-white" : "text-brand-blue-dark")}>SI360</span>
+src/components/SuperAdminDashboard.tsx:496:                <h1 className={cn("text-xl md:text-2xl font-display font-bold capitalize truncate", isDark ? "text-white" : "text-brand-blue-dark")}>
+src/components/SuperAdminDashboard.tsx:592:                      isDark ? "bg-black/20 border-white/10 text-white" : "bg-gray-50 border-gray-200 text-gray-900"
+src/components/SuperAdminDashboard.tsx:759:                        isDark ? "bg-black/20 border-white/10 text-white" : "bg-gray-50 border-gray-200 text-gray-900"
+src/components/SuperAdminDashboard.tsx:882:                                  <span className="font-bold block text-gray-900 dark:text-white">{u.displayName || 'Sin Nombre'}</span>
+src/components/SuperAdminDashboard.tsx:894:                                  isDark ? "bg-brand-blue border-white/20 text-white" : "bg-gray-100 border-gray-300 text-gray-800"
+src/components/SuperAdminDashboard.tsx:909:                                  isDark ? "bg-brand-blue border-white/20 text-white" : "bg-gray-100 border-gray-300 text-gray-800",
+src/components/SuperAdminDashboard.tsx:977:                              <span className="font-bold block text-sm text-gray-900 dark:text-white">{u.displayName || 'Sin Nombre'}</span>
+src/components/SuperAdminDashboard.tsx:1018:                                isDark ? "bg-brand-blue border-white/25 text-white" : "bg-gray-100 border-gray-300 text-gray-800"
+src/components/SuperAdminDashboard.tsx:1035:                                isDark ? "bg-brand-blue border-white/25 text-white" : "bg-gray-100 border-gray-300 text-gray-800",
+src/components/SuperAdminDashboard.tsx:1067:                    isDark ? "bg-black/20 border-white/10 text-white" : "bg-gray-50 border-gray-200 text-gray-900"
+src/components/SuperAdminDashboard.tsx:1075:                    isDark ? "bg-brand-blue border-white/20 text-white" : "bg-gray-100 border-gray-300 text-gray-900"
+src/components/SuperAdminDashboard.tsx:1113:                            <td className="py-4 px-6 font-medium text-gray-900 dark:text-white">{inv.email}</td>
+src/components/SuperAdminDashboard.tsx:1332:                            className={cn("w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
+src/components/SuperAdminDashboard.tsx:1342:                            className={cn("w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
+src/components/SuperAdminDashboard.tsx:1352:                              className={cn("w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
+src/components/SuperAdminDashboard.tsx:1361:                              className={cn("w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
+src/components/SuperAdminDashboard.tsx:1469:                                <span className="font-bold w-4 text-center text-black dark:text-white">{item.quantity}</span>
+src/components/SuperAdminDashboard.tsx:1532:                          className="w-full mt-4 py-3 bg-emerald-500 hover:bg-emerald-600 text-[#0f172a] font-bold text-center rounded-xl text-xs transition-colors flex items-center justify-center gap-2 text-white font-bold"
+src/components/SuperAdminDashboard.tsx:1661:                                  <div className="flex items-center justify-center gap-3 text-black dark:text-white bg-transparent">
+src/components/SuperAdminDashboard.tsx:1666:                                      className="p-1 px-1.5 text-[10px] rounded bg-white/5 border border-white/15 text-black dark:text-white"
+src/components/SuperAdminDashboard.tsx:1678:                                      className="p-1 px-1.5 text-[10px] rounded bg-white/5 border border-white/15 text-black dark:text-white"
+src/components/SuperAdminDashboard.tsx:1715:                            className={cn("w-full px-4 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
+src/components/SuperAdminDashboard.tsx:1725:                            className={cn("w-full px-4 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
+src/components/SuperAdminDashboard.tsx:1738:                            className={cn("w-full px-4 py-2.5 rounded-xl border text-xs focus:outline-none text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
+src/components/SuperAdminDashboard.tsx:1746:                            className={cn("w-full px-4 py-2.5 rounded-xl border text-xs font-bold focus:outline-none text-black dark:text-white bg-transparent", isDark ? "border-white/20 bg-brand-blue" : "border-gray-350 bg-gray-50")}
+src/components/SuperAdminDashboard.tsx:1786:                        className="w-full py-3 bg-red-500 hover:bg-red-650 font-bold text-white rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-lg"
+src/components/SuperAdminDashboard.tsx:1881:                        "hidden lg:inline-flex p-1.5 rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 transition-all duration-300",
+src/components/SuperAdminDashboard.tsx:1917:                            ? "bg-[#d94600] text-white shadow-md shadow-orange-600/10"
+src/components/SuperAdminDashboard.tsx:1937:                            restaurantSubTab === 'tables' ? "bg-white/20 text-white" : "bg-gray-100 dark:bg-white/5 text-gray-500"
+src/components/SuperAdminDashboard.tsx:1950:                            ? "bg-[#d94600] text-white shadow-md shadow-orange-600/10"
+src/components/SuperAdminDashboard.tsx:1967:                              : "ml-auto w-3.5 h-3.5 bg-red-500 text-white text-[8px]"
+src/components/SuperAdminDashboard.tsx:1990:                            ? "bg-[#d94600] text-white shadow-md shadow-orange-600/10"
+src/components/SuperAdminDashboard.tsx:2019:                            ? "bg-[#d94600] text-white shadow-md shadow-orange-600/10"
+src/components/SuperAdminDashboard.tsx:2036:                              : "px-1.5 py-0.5 rounded bg-red-500 text-white text-[8px]"
+src/components/SuperAdminDashboard.tsx:2059:                            ? "bg-[#d94600] text-white shadow-md shadow-orange-600/10"
+src/components/SuperAdminDashboard.tsx:2207:                      className="p-2 rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/5 transition-all"
+src/components/SuperAdminDashboard.tsx:2232:                                ? "bg-[#d94600] text-white shadow-sm"
+src/components/SuperAdminDashboard.tsx:2243:                                ? "bg-[#d94600] text-white"
+src/components/SuperAdminDashboard.tsx:2254:                                ? "bg-[#d94600] text-white"
+src/components/SuperAdminDashboard.tsx:2265:                                ? "bg-[#d94600] text-white"
+src/components/SuperAdminDashboard.tsx:2276:                                ? "bg-[#d94600] text-white"
+src/components/SuperAdminDashboard.tsx:2287:                                ? "bg-[#d94600] text-white"
+src/components/SuperAdminDashboard.tsx:2303:                                restaurantViewMode === 'map' ? "bg-white dark:bg-[#1a2333] shadow-sm text-gray-900 dark:text-white" : "text-gray-400"
+src/components/SuperAdminDashboard.tsx:2312:                                restaurantViewMode === 'list' ? "bg-white dark:bg-[#1a2333] shadow-sm text-gray-900 dark:text-white" : "text-gray-400"
+src/components/SuperAdminDashboard.tsx:2328:                              ? "bg-white dark:bg-[#1a2333] text-gray-900 dark:text-white shadow-sm"
+src/components/SuperAdminDashboard.tsx:2339:                              ? "bg-white dark:bg-[#1a2333] text-gray-900 dark:text-white shadow-sm"
+src/components/SuperAdminDashboard.tsx:2377:                                          ? "bg-[#ff4e3a] hover:bg-red-600 text-white" // RED / ORANGE ACTIVE OF SCREENSHOT
+src/components/SuperAdminDashboard.tsx:2393:                                        isOccupied ? "bg-white/10 text-white" : "bg-emerald-500/10 text-emerald-800 dark:text-emerald-400"
+src/components/SuperAdminDashboard.tsx:2472:                              className="px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 transition-all shadow-md shadow-orange-600/10"
+src/components/SuperAdminDashboard.tsx:2543:                                          ? "bg-[#d94600] text-white"
+src/components/SuperAdminDashboard.tsx:2544:                                          : "bg-gray-100 dark:bg-slate-900 text-gray-400 hover:text-gray-900 dark:hover:text-white"
+src/components/SuperAdminDashboard.tsx:2555:                                          ? "bg-[#d94600] text-white"
+src/components/SuperAdminDashboard.tsx:2556:                                          : "bg-gray-100 dark:bg-slate-900 text-gray-400 hover:text-gray-900 dark:hover:text-white"
+src/components/SuperAdminDashboard.tsx:2567:                                          ? "bg-[#d94600] text-white"
+src/components/SuperAdminDashboard.tsx:2568:                                          : "bg-gray-100 dark:bg-slate-900 text-gray-400 hover:text-gray-900 dark:hover:text-white"
+src/components/SuperAdminDashboard.tsx:2579:                                          ? "bg-[#d94600] text-white"
+src/components/SuperAdminDashboard.tsx:2580:                                          : "bg-gray-100 dark:bg-slate-900 text-gray-400 hover:text-gray-900 dark:hover:text-white"
+src/components/SuperAdminDashboard.tsx:2607:                                          className="w-10 h-10 rounded-xl bg-white dark:bg-[#1a2333] border border-gray-200 dark:border-white/5 font-extrabold hover:bg-gray-150 transition-colors flex items-center justify-center text-gray-700 dark:text-white"
+src/components/SuperAdminDashboard.tsx:2611:                                        <span className="text-xl font-black font-mono text-gray-900 dark:text-white">
+src/components/SuperAdminDashboard.tsx:2619:                                          className="w-10 h-10 rounded-xl bg-white dark:bg-[#1a2333] border border-gray-200 dark:border-white/5 font-extrabold hover:bg-gray-150 transition-colors flex items-center justify-center text-gray-700 dark:text-white"
+src/components/SuperAdminDashboard.tsx:2665:                                      className="w-full py-3 bg-[#d94600] hover:bg-orange-600 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition-all shadow-md shadow-orange-600/10 flex items-center justify-center gap-2"
+src/components/SuperAdminDashboard.tsx:2687:                                                ? "bg-amber-600 text-white shadow-sm"
+src/components/SuperAdminDashboard.tsx:2719:                                                className="w-8 h-8 rounded-lg bg-amber-600/10 hover:bg-amber-600 text-amber-600 hover:text-white transition-all flex items-center justify-center font-extrabold"
+src/components/SuperAdminDashboard.tsx:2739:                                        className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-[11px] uppercase tracking-widest rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5"
+src/components/SuperAdminDashboard.tsx:2824:                                        <span className="text-sm text-gray-900 dark:text-white">${grandCombinedTotal.toLocaleString('es-CL')}</span>
+src/components/SuperAdminDashboard.tsx:2889:                                          className="py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase tracking-wider rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+src/components/SuperAdminDashboard.tsx:2903:                                          className="py-2 bg-[#d94600] hover:bg-orange-600 text-white text-[10px] font-black uppercase tracking-wider rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
+src/components/SuperAdminDashboard.tsx:2948:                                                  ? "bg-amber-600 text-white"
+src/components/SuperAdminDashboard.tsx:2962:                                                  ? "bg-amber-600 text-white"
+src/components/SuperAdminDashboard.tsx:3012:                                                      ? "bg-amber-600 text-white" 
+src/components/SuperAdminDashboard.tsx:3024:                                                      ? "bg-[#d94600] text-white" 
+src/components/SuperAdminDashboard.tsx:3066:                                                          ? "bg-[#d94600] text-white font-black"
+src/components/SuperAdminDashboard.tsx:3067:                                                          : "bg-gray-100 dark:bg-slate-800 text-gray-500 hover:text-gray-900 dark:hover:text-white"
+src/components/SuperAdminDashboard.tsx:3185:                                                    className="w-full mt-3 py-3 bg-[#d94600] hover:bg-orange-600 disabled:opacity-50 text-white font-extrabold text-[11px] uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5"
+src/components/SuperAdminDashboard.tsx:3217:                                <h3 className="font-display font-black text-gray-800 dark:text-white text-base mt-1 line-clamp-1">
+src/components/SuperAdminDashboard.tsx:3223:                                className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors flex items-center justify-center text-gray-500 hover:text-gray-800 dark:hover:text-white"
+src/components/SuperAdminDashboard.tsx:3276:                                    className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-white/5 hover:bg-gray-150 text-gray-700 dark:text-white font-extrabold flex items-center justify-center transition-colors"
+src/components/SuperAdminDashboard.tsx:3280:                                  <span className="text-sm font-black font-mono text-gray-800 dark:text-white">{modifierQty}</span>
+src/components/SuperAdminDashboard.tsx:3283:                                    className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-white/5 hover:bg-gray-150 text-gray-700 dark:text-white font-extrabold flex items-center justify-center transition-colors"
+src/components/SuperAdminDashboard.tsx:3329:                                className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-[11px] uppercase tracking-wider rounded-xl transition-all shadow-md shadow-amber-600/10"
+src/components/SuperAdminDashboard.tsx:3408:                                  className="px-3 py-1.5 bg-[#d94600] hover:bg-orange-700 font-bold text-white rounded-lg text-[9px] transition-colors"
+src/components/SuperAdminDashboard.tsx:3433:                            <h3 className="text-lg font-mono font-black text-gray-900 dark:text-white">
+src/components/SuperAdminDashboard.tsx:3445:                            <h3 className="text-lg font-mono font-black text-gray-900 dark:text-white">
+src/components/SuperAdminDashboard.tsx:3457:                            <h3 className="text-lg font-mono font-black text-gray-900 dark:text-white">
+src/components/SuperAdminDashboard.tsx:3504:                              className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-black rounded-lg transition-colors"
+src/components/SuperAdminDashboard.tsx:3587:                          className="px-3.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-[10px] rounded-lg transition-all self-start sm:self-auto shadow-sm"
+src/components/SuperAdminDashboard.tsx:3805:                              className="w-full py-2.5 bg-orange-600 hover:bg-[#d94600] text-white font-extrabold rounded-xl transition-all shadow-md shadow-orange-600/15 text-center block"
+src/components/SuperAdminDashboard.tsx:3855:                        className="flex-1 py-2 text-center text-xs font-black bg-[#d94600] hover:bg-orange-700 text-white rounded-xl shadow transition-colors"
+src/components/TablesView.tsx:108:                  isOccupied ? "bg-red-500 text-white" : (isDark ? "bg-white/10 text-gray-400" : "bg-gray-200 text-gray-500")
+src/components/TablesView.tsx:123:                      className="p-1.5 rounded-lg bg-black/50 text-white hover:bg-brand-gold hover:text-black transition-colors"
+src/components/TablesView.tsx:129:                      className="p-1.5 rounded-lg bg-black/50 text-white hover:bg-red-500 hover:text-white transition-colors"
+src/components/TablesView.tsx:191:                  isOccupied ? "bg-red-500 text-white" : (isDark ? "bg-white/10 text-gray-400" : "bg-gray-200 text-gray-500")
+src/components/TablesView.tsx:206:                      className="p-1 rounded bg-black/50 text-white hover:bg-brand-gold hover:text-black transition-colors"
+src/components/UserSettingsModal.tsx:42:            ? "bg-brand-blue border-white/10 text-white" 
+src/components/UserSettingsModal.tsx:58:              isDark ? "hover:bg-white/5 text-gray-400 hover:text-white" : "hover:bg-gray-100 text-gray-500 hover:text-gray-900"
