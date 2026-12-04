@@ -15,6 +15,14 @@ export interface DailyChartPoint {
   sessionId?: string;
 }
 
+export interface PaymentDistributionItem {
+  key: string;
+  label: string;
+  amount: number;
+  percentage: number;
+  color: string;
+}
+
 export interface SyncedFinanceMetrics {
   totalBruto: number;
   totalIVA: number;
@@ -27,6 +35,7 @@ export interface SyncedFinanceMetrics {
   syncedSheetsCount: number;
   chart14Days: DailyChartPoint[];
   hasExcelAdjustmentsIn14Days: boolean;
+  paymentDistribution: PaymentDistributionItem[];
   projections: {
     dailyAverage: number;
     weeklyAverage: number;
@@ -139,6 +148,60 @@ function getSessionDateKey(session: CashSession): string {
   return toLocalDateKey(session.openedAt);
 }
 
+type PaymentBucketKey = 'efectivo' | 'pos_bancario' | 'alimentacion' | 'transferencia' | 'otro';
+
+const PAYMENT_BUCKET_META: Record<PaymentBucketKey, { label: string; color: string }> = {
+  efectivo: { label: 'Efectivo', color: '#10B981' },
+  pos_bancario: { label: 'Tarjetas / POS', color: '#3B82F6' },
+  alimentacion: { label: 'Alimentación', color: '#8B5CF6' },
+  transferencia: { label: 'Transferencia', color: '#06B6D4' },
+  otro: { label: 'Otros Medios', color: '#F59E0B' },
+};
+
+function classifyPaymentMethod(rawMethod?: string): PaymentBucketKey {
+  const norm = (rawMethod || 'efectivo').trim().toLowerCase();
+  if (norm === 'efectivo' || norm === 'cash') return 'efectivo';
+  if (norm.includes('transferencia') || norm.includes('transf')) return 'transferencia';
+  if (
+    norm.includes('amipass') ||
+    norm.includes('amypass') ||
+    norm.includes('pluxee') ||
+    norm.includes('sodexo') ||
+    norm.includes('edenred') ||
+    norm.includes('junaeb')
+  ) {
+    return 'alimentacion';
+  }
+  if (
+    norm.includes('tarjeta') ||
+    norm.includes('debito') ||
+    norm.includes('débito') ||
+    norm.includes('credito') ||
+    norm.includes('crédito') ||
+    norm.includes('banco estado') ||
+    norm.includes('compraqui') ||
+    norm.includes('compraquí') ||
+    norm.includes('mercado pago') ||
+    norm.includes('mercadopago') ||
+    norm.includes('redcompra')
+  ) {
+    return 'pos_bancario';
+  }
+  return 'otro';
+}
+
+function addSaleToPaymentBuckets(sale: Sale, target: Record<PaymentBucketKey, number>) {
+  if (sale.payments && sale.payments.length > 0) {
+    sale.payments.forEach(sp => {
+      const k = classifyPaymentMethod(sp.method);
+      target[k] += Number(sp.amount) || 0;
+    });
+  } else {
+    const k = classifyPaymentMethod(sale.paymentMethod);
+    target[k] += Number(sale.totalAmount) || 0;
+  }
+}
+
 /**
  * Reconciles POS sales and Manager Excel Cash Close Sheets per local calendar day.
  * Any edit or backfill made in ManagerCashCloseSheet immediately updates KPIs,
@@ -188,6 +251,14 @@ export function computeSyncedFinanceMetrics(
   let totalTipsEfectivo = 0;
   let totalTipsTarjeta = 0;
   let excelTipsDaysCount = 0;
+
+  const paymentTotals: Record<PaymentBucketKey, number> = {
+    efectivo: 0,
+    pos_bancario: 0,
+    alimentacion: 0,
+    transferencia: 0,
+    otro: 0,
+  };
 
   const dailyResolved = new Map<
     string,
@@ -295,6 +366,48 @@ export function computeSyncedFinanceMetrics(
       syncedSheetsCount += activeExcelSessions.length;
     } else if (dayPosBruto > 0) {
       posOnlyDaysCount += 1;
+    }
+
+    // Payment method distribution reconciliation
+    const addExcelModalitiesToBuckets = () => {
+      activeExcelSessions.forEach(s => {
+        (s.managerCloseSheet?.modalities || []).forEach(mod => {
+          const amt = Number(mod.declaredAmount) || 0;
+          if (amt <= 0) return;
+          const k: PaymentBucketKey =
+            mod.group === 'efectivo' || mod.modalityId === 'efectivo'
+              ? 'efectivo'
+              : mod.group === 'pos_bancario'
+                ? 'pos_bancario'
+                : mod.group === 'alimentacion'
+                  ? 'alimentacion'
+                  : mod.group === 'transferencia'
+                    ? 'transferencia'
+                    : 'otro';
+          paymentTotals[k] += amt;
+        });
+      });
+    };
+
+    if (sourceMode === 'excel_only') {
+      if (hasExcel) addExcelModalitiesToBuckets();
+    } else if (sourceMode === 'pos_only') {
+      bucket.sales.forEach(sale => addSaleToPaymentBuckets(sale, paymentTotals));
+    } else {
+      // synced
+      if (hasExcel) {
+        addExcelModalitiesToBuckets();
+        if (uncoveredPosBruto > 0) {
+          bucket.sales.forEach(sale => {
+            const covered = activeExcelSessions.some(
+              s => sale.date >= s.openedAt && (!s.closedAt || sale.date <= s.closedAt)
+            );
+            if (!covered) addSaleToPaymentBuckets(sale, paymentTotals);
+          });
+        }
+      } else {
+        bucket.sales.forEach(sale => addSaleToPaymentBuckets(sale, paymentTotals));
+      }
     }
 
     // Tips reconciliation per day
@@ -442,6 +555,18 @@ export function computeSyncedFinanceMetrics(
   const daysCount = activeRevenueDays.length;
   const dailyAverage = daysCount > 0 ? totalBruto / daysCount : 0;
 
+  const paymentGrandTotal = (Object.values(paymentTotals) as number[]).reduce((a, b) => a + b, 0);
+  const paymentDistribution: PaymentDistributionItem[] = (Object.keys(PAYMENT_BUCKET_META) as PaymentBucketKey[])
+    .map(key => ({
+      key,
+      label: PAYMENT_BUCKET_META[key].label,
+      amount: Math.round(paymentTotals[key]),
+      percentage: paymentGrandTotal > 0 ? (paymentTotals[key] / paymentGrandTotal) * 100 : 0,
+      color: PAYMENT_BUCKET_META[key].color,
+    }))
+    .filter(item => item.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+
   return {
     totalBruto,
     totalIVA,
@@ -454,6 +579,7 @@ export function computeSyncedFinanceMetrics(
     syncedSheetsCount,
     chart14Days,
     hasExcelAdjustmentsIn14Days,
+    paymentDistribution,
     projections: {
       dailyAverage,
       weeklyAverage: dailyAverage * 7,

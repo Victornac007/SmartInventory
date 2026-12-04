@@ -110,6 +110,7 @@ import { useFirebaseSync } from './hooks/useFirebaseSync';
 import { auth } from './firebase';
 import { SubscriptionPaywall } from './components/SubscriptionPaywall';
 const FinanceView = lazy(() => import('./components/FinanceView').then(m => ({ default: m.FinanceView })));
+const DashboardFinanceOverview = lazy(() => import('./components/DashboardFinanceOverview').then(m => ({ default: m.DashboardFinanceOverview })));
 const POSCashRegisterModal = lazy(() => import('./components/POSCashRegisterModal').then(m => ({ default: m.POSCashRegisterModal })));
 const PaymentModal = lazy(() => import('./components/PaymentModal').then(m => ({ default: m.PaymentModal })));
 const CustomersView = lazy(() => import('./components/CustomersView').then(m => ({ default: m.CustomersView })));
@@ -1087,7 +1088,7 @@ export default function App() {
     onConfirm?: () => void;
   }>({ isOpen: false, type: 'confirm', title: '', message: '' });
 
-  const DEFAULT_DASHBOARD_LAYOUT = ['stats', 'trend', 'critical', 'cost_alerts', 'expiry_alerts', 'scanner'];
+  const DEFAULT_DASHBOARD_LAYOUT = ['stats', 'finance_overview', 'trend', 'critical', 'cost_alerts', 'expiry_alerts', 'scanner'];
   const [dashboardLayout, setDashboardLayout] = useState<string[]>(DEFAULT_DASHBOARD_LAYOUT);
 
   const [tenantCreationMode, setTenantCreationMode] = useState<boolean>(false);
@@ -1098,9 +1099,15 @@ export default function App() {
   useEffect(() => {
     if (currentUserProfile?.dashboardLayout && currentUserProfile.dashboardLayout.length > 0) {
       // Merge with default to ensure all widgets are present
-      const savedLayout = currentUserProfile.dashboardLayout;
+      const savedLayout = [...currentUserProfile.dashboardLayout];
       const missing = DEFAULT_DASHBOARD_LAYOUT.filter(id => !savedLayout.includes(id));
-      setDashboardLayout([...savedLayout, ...missing]);
+      if (missing.includes('finance_overview')) {
+        const statsIdx = savedLayout.indexOf('stats');
+        const insertIdx = statsIdx >= 0 ? statsIdx + 1 : 0;
+        savedLayout.splice(insertIdx, 0, 'finance_overview');
+      }
+      const remainingMissing = missing.filter(id => id !== 'finance_overview');
+      setDashboardLayout([...savedLayout, ...remainingMissing]);
     }
   }, [currentUserProfile?.dashboardLayout]);
 
@@ -2525,6 +2532,26 @@ export default function App() {
             />
           </div>
         );
+      case 'finance_overview':
+        if (!canViewFinances || !isModuleEnabled('finances')) return null;
+        return (
+          <DashboardFinanceOverview
+            isDark={isDark}
+            sales={sales}
+            cashSessions={cashSessions}
+            products={products}
+            operatingExpenses={operatingExpenses}
+            storeSettings={storeSettings}
+            formatPrice={(val) =>
+              new Intl.NumberFormat('es-CL', {
+                style: 'currency',
+                currency: 'CLP',
+                maximumFractionDigits: storeSettings?.currencyDecimals ?? 0,
+              }).format(val || 0)
+            }
+            onOpenFinances={() => setActiveModule('finances')}
+          />
+        );
       case 'trend':
         return (
           <div className="space-y-8">
@@ -3378,7 +3405,9 @@ export default function App() {
                 exit={{ opacity: 0, y: -10 }}
                 className="space-y-8"
               >
-                {dashboardLayout.map((widgetId) => (
+                {dashboardLayout
+                  .filter(widgetId => !(widgetId === 'finance_overview' && (!canViewFinances || !isModuleEnabled('finances'))))
+                  .map((widgetId) => (
                   <div
                     key={widgetId}
                     draggable={!isReadOnly}
