@@ -7,6 +7,7 @@ import { Sale, StoreSettings, CashSession, CashTransaction, UserProfile, Product
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Legend, ComposedChart } from 'recharts';
 import { PaginationWrapper } from './PaginationWrapper';
 import { SubscriptionPaywall } from './SubscriptionPaywall';
+import { computeSyncedFinanceMetrics, FinanceDataSourceMode, DailyChartPoint } from '../lib/financeSync';
 const CustomersView = lazy(() => import('./CustomersView').then(m => ({ default: m.CustomersView })));
 const ManagerCashCloseSheet = lazy(() => import('./ManagerCashCloseSheet').then(m => ({ default: m.ManagerCashCloseSheet })));
 
@@ -71,42 +72,20 @@ export function FinanceView({
 }: FinanceViewProps) {
   const [activeTab, setActiveTab] = useState<'kpis' | 'cash_drawer' | 'manager_excel' | 'reports' | 'tips' | 'cogs' | 'opex' | 'analytics' | 'customers'>('manager_excel');
   const [excelTargetSessionId, setExcelTargetSessionId] = useState<string | null>(null);
+  const [metricsSourceMode, setMetricsSourceMode] = useState<FinanceDataSourceMode>('synced');
   const [closeSessionError, setCloseSessionError] = useState<string | null>(null);
 
-  // Calculemos las proyecciones en base a los registros reales en Firestore
-  const projections = useMemo(() => {
-    if (sales.length === 0) {
-      return {
-        dailyAverage: 0,
-        weeklyAverage: 0,
-        biweeklyAverage: 0,
-        monthlyAverage: 0,
-        daysCount: 0
-      };
-    }
+  const isSuperAdmin = hasRole(currentUserProfile, 'superadmin');
+  const taxPercentage = storeSettings.taxPercentage || 0;
 
-    // Agrupar ventas por día (YYYY-MM-DD) para saber cuántos días reales de operación tenemos
-    const salesByDay: Record<string, number> = {};
-    sales.forEach(sale => {
-      const day = sale.date.split('T')[0];
-      salesByDay[day] = (salesByDay[day] || 0) + sale.totalAmount;
-    });
+  // Motor financiero sincronizado: combina Planillas Excel del Encargado + Ventas POS por día local
+  const syncedMetrics = useMemo(
+    () => computeSyncedFinanceMetrics(sales, cashSessions, taxPercentage, metricsSourceMode),
+    [sales, cashSessions, taxPercentage, metricsSourceMode]
+  );
 
-    const totalSalesAmount = sales.reduce((sum, s) => sum + s.totalAmount, 0);
-    const uniqueDaysWithSales = Object.keys(salesByDay).length;
-
-    // Si no hay días de venta, evitamos dividir por cero
-    const daysCount = uniqueDaysWithSales || 1;
-    const dailyAverage = totalSalesAmount / daysCount;
-
-    return {
-      dailyAverage,
-      weeklyAverage: dailyAverage * 7,
-      biweeklyAverage: dailyAverage * 15,
-      monthlyAverage: dailyAverage * 30,
-      daysCount
-    };
-  }, [sales]);
+  // Proyecciones sincronizadas (Excel + POS según modo seleccionado)
+  const projections = syncedMetrics.projections;
 
   // Provide sorted sales (memoized)
   const sortedSales = useMemo(() => {
@@ -133,9 +112,6 @@ export function FinanceView({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const isSuperAdmin = hasRole(currentUserProfile, 'superadmin');
-  const taxPercentage = storeSettings.taxPercentage || 0;
-
   // Active session
   const currentSession = cashSessions.find(s => s.status === 'open');
 
@@ -146,42 +122,22 @@ export function FinanceView({
     hasElectronicBilling: false
   };
 
-  // KPI Calculations (memoized)
-  const totalBruto = useMemo(() => sales.reduce((acc, s) => acc + s.totalAmount, 0), [sales]);
-  const totalIVA = useMemo(() => sales.reduce((acc, s) => acc + s.taxAmount, 0), [sales]);
-  const totalNeto = useMemo(() => totalBruto - totalIVA, [totalBruto, totalIVA]);
+  // KPI Calculations (sincronizados con Planillas Excel + POS)
+  const totalBruto = syncedMetrics.totalBruto;
+  const totalIVA = syncedMetrics.totalIVA;
+  const totalNeto = syncedMetrics.totalNeto;
 
-  // Ventas de Hoy en Vivo (Administración)
-  const todayLiveSales = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0]; // "YYYY-MM-DD"
-    // También soportar coincidencia de fecha local para ser absolutamente robustos
-    const localTodayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local
-    
-    return sales.filter(s => {
-      const saleDateStr = s.date.split('T')[0];
-      return saleDateStr === todayStr || saleDateStr === localTodayStr;
-    });
-  }, [sales]);
+  // Monitoreo de Hoy (sincronizado con Planilla Excel si existe para hoy)
+  const todayLiveTotal = syncedMetrics.today.totalBruto;
+  const todayLiveSalesCount = syncedMetrics.today.salesCount;
+  const todayLiveSalesByMethod = syncedMetrics.today.breakdownByMethod;
 
-  const todayLiveTotal = useMemo(() => {
-    return todayLiveSales.reduce((sum, s) => sum + s.totalAmount, 0);
-  }, [todayLiveSales]);
+  // Tips Calculations (sincronizados con Planillas Excel + POS)
+  const totalTips = syncedMetrics.tips.totalTips;
+  const totalTipsEfectivo = syncedMetrics.tips.totalTipsEfectivo;
+  const totalTipsTarjeta = syncedMetrics.tips.totalTipsTarjeta;
 
-  const todayLiveSalesByMethod = useMemo(() => {
-    const counts: Record<string, number> = {};
-    todayLiveSales.forEach(s => {
-      const method = s.paymentMethod || 'Efectivo';
-      counts[method] = (counts[method] || 0) + s.totalAmount;
-    });
-    return counts;
-  }, [todayLiveSales]);
-
-  // Tips Calculations (memoized)
-  const totalTips = useMemo(() => sales.reduce((acc, s) => acc + (s.tipAmount || 0), 0), [sales]);
-  const totalTipsEfectivo = useMemo(() => sales.filter(s => s.paymentMethod === 'Efectivo').reduce((acc, s) => acc + (s.tipAmount || 0), 0), [sales]);
-  const totalTipsTarjeta = useMemo(() => totalTips - totalTipsEfectivo, [totalTips, totalTipsEfectivo]);
-
-  // Breakdown of sales by payment method
+  // Breakdown of sales by payment method (Libro de Ventas fiscal)
   const paymentMethodsBreakdown = useMemo(() => {
     const methods = storeSettings?.paymentMethods && storeSettings.paymentMethods.length > 0
       ? storeSettings.paymentMethods
@@ -211,21 +167,8 @@ export function FinanceView({
     }));
   }, [sales, storeSettings?.paymentMethods]);
 
-  // Recent Sales Line Chart (memoized)
-  const chartData = useMemo(() => {
-    const salesByDate: Record<string, { date: string; Total: number; dateValue: Date }> = {};
-    sales.forEach(s => {
-      const dStr = s.date.split('T')[0];
-      if (!salesByDate[dStr]) {
-        salesByDate[dStr] = { date: dStr.split('-').slice(1).join('/'), Total: 0, dateValue: new Date(s.date) };
-      }
-      salesByDate[dStr].Total += s.totalAmount;
-    });
-
-    return Object.values(salesByDate)
-      .sort((a, b) => a.dateValue.getTime() - b.dateValue.getTime())
-      .slice(-14);
-  }, [sales]);
+  // Gráfico de Tendencia de Ingresos Brutos (Últimos 14 días sincronizados)
+  const chartData = syncedMetrics.chart14Days;
 
   // Cash Drawer Handlers
   const handleOpenDrawer = (e: React.FormEvent<HTMLFormElement>) => {
@@ -356,16 +299,20 @@ export function FinanceView({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className={cn("p-4 rounded-2xl border flex flex-col justify-between", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
               <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Total Recaudado Hoy</span>
-              <p className="text-2xl font-bold font-mono text-brand-gold mt-1">
+              <p className="text-2xl font-bold font-mono tabular-nums text-brand-gold mt-1">
                 {formatPrice(todayLiveTotal)}
               </p>
-              <span className={cn("text-xs mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Suma total de cobros realizados</span>
+              <span className={cn("text-xs mt-1", isDark ? "text-slate-300" : "text-slate-600")}>
+                {syncedMetrics.today.isSyncedWithExcel
+                  ? `Sincronizado con Planilla Excel · POS: ${formatPrice(syncedMetrics.today.posTotalBruto)}`
+                  : 'Suma total de cobros realizados'}
+              </span>
             </div>
 
             <div className={cn("p-4 rounded-2xl border flex flex-col justify-between", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
               <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Transacciones Cobradas</span>
-              <p className="text-2xl font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-1">
-                {todayLiveSales.length} {todayLiveSales.length === 1 ? 'Venta' : 'Ventas'}
+              <p className="text-2xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
+                {todayLiveSalesCount} {todayLiveSalesCount === 1 ? 'Venta' : 'Ventas'}
               </p>
               <span className={cn("text-xs mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Frecuencia de clientes atendidos</span>
             </div>
@@ -377,9 +324,9 @@ export function FinanceView({
                   <p className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>Ningún cobro registrado aún</p>
                 ) : (
                   Object.entries(todayLiveSalesByMethod).map(([method, amount]) => (
-                    <div key={method} className="flex justify-between text-xs">
-                      <span className={isDark ? "text-slate-300" : "text-slate-600"}>{method}:</span>
-                      <span className="font-bold font-mono">{formatPrice(amount)}</span>
+                    <div key={method} className="flex justify-between text-xs gap-2">
+                      <span className={cn("truncate", isDark ? "text-slate-300" : "text-slate-600")}>{method}:</span>
+                      <span className="font-bold font-mono tabular-nums shrink-0">{formatPrice(amount)}</span>
                     </div>
                   ))
                 )}
@@ -940,6 +887,68 @@ export function FinanceView({
             </div>
           )}
 
+          {/* Barra de sincronización con Planillas Excel */}
+          <div className={cn("p-4 rounded-2xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 text-sm font-bold">
+                <FileSpreadsheet size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>Sincronización con Planillas de Cierre Excel</span>
+              </div>
+              <p className={cn("text-xs tabular-nums", isDark ? "text-slate-300" : "text-slate-600")}>
+                {syncedMetrics.excelDaysCount} {syncedMetrics.excelDaysCount === 1 ? 'día' : 'días'} con Planilla Excel
+                <span className="mx-1.5" aria-hidden="true">·</span>
+                {syncedMetrics.posOnlyDaysCount} {syncedMetrics.posOnlyDaysCount === 1 ? 'día' : 'días'} solo POS
+                {metricsSourceMode === 'synced' && Math.abs(syncedMetrics.excelAdjustmentDelta) >= 1 && (
+                  <>
+                    <span className="mx-1.5" aria-hidden="true">·</span>
+                    <span className={cn("font-mono font-semibold", syncedMetrics.excelAdjustmentDelta >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")}>
+                      Ajuste Excel vs POS: {syncedMetrics.excelAdjustmentDelta > 0 ? '+' : ''}{formatPrice(syncedMetrics.excelAdjustmentDelta)}
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div className={cn("flex items-center gap-1 p-1 rounded-xl border self-start lg:self-auto", isDark ? "bg-black/25 border-white/10" : "bg-slate-100 border-slate-200")}>
+              <button
+                type="button"
+                onClick={() => setMetricsSourceMode('synced')}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                  metricsSourceMode === 'synced'
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : isDark ? "text-slate-300 hover:text-white" : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                Sincronizado (Excel + POS)
+              </button>
+              <button
+                type="button"
+                onClick={() => setMetricsSourceMode('excel_only')}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                  metricsSourceMode === 'excel_only'
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : isDark ? "text-slate-300 hover:text-white" : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                Solo Planillas Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => setMetricsSourceMode('pos_only')}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer",
+                  metricsSourceMode === 'pos_only'
+                    ? "bg-brand-gold text-brand-blue-dark shadow-sm"
+                    : isDark ? "text-slate-300 hover:text-white" : "text-slate-600 hover:text-slate-900"
+                )}
+              >
+                Solo POS
+              </button>
+            </div>
+          </div>
+
           {/* Scorecards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
@@ -948,7 +957,7 @@ export function FinanceView({
                 <span className="font-bold text-sm uppercase tracking-widest">Cartera del Local</span>
               </div>
               <div>
-                <p className="text-3xl font-bold font-mono tracking-tighter text-brand-gold mb-1">
+                <p className="text-3xl font-bold font-mono tabular-nums tracking-tighter text-brand-gold mb-1">
                   {formatPrice(totalNeto)}
                 </p>
                 <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Ganancia Neta Real (Sin IVA)</p>
@@ -961,10 +970,12 @@ export function FinanceView({
                 <span className="font-bold text-sm uppercase tracking-widest text-blue-700 dark:text-blue-400">Cartera de IVA</span>
               </div>
               <div>
-                <p className="text-3xl font-bold font-mono tracking-tighter text-blue-700 dark:text-blue-400 mb-1">
+                <p className="text-3xl font-bold font-mono tabular-nums tracking-tighter text-blue-700 dark:text-blue-400 mb-1">
                   {formatPrice(totalIVA)}
                 </p>
-                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Retención Fiscal Acumulada</p>
+                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>
+                  Retención Fiscal Acumulada {taxPercentage > 0 ? `(${taxPercentage}%)` : ''}
+                </p>
               </div>
             </div>
 
@@ -974,30 +985,179 @@ export function FinanceView({
                 <span className="font-bold text-sm uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Ingresos Totales</span>
               </div>
               <div>
-                <p className="text-3xl font-bold font-mono tracking-tighter text-emerald-700 dark:text-emerald-400 mb-1">
+                <p className="text-3xl font-bold font-mono tabular-nums tracking-tighter text-emerald-700 dark:text-emerald-400 mb-1">
                   {formatPrice(totalBruto)}
                 </p>
-                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Monto Bruto Recaudado</p>
+                <p className={cn("text-sm font-bold", isDark ? "text-slate-300" : "text-slate-600")}>
+                  {metricsSourceMode === 'synced'
+                    ? 'Monto Bruto Sincronizado (Excel + POS)'
+                    : metricsSourceMode === 'excel_only'
+                      ? 'Monto Bruto Declarado en Excel'
+                      : 'Monto Bruto Registrado en POS'}
+                </p>
               </div>
             </div>
           </div>
 
           {/* Chart */}
-          <div className={cn("p-6 rounded-3xl border h-96", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-            <h3 className={cn("font-bold mb-6", isDark ? "text-slate-200" : "text-slate-700")}>Tendencia de Ingresos Brutos (Últimos 14 días)</h3>
-            <ResponsiveContainer width="100%" height="80%">
-              <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)"} />
-                <XAxis dataKey="date" stroke={isDark ? "rgba(255,255,255,0.65)" : "rgba(15,23,42,0.7)"} fontSize={12} />
-                <YAxis stroke={isDark ? "rgba(255,255,255,0.65)" : "rgba(15,23,42,0.7)"} fontSize={12} tickFormatter={(val) => formatPrice(val)} width={80} />
-                <Tooltip 
-                  contentStyle={{ backgroundColor: isDark ? '#1a1f2e' : '#fff', borderRadius: '12px', border: 'none', color: isDark ? '#fff' : '#000', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                  formatter={(value: number) => formatPrice(value)}
-                  labelStyle={{ fontWeight: 'bold', marginBottom: '8px' }}
-                />
-                <Line type="monotone" dataKey="Total" stroke="#FBBF24" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
-              </LineChart>
-            </ResponsiveContainer>
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+              <div>
+                <h3 className={cn("font-bold text-base", isDark ? "text-slate-100" : "text-slate-800")}>
+                  Tendencia de Ingresos Brutos (Últimos 14 días)
+                </h3>
+                <p className={cn("text-xs mt-0.5", isDark ? "text-slate-400" : "text-slate-600")}>
+                  {metricsSourceMode === 'synced'
+                    ? 'Se actualiza automáticamente con cada cierre o edición en las planillas Excel · Haz clic en un día con planilla para abrirla.'
+                    : metricsSourceMode === 'excel_only'
+                      ? 'Mostrando únicamente los totales declarados en las planillas Excel de cierre.'
+                      : 'Mostrando únicamente las ventas brutas registradas directamente en el POS.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setExcelTargetSessionId(null);
+                  setActiveTab('manager_excel');
+                }}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap shrink-0 cursor-pointer",
+                  isDark
+                    ? "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/30"
+                    : "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200"
+                )}
+              >
+                <FileSpreadsheet size={14} />
+                <span>Editar Planillas Excel</span>
+              </button>
+            </div>
+
+            <div className="h-80 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={chartData}
+                  onClick={(state: any) => {
+                    const clickedPoint: DailyChartPoint | undefined = state?.activePayload?.[0]?.payload;
+                    if (clickedPoint?.sessionId) {
+                      setExcelTargetSessionId(clickedPoint.sessionId);
+                      setActiveTab('manager_excel');
+                    }
+                  }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"} />
+                  <XAxis dataKey="date" stroke={isDark ? "rgba(255,255,255,0.65)" : "rgba(15,23,42,0.7)"} fontSize={12} />
+                  <YAxis stroke={isDark ? "rgba(255,255,255,0.65)" : "rgba(15,23,42,0.7)"} fontSize={12} tickFormatter={(val) => formatPrice(val)} width={84} />
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (!active || !payload || payload.length === 0) return null;
+                      const pt = payload[0]?.payload as DailyChartPoint | undefined;
+                      if (!pt) return null;
+                      const sourceLabel =
+                        pt.source === 'excel'
+                          ? 'Planilla Excel'
+                          : pt.source === 'mixed'
+                            ? 'Planilla Excel + POS'
+                            : pt.source === 'pos'
+                              ? 'Ventas POS'
+                              : 'Sin movimientos';
+                      return (
+                        <div className={cn("p-3 rounded-xl border text-xs shadow-lg min-w-[200px]", isDark ? "bg-slate-900 border-slate-700 text-slate-100" : "bg-white border-slate-200 text-slate-900")}>
+                          <p className="font-bold capitalize mb-1.5">{pt.fullDateLabel} ({pt.date})</p>
+                          <div className="space-y-1 font-mono tabular-nums">
+                            <div className="flex justify-between gap-4">
+                              <span className={isDark ? "text-slate-300" : "text-slate-600"}>Ingresos Brutos:</span>
+                              <span className="font-bold text-amber-500">{formatPrice(pt.Total)}</span>
+                            </div>
+                            <div className="flex justify-between gap-4 font-sans">
+                              <span className={isDark ? "text-slate-400" : "text-slate-500"}>Fuente:</span>
+                              <span className={cn("font-semibold", pt.PlanillaExcel !== null ? "text-emerald-600 dark:text-emerald-400" : isDark ? "text-slate-300" : "text-slate-700")}>
+                                {sourceLabel}
+                              </span>
+                            </div>
+                            {pt.PlanillaExcel !== null && metricsSourceMode === 'synced' && (
+                              <>
+                                <div className="flex justify-between gap-4 pt-1 border-t border-slate-200 dark:border-slate-800">
+                                  <span className={isDark ? "text-slate-400" : "text-slate-500"}>Ventas POS:</span>
+                                  <span>{formatPrice(pt.VentasPOS)}</span>
+                                </div>
+                                {Math.abs(pt.Delta) > 0 && (
+                                  <div className="flex justify-between gap-4">
+                                    <span className={isDark ? "text-slate-400" : "text-slate-500"}>Ajuste Excel:</span>
+                                    <span className={pt.Delta >= 0 ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-red-500 font-bold"}>
+                                      {pt.Delta > 0 ? '+' : ''}{formatPrice(pt.Delta)}
+                                    </span>
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                          {pt.sessionId && (
+                            <p className={cn("mt-2 pt-1.5 border-t text-[11px] font-sans", isDark ? "border-slate-800 text-emerald-400" : "border-slate-100 text-emerald-700")}>
+                              Clic para abrir la planilla de este día
+                            </p>
+                          )}
+                        </div>
+                      );
+                    }}
+                  />
+                  {metricsSourceMode === 'synced' && syncedMetrics.hasExcelAdjustmentsIn14Days && (
+                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
+                  )}
+                  <Line
+                    type="monotone"
+                    dataKey="Total"
+                    name={metricsSourceMode === 'synced' ? 'Ingresos Brutos (Sincronizado)' : metricsSourceMode === 'excel_only' ? 'Planillas Excel' : 'Ventas POS'}
+                    stroke="#FBBF24"
+                    strokeWidth={3}
+                    dot={(dotProps: any) => {
+                      const { cx, cy, payload, index } = dotProps;
+                      if (cx == null || cy == null || !payload) return <g key={`empty-${index}`} />;
+                      if (payload.PlanillaExcel !== null) {
+                        return (
+                          <circle
+                            key={`dot-excel-${index}`}
+                            cx={cx}
+                            cy={cy}
+                            r={4.5}
+                            fill="#10B981"
+                            stroke={isDark ? '#0F172A' : '#FFFFFF'}
+                            strokeWidth={1.5}
+                            className="cursor-pointer"
+                          />
+                        );
+                      }
+                      if (payload.Total > 0) {
+                        return (
+                          <circle
+                            key={`dot-pos-${index}`}
+                            cx={cx}
+                            cy={cy}
+                            r={3}
+                            fill="#FBBF24"
+                            stroke={isDark ? '#0F172A' : '#FFFFFF'}
+                            strokeWidth={1}
+                          />
+                        );
+                      }
+                      return <g key={`zero-${index}`} />;
+                    }}
+                    activeDot={{ r: 6, className: 'cursor-pointer' }}
+                  />
+                  {metricsSourceMode === 'synced' && syncedMetrics.hasExcelAdjustmentsIn14Days && (
+                    <Line
+                      type="monotone"
+                      dataKey="VentasPOS"
+                      name="Referencia POS Sistema"
+                      stroke={isDark ? '#64748B' : '#94A3B8'}
+                      strokeWidth={1.75}
+                      strokeDasharray="4 4"
+                      dot={false}
+                      activeDot={{ r: 4 }}
+                    />
+                  )}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
           </div>
 
           {/* Proyecciones de Rendimiento Financiero */}
@@ -1007,34 +1167,34 @@ export function FinanceView({
               <h3 className="font-display font-bold text-lg">Proyecciones y Estimación de Rendimiento</h3>
             </div>
             <p className={cn("text-sm mb-6", isDark ? "text-slate-300" : "text-slate-600")}>
-              Proyección aproximada del rendimiento del restaurante basada en {projections.daysCount} {projections.daysCount === 1 ? 'día' : 'días'} con registros de ventas reales en el sistema.
+              Proyección aproximada del rendimiento del restaurante basada en {projections.daysCount} {projections.daysCount === 1 ? 'día' : 'días'} con ingresos registrados ({metricsSourceMode === 'synced' ? 'Planillas Excel + POS' : metricsSourceMode === 'excel_only' ? 'Planillas Excel' : 'POS'}).
             </p>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className={cn("p-4 rounded-2xl border", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
                 <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Estimado Diario</span>
-                <p className="text-xl font-bold font-mono text-brand-gold mt-1">
+                <p className="text-xl font-bold font-mono tabular-nums text-brand-gold mt-1">
                   {formatPrice(projections.dailyAverage)}
                 </p>
                 <span className={cn("text-xs block mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Ingreso promedio por día</span>
               </div>
               <div className={cn("p-4 rounded-2xl border", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
                 <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Estimado Semanal</span>
-                <p className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-1">
+                <p className="text-xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
                   {formatPrice(projections.weeklyAverage)}
                 </p>
                 <span className={cn("text-xs block mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Proyección para 7 días</span>
               </div>
               <div className={cn("p-4 rounded-2xl border", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
                 <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Estimado Quincenal</span>
-                <p className="text-xl font-bold font-mono text-blue-700 dark:text-blue-400 mt-1">
+                <p className="text-xl font-bold font-mono tabular-nums text-blue-700 dark:text-blue-400 mt-1">
                   {formatPrice(projections.biweeklyAverage)}
                 </p>
                 <span className={cn("text-xs block mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Proyección para 15 días</span>
               </div>
               <div className={cn("p-4 rounded-2xl border", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
                 <span className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Estimado Mensual</span>
-                <p className="text-xl font-bold font-mono text-purple-700 dark:text-purple-400 mt-1">
+                <p className="text-xl font-bold font-mono tabular-nums text-purple-700 dark:text-purple-400 mt-1">
                   {formatPrice(projections.monthlyAverage)}
                 </p>
                 <span className={cn("text-xs block mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Proyección para 30 días</span>
@@ -1398,7 +1558,7 @@ export function FinanceView({
 
           {/* NET CASH FLOW SCORECARDS */}
           {(() => {
-            const totalRevenue = sales.reduce((acc, s) => acc + s.netAmount, 0);
+            const totalRevenue = totalNeto;
             
             let totalCogs = 0;
             sales.forEach(s => {
