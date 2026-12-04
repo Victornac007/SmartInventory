@@ -561,7 +561,7 @@ export function useFirebaseSync() {
             ? query(collection(db, `${tenantPath}/cash_sessions`), where('status', '==', 'open'))
             : collection(db, `${tenantPath}/cash_sessions`),
           (snap) => {
-            setCashSessions(snap.docs.map(doc => doc.data() as CashSession));
+            setCashSessions(snap.docs.map(doc => ({ ...(doc.data() as CashSession), id: doc.id })));
           },
           err => handleFirestoreError(err, OperationType.LIST, 'cash_sessions')
         )
@@ -1199,15 +1199,18 @@ export function useFirebaseSync() {
     },
     updateCashSession: async (val: CashSession) => {
       if(!user || !tenantPrefix) return;
-      if (val.status === 'closed') {
+      const existingSession = (cashSessions || []).find(s => s.id === val.id);
+      const isTransitioningToClosed = val.status === 'closed' && existingSession?.status !== 'closed';
+      if (isTransitioningToClosed) {
         const openOrders = (orders || []).filter(o => o.status !== 'paid');
         if (openOrders.length > 0) {
           throw new Error(`No se puede cerrar la caja. Aún existen ${openOrders.length} pedido(s) abierto(s) o pendiente(s) de cobro.`);
         }
       }
       try { 
-        await updateDoc(doc(db, `${tenantPrefix}cash_sessions`, val.id), val as any); 
-        if (val.status === 'closed') {
+        const cleanVal = Object.fromEntries(Object.entries(val).filter(([, v]) => v !== undefined));
+        await updateDoc(doc(db, `${tenantPrefix}cash_sessions`, val.id), cleanVal as any); 
+        if (isTransitioningToClosed) {
           const paidOrders = (orders || []).filter(o => o.status === 'paid');
           if (paidOrders.length > 0) {
             await commitChunkedBatch(

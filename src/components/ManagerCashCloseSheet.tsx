@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Table as TableIcon,
   Plus,
@@ -12,11 +12,17 @@ import {
   Columns,
   Rows,
   Calculator,
-  Printer,
-  History,
   RefreshCw,
   FileSpreadsheet,
   Edit3,
+  Lock,
+  Unlock,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  CalendarPlus,
+  Layers,
+  ExternalLink,
 } from 'lucide-react';
 import {
   CashSession,
@@ -30,6 +36,7 @@ import {
   ManagerCashCloseSheetData,
 } from '../types';
 import { cn } from '../lib/utils';
+import { hasRole } from '../lib/permissions';
 
 export const DEFAULT_CASH_CLOSE_MODALITIES: CashCloseModalityConfig[] = [
   {
@@ -37,7 +44,18 @@ export const DEFAULT_CASH_CLOSE_MODALITIES: CashCloseModalityConfig[] = [
     code: 'BE-01',
     label: 'Banco Estado (Máquina 1)',
     group: 'pos_bancario',
-    systemMatchKeys: ['banco estado 1', 'banco estado m1', 'compraquí 1', 'compraqui 1', 'tarjeta', 'debito', 'débito', 'credito', 'crédito', 'redcompra'],
+    systemMatchKeys: [
+      'banco estado 1',
+      'banco estado m1',
+      'compraquí 1',
+      'compraqui 1',
+      'tarjeta',
+      'debito',
+      'débito',
+      'credito',
+      'crédito',
+      'redcompra',
+    ],
   },
   {
     id: 'be_2',
@@ -100,6 +118,82 @@ const EXPENSE_INCOME_CATEGORIES = [
   'Gastos Varios Local',
 ];
 
+function getExcelColLetter(index: number): string {
+  let letter = '';
+  let n = index;
+  while (n >= 0) {
+    letter = String.fromCharCode((n % 26) + 65) + letter;
+    n = Math.floor(n / 26) - 1;
+  }
+  return letter;
+}
+
+function matchModalityIdHelper(rawMethod: string, configuredModalities: CashCloseModalityConfig[]): string {
+  const norm = (rawMethod || 'Efectivo').trim().toLowerCase();
+  if (norm === 'efectivo' || norm === 'cash') return 'efectivo';
+  if (norm.includes('transferencia') || norm.includes('transf')) return 'transferencia';
+  if (norm.includes('amipass') || norm.includes('amypass')) return 'amipass';
+  if (norm.includes('pluxee') || norm.includes('sodexo')) return 'pluxee';
+  if (norm.includes('edenred') || norm.includes('eden red') || norm.includes('junaeb')) return 'edenred';
+  if (norm.includes('mercado pago') || norm.includes('mercadopago')) return 'mercadopago';
+  if (
+    norm.includes('banco estado 2') ||
+    norm.includes('m2') ||
+    norm.includes('maquina 2') ||
+    norm.includes('máquina 2')
+  ) {
+    return 'be_2';
+  }
+  if (
+    norm.includes('banco estado') ||
+    norm.includes('tarjeta') ||
+    norm.includes('debito') ||
+    norm.includes('débito') ||
+    norm.includes('credito') ||
+    norm.includes('crédito')
+  ) {
+    return 'be_1';
+  }
+
+  for (const mod of configuredModalities) {
+    if (mod.label.toLowerCase() === norm || mod.code.toLowerCase() === norm) {
+      return mod.id;
+    }
+    if (mod.systemMatchKeys?.some(k => norm.includes(k.toLowerCase()))) {
+      return mod.id;
+    }
+  }
+  return 'be_1';
+}
+
+function computeSystemTotalsForSales(
+  salesList: Sale[],
+  configuredModalities: CashCloseModalityConfig[]
+): Record<string, { amount: number; count: number }> {
+  const totals: Record<string, { amount: number; count: number }> = {};
+  configuredModalities.forEach(m => {
+    totals[m.id] = { amount: 0, count: 0 };
+  });
+
+  salesList.forEach(sale => {
+    if (sale.payments && sale.payments.length > 0) {
+      sale.payments.forEach(sp => {
+        const targetId = matchModalityIdHelper(sp.method, configuredModalities);
+        if (!totals[targetId]) totals[targetId] = { amount: 0, count: 0 };
+        totals[targetId].amount += sp.amount || 0;
+        totals[targetId].count += 1;
+      });
+    } else {
+      const targetId = matchModalityIdHelper(sale.paymentMethod || 'Efectivo', configuredModalities);
+      if (!totals[targetId]) totals[targetId] = { amount: 0, count: 0 };
+      totals[targetId].amount += sale.totalAmount || 0;
+      totals[targetId].count += 1;
+    }
+  });
+
+  return totals;
+}
+
 interface ManagerCashCloseSheetProps {
   isDark: boolean;
   currentUserProfile: UserProfile | null;
@@ -115,7 +209,11 @@ interface ManagerCashCloseSheetProps {
   updateCashTransaction?: (tx: CashTransaction) => Promise<void> | void;
   deleteCashTransaction?: (id: string) => Promise<void> | void;
   formatPrice?: (val: number) => string;
+  initialSessionId?: string | null;
 }
+
+type ViewMode = 'rows' | 'columns' | 'multi_day';
+type SheetTab = 'all' | 'modalities' | 'movements';
 
 export function ManagerCashCloseSheet({
   isDark,
@@ -132,6 +230,7 @@ export function ManagerCashCloseSheet({
   updateCashTransaction,
   deleteCashTransaction,
   formatPrice: externalFormatPrice,
+  initialSessionId,
 }: ManagerCashCloseSheetProps) {
   const formatPrice = useMemo(() => {
     if (externalFormatPrice) return externalFormatPrice;
@@ -143,18 +242,44 @@ export function ManagerCashCloseSheet({
       }).format(val || 0);
   }, [externalFormatPrice]);
 
-  // Layout orientation: 'rows' (vertical Excel table) or 'columns' (horizontal Excel matrix)
-  const [gridOrientation, setGridOrientation] = useState<'rows' | 'columns'>(() => {
+  // Encargado / Manager privilege check (mirrors Firestore isAdminOrManager())
+  const isManager = useMemo(() => {
+    if (!currentUserProfile) return false;
+    return (
+      hasRole(currentUserProfile, 'superadmin') ||
+      hasRole(currentUserProfile, 'admin') ||
+      hasRole(currentUserProfile, 'editor') ||
+      (currentUserProfile.role as string) === 'manager' ||
+      ((currentUserProfile.roles as string[]) || []).includes('manager')
+    );
+  }, [currentUserProfile]);
+
+  // Layout mode: 'rows', 'columns', or 'multi_day' (Excel workbook across previous days)
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
     const saved = localStorage.getItem('si360_cash_close_orientation');
-    return saved === 'columns' ? 'columns' : 'rows';
+    if (saved === 'columns' || saved === 'multi_day') return saved;
+    return 'rows';
   });
 
-  const handleToggleOrientation = (mode: 'rows' | 'columns') => {
-    setGridOrientation(mode);
+  const [activeSheetTab, setActiveSheetTab] = useState<SheetTab>('all');
+
+  const handleChangeViewMode = (mode: ViewMode) => {
+    setViewMode(mode);
     localStorage.setItem('si360_cash_close_orientation', mode);
   };
 
-  // Active open session or selected historical session
+  // Active cell indicator for Excel Formula Bar (e.g., "D2", "=SUMA(D2:D9)")
+  const [activeCell, setActiveCell] = useState<{
+    ref: string;
+    label: string;
+    formula: string;
+  }>({
+    ref: 'D2',
+    label: 'Planilla de Cierre de Caja',
+    formula: 'Selecciona cualquier celda editable para ingresar montos con Enter o flechas ↑↓',
+  });
+
+  // Active open session and sorted historical closed sessions
   const activeSession = useMemo(
     () => cashSessions.find(s => s.status === 'open'),
     [cashSessions]
@@ -168,14 +293,44 @@ export function ManagerCashCloseSheet({
     [cashSessions]
   );
 
-  const [selectedSessionId, setSelectedSessionId] = useState<string>('active');
+  // Previous closed turns that don't have a completed Excel close sheet yet
+  const pendingHistoricalSessions = useMemo(
+    () => closedSessions.filter(s => !s.managerCloseSheet),
+    [closedSessions]
+  );
+
+  // Ordered navigation list: ['active', ...all closedSessionIds]
+  const sessionNavOrder = useMemo(
+    () => ['active', ...closedSessions.map(s => s.id)],
+    [closedSessions]
+  );
+
+  const [selectedSessionId, setSelectedSessionId] = useState<string>(initialSessionId || 'active');
   const [shiftLabel, setShiftLabel] = useState<string>('Turno Día / Cierre General');
   const [managerNotes, setManagerNotes] = useState<string>('');
   const [openingFundInput, setOpeningFundInput] = useState<number>(activeSession?.openingAmount || 0);
   const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [isSavingSheet, setIsSavingSheet] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
-  // New modality modal/inline state
+  // Sync external jump target (e.g., clicking "Rellenar planilla" from Historial de Turnos)
+  useEffect(() => {
+    if (initialSessionId) {
+      setSelectedSessionId(initialSessionId);
+      setViewMode(prev => (prev === 'multi_day' ? 'rows' : prev));
+    }
+  }, [initialSessionId]);
+
+  // Backfill past-date form (Encargados only)
+  const [showBackfillForm, setShowBackfillForm] = useState(false);
+  const [backfillDate, setBackfillDate] = useState<string>(() => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    return yesterday.toLocaleDateString('en-CA');
+  });
+  const [backfillLabel, setBackfillLabel] = useState<string>('Cierre Diario (Regularización)');
+
+  // New modality inline form
   const [showAddModality, setShowAddModality] = useState(false);
   const [newModalityLabel, setNewModalityLabel] = useState('');
   const [newModalityCode, setNewModalityCode] = useState('');
@@ -195,13 +350,32 @@ export function ManagerCashCloseSheet({
   }, [selectedSessionId, activeSession, cashSessions]);
 
   const isViewingClosedHistory = Boolean(inspectedSession && inspectedSession.status === 'closed');
+  // Previous closed days can ONLY be edited by managers/encargados
+  const canEditCurrentSheet = !isViewingClosedHistory || isManager;
 
-  // Filter sales belonging to the current turn (or today if no session is open)
+  // Day navigation helpers
+  const currentNavIdx = sessionNavOrder.indexOf(selectedSessionId);
+  const canGoOlder = currentNavIdx >= 0 && currentNavIdx < sessionNavOrder.length - 1;
+  const canGoNewer = currentNavIdx > 0;
+
+  const handleStepSession = (direction: 'older' | 'newer') => {
+    if (direction === 'older' && canGoOlder) {
+      setSelectedSessionId(sessionNavOrder[currentNavIdx + 1]);
+    } else if (direction === 'newer' && canGoNewer) {
+      setSelectedSessionId(sessionNavOrder[currentNavIdx - 1]);
+    }
+  };
+
+  // Filter sales belonging to the inspected turn (or today if no open session)
   const relevantSales = useMemo(() => {
     if (inspectedSession) {
       const start = inspectedSession.openedAt;
       const end = inspectedSession.closedAt;
-      return sales.filter(s => s.date >= start && (!end || s.date <= end));
+      const inRange = sales.filter(s => s.date >= start && (!end || s.date <= end));
+      if (inRange.length > 0 || inspectedSession.status === 'open') return inRange;
+      // Fallback for backfilled past-day sessions: match local calendar date
+      const sessionDateKey = inspectedSession.openedAt.split('T')[0];
+      return sales.filter(s => s.date.startsWith(sessionDateKey));
     }
     const todayStr = new Date().toISOString().split('T')[0];
     const localTodayStr = new Date().toLocaleDateString('en-CA');
@@ -211,7 +385,7 @@ export function ManagerCashCloseSheet({
     });
   }, [inspectedSession, sales]);
 
-  // Filter cash transactions (retiros / ingresos) for the current turn (or today if no session open)
+  // Filter cash transactions (retiros / ingresos) for the inspected turn
   const relevantTransactions = useMemo(() => {
     if (inspectedSession) {
       return cashTransactions
@@ -224,67 +398,29 @@ export function ManagerCashCloseSheet({
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   }, [inspectedSession, cashTransactions]);
 
-  // Calculate system POS totals per modality for automatic reference
-  const systemTotalsByModality = useMemo(() => {
-    const totals: Record<string, { amount: number; count: number }> = {};
-    configuredModalities.forEach(m => {
-      totals[m.id] = { amount: 0, count: 0 };
-    });
-
-    const matchModalityId = (rawMethod: string): string => {
-      const norm = (rawMethod || 'Efectivo').trim().toLowerCase();
-      if (norm === 'efectivo' || norm === 'cash') return 'efectivo';
-      if (norm.includes('transferencia') || norm.includes('transf')) return 'transferencia';
-      if (norm.includes('amipass') || norm.includes('amypass')) return 'amipass';
-      if (norm.includes('pluxee') || norm.includes('sodexo')) return 'pluxee';
-      if (norm.includes('edenred') || norm.includes('eden red') || norm.includes('junaeb')) return 'edenred';
-      if (norm.includes('mercado pago') || norm.includes('mercadopago')) return 'mercadopago';
-      if (norm.includes('banco estado 2') || norm.includes('m2') || norm.includes('maquina 2') || norm.includes('máquina 2')) return 'be_2';
-      if (norm.includes('banco estado') || norm.includes('tarjeta') || norm.includes('debito') || norm.includes('débito') || norm.includes('credito') || norm.includes('crédito')) return 'be_1';
-
-      // Check custom modalities
-      for (const mod of configuredModalities) {
-        if (mod.label.toLowerCase() === norm || mod.code.toLowerCase() === norm) {
-          return mod.id;
-        }
-        if (mod.systemMatchKeys?.some(k => norm.includes(k.toLowerCase()))) {
-          return mod.id;
-        }
-      }
-      return 'be_1';
-    };
-
-    relevantSales.forEach(sale => {
-      if (sale.payments && sale.payments.length > 0) {
-        sale.payments.forEach(sp => {
-          const targetId = matchModalityId(sp.method);
-          if (!totals[targetId]) totals[targetId] = { amount: 0, count: 0 };
-          totals[targetId].amount += sp.amount || 0;
-          totals[targetId].count += 1;
-        });
-      } else {
-        const targetId = matchModalityId(sale.paymentMethod || 'Efectivo');
-        if (!totals[targetId]) totals[targetId] = { amount: 0, count: 0 };
-        totals[targetId].amount += sale.totalAmount || 0;
-        totals[targetId].count += 1;
-      }
-    });
-
-    return totals;
-  }, [relevantSales, configuredModalities]);
+  // Calculate system POS totals per modality
+  const systemTotalsByModality = useMemo(
+    () => computeSystemTotalsForSales(relevantSales, configuredModalities),
+    [relevantSales, configuredModalities]
+  );
 
   // Spreadsheet rows state for modalities
   const [entries, setEntries] = useState<Record<string, CashCloseModalityEntry>>({});
 
-  // 1. Initialize editable manager draft ONLY when inspected session or history mode changes
+  // Initialize editable sheet draft when switching sessions
   useEffect(() => {
+    setHasUnsavedChanges(false);
+    setEditingTxId(null);
+    setEditingTxDraft(null);
     if (inspectedSession) {
       setOpeningFundInput(inspectedSession.openingAmount || 0);
+    } else {
+      setOpeningFundInput(0);
     }
     const savedSheet = inspectedSession?.managerCloseSheet;
     if (savedSheet) {
       setShiftLabel(savedSheet.shiftLabel || 'Turno Día / Cierre General');
-      setManagerNotes(savedSheet.notes || '');
+      setManagerNotes(savedSheet.notes || inspectedSession?.varianceReason || '');
       const map: Record<string, CashCloseModalityEntry> = {};
       configuredModalities.forEach(mod => {
         const found = savedSheet.modalities?.find(m => m.modalityId === mod.id);
@@ -310,16 +446,27 @@ export function ManagerCashCloseSheet({
       });
       setEntries(map);
     } else {
+      setShiftLabel(
+        inspectedSession
+          ? `Cierre ${new Date(inspectedSession.openedAt).toLocaleDateString('es-CL')}`
+          : 'Turno Día / Cierre General'
+      );
+      setManagerNotes(inspectedSession?.varianceReason || '');
       const fresh: Record<string, CashCloseModalityEntry> = {};
       configuredModalities.forEach(mod => {
         const sys = systemTotalsByModality[mod.id] || { amount: 0, count: 0 };
+        // If legacy closed session has reportedSalesCash but no managerCloseSheet yet, prefill cash
+        const fallbackCash =
+          mod.id === 'efectivo' && inspectedSession?.reportedSalesCash
+            ? inspectedSession.reportedSalesCash
+            : 0;
         fresh[mod.id] = {
           modalityId: mod.id,
           code: mod.code,
           label: mod.label,
           group: mod.group,
           voucherCount: sys.count,
-          declaredAmount: 0,
+          declaredAmount: fallbackCash,
           tipAmount: 0,
           systemAmount: sys.amount,
           batchOrNote: '',
@@ -330,7 +477,7 @@ export function ManagerCashCloseSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inspectedSession?.id, isViewingClosedHistory]);
 
-  // 2. Sync live system totals without overwriting unsaved local manager edits
+  // Sync live system totals on open turn without overwriting unsaved edits
   useEffect(() => {
     if (isViewingClosedHistory) return;
     setEntries(prev => {
@@ -369,7 +516,8 @@ export function ManagerCashCloseSheet({
     field: keyof CashCloseModalityEntry,
     value: string | number
   ) => {
-    if (isViewingClosedHistory) return;
+    if (!canEditCurrentSheet) return;
+    setHasUnsavedChanges(true);
     setEntries(prev => {
       const current = prev[modalityId];
       if (!current) return prev;
@@ -383,8 +531,38 @@ export function ManagerCashCloseSheet({
     });
   };
 
+  // Excel keyboard navigation: Enter / ArrowDown / ArrowUp move cleanly across grid cells
+  const handleExcelCellKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>, gridId: string, rowIdx: number, colIdx: number) => {
+      if (e.key === 'Escape') {
+        e.currentTarget.blur();
+        return;
+      }
+      let nextRow = rowIdx;
+      let nextCol = colIdx;
+      if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        nextRow = rowIdx + 1;
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        nextRow = rowIdx - 1;
+      } else {
+        return;
+      }
+
+      const selector = `input[data-excel-grid="${gridId}"][data-excel-row="${nextRow}"][data-excel-col="${nextCol}"]`;
+      const target = document.querySelector<HTMLInputElement>(selector);
+      if (target && !target.disabled) {
+        target.focus();
+        target.select();
+      }
+    },
+    []
+  );
+
   const handleCopySystemAmountsToDeclared = () => {
-    if (isViewingClosedHistory) return;
+    if (!canEditCurrentSheet) return;
+    setHasUnsavedChanges(true);
     setEntries(prev => {
       const next = { ...prev };
       Object.keys(next).forEach(id => {
@@ -399,7 +577,7 @@ export function ManagerCashCloseSheet({
     });
     setStatusBanner({
       type: 'info',
-      text: 'Se cargaron los montos del sistema POS como base en la planilla. Ahora puedes ajustar cada máquina.',
+      text: 'Montos del sistema POS cargados como base en las celdas declaradas.',
     });
   };
 
@@ -427,6 +605,95 @@ export function ManagerCashCloseSheet({
     updateStoreSettings?.({ cashCloseModalities: updatedList });
   };
 
+  // --- Backfill a Missing Past Date (Encargados Only) ---
+  const handleCreateBackfillDate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isManager || !currentUserProfile || !backfillDate) return;
+
+    const existingForDate = closedSessions.find(s => s.openedAt.startsWith(backfillDate));
+    if (existingForDate) {
+      setSelectedSessionId(existingForDate.id);
+      setShowBackfillForm(false);
+      setStatusBanner({
+        type: 'info',
+        text: `Ya existía un cierre para el ${new Date(backfillDate + 'T12:00:00').toLocaleDateString('es-CL')}. Se abrió para edición.`,
+      });
+      return;
+    }
+
+    setIsSavingSheet(true);
+    try {
+      const openedAt = `${backfillDate}T09:00:00.000Z`;
+      const closedAt = `${backfillDate}T23:59:00.000Z`;
+      const daySales = sales.filter(s => s.date.startsWith(backfillDate));
+      const daySys = computeSystemTotalsForSales(daySales, configuredModalities);
+      const initialModalities: CashCloseModalityEntry[] = configuredModalities.map(mod => ({
+        modalityId: mod.id,
+        code: mod.code,
+        label: mod.label,
+        group: mod.group,
+        voucherCount: daySys[mod.id]?.count || 0,
+        declaredAmount: 0,
+        tipAmount: 0,
+        systemAmount: daySys[mod.id]?.amount || 0,
+        batchOrNote: '',
+      }));
+      const totalSystemAll = initialModalities.reduce((acc, m) => acc + m.systemAmount, 0);
+      const newId = `session_past_${backfillDate.replace(/-/g, '')}_${Date.now()}`;
+      const managerDisplay = currentUserProfile.displayName || currentUserProfile.email || 'Encargado';
+
+      await addCashSession({
+        id: newId,
+        openedAt,
+        openedBy: currentUserProfile.id,
+        openedByName: managerDisplay,
+        openingAmount: 0,
+        closedAt,
+        closedBy: currentUserProfile.id,
+        closedByName: managerDisplay,
+        closingAmount: 0,
+        reportedSalesCash: 0,
+        totalExpenses: 0,
+        totalIncomes: 0,
+        variance: -totalSystemAll,
+        managerCloseSheet: {
+          updatedAt: new Date().toISOString(),
+          managerName: managerDisplay,
+          lastEditedAt: new Date().toISOString(),
+          lastEditedByName: managerDisplay,
+          shiftLabel: backfillLabel.trim() || `Cierre ${backfillDate}`,
+          notes: '',
+          modalities: initialModalities,
+          totalDeclaredAll: 0,
+          totalSystemAll,
+          totalCashDeclared: 0,
+          totalPosMachines: 0,
+          totalFoodCards: 0,
+          totalTransfers: 0,
+          totalIncomes: 0,
+          totalExpenses: 0,
+          expectedCashInDrawer: daySys['efectivo']?.amount || 0,
+          cashVariance: -(daySys['efectivo']?.amount || 0),
+        },
+        status: 'closed',
+      });
+
+      setSelectedSessionId(newId);
+      setShowBackfillForm(false);
+      setStatusBanner({
+        type: 'success',
+        text: `Planilla del ${new Date(backfillDate + 'T12:00:00').toLocaleDateString('es-CL')} creada. Completa las celdas y presiona "Guardar Cambios del Día".`,
+      });
+    } catch (err: any) {
+      setStatusBanner({
+        type: 'error',
+        text: err?.message || 'No se pudo crear la planilla para la fecha seleccionada.',
+      });
+    } finally {
+      setIsSavingSheet(false);
+    }
+  };
+
   // --- Cash Withdrawals (Retiros/Gastos) & Incomes (Ingresos) Excel Sub-table State ---
   const [newTxType, setNewTxType] = useState<'expense' | 'income'>('expense');
   const [newTxCategory, setNewTxCategory] = useState<string>(EXPENSE_INCOME_CATEGORIES[0]);
@@ -444,7 +711,7 @@ export function ManagerCashCloseSheet({
 
   const handleAddMovementRow = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isViewingClosedHistory) return;
+    if (!canEditCurrentSheet) return;
     const amountNum = Number(newTxAmount);
     if (isNaN(amountNum) || amountNum <= 0) {
       setStatusBanner({ type: 'error', text: 'Ingresa un monto válido mayor a $0 para el movimiento de caja.' });
@@ -455,14 +722,19 @@ export function ManagerCashCloseSheet({
       return;
     }
 
-    let targetSessionId = activeSession?.id || 'daily_sheet';
-    // If no active session exists yet, automatically open one so transactions are properly bound
-    if (!activeSession && currentUserProfile) {
+    let targetSessionId = inspectedSession?.id || activeSession?.id || 'daily_sheet';
+    let txDateIso = new Date().toISOString();
+
+    if (isViewingClosedHistory && inspectedSession) {
+      // Anchor the transaction to the historical session & its date
+      targetSessionId = inspectedSession.id;
+      txDateIso = inspectedSession.closedAt || inspectedSession.openedAt;
+    } else if (!activeSession && currentUserProfile) {
       const newSessionId = `session_${Date.now()}`;
       targetSessionId = newSessionId;
       await addCashSession({
         id: newSessionId,
-        openedAt: new Date().toISOString(),
+        openedAt: txDateIso,
         openedBy: currentUserProfile.id,
         openedByName: currentUserProfile.displayName || currentUserProfile.email,
         openingAmount: openingFundInput || 0,
@@ -479,7 +751,7 @@ export function ManagerCashCloseSheet({
       amount: amountNum,
       reason: newTxReason.trim(),
       paymentMethod: newTxPaymentMethod,
-      date: new Date().toISOString(),
+      date: txDateIso,
       userId: currentUserProfile?.id || 'manager',
       userName: currentUserProfile?.displayName || currentUserProfile?.email || 'Encargado',
       sourceModule: 'manager_excel_close',
@@ -487,14 +759,17 @@ export function ManagerCashCloseSheet({
 
     setNewTxAmount('');
     setNewTxReason('');
+    if (isViewingClosedHistory) setHasUnsavedChanges(true);
     setStatusBanner({
       type: 'success',
-      text: `${newTxType === 'expense' ? 'Retiro / Gasto' : 'Ingreso de Caja'} registrado en la planilla.`,
+      text: isViewingClosedHistory
+        ? `${newTxType === 'expense' ? 'Retiro' : 'Ingreso'} agregado al día histórico. Presiona "Guardar Cambios del Día" para actualizar el resumen del cierre.`
+        : `${newTxType === 'expense' ? 'Retiro / Gasto' : 'Ingreso de Caja'} registrado en la planilla.`,
     });
   };
 
   const handleSaveEditedTx = async (tx: CashTransaction) => {
-    if (!editingTxDraft || !updateCashTransaction) return;
+    if (!canEditCurrentSheet || !editingTxDraft || !updateCashTransaction) return;
     const amountNum = Number(editingTxDraft.amount);
     if (isNaN(amountNum) || amountNum <= 0 || !editingTxDraft.reason.trim()) return;
     await updateCashTransaction({
@@ -507,6 +782,13 @@ export function ManagerCashCloseSheet({
     });
     setEditingTxId(null);
     setEditingTxDraft(null);
+    if (isViewingClosedHistory) setHasUnsavedChanges(true);
+  };
+
+  const handleDeleteTx = async (txId: string) => {
+    if (!canEditCurrentSheet || !deleteCashTransaction) return;
+    await deleteCashTransaction(txId);
+    if (isViewingClosedHistory) setHasUnsavedChanges(true);
   };
 
   // --- Spreadsheet Totals & Formulas ---
@@ -584,7 +866,7 @@ export function ManagerCashCloseSheet({
       .filter(t => t.type === 'income' && (!t.paymentMethod || t.paymentMethod === 'Efectivo'))
       .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
 
-    const openingAmount = inspectedSession ? inspectedSession.openingAmount : openingFundInput;
+    const openingAmount = openingFundInput;
     const expectedCashInDrawer = openingAmount + totalCashSystem + totalCashIncomes - totalCashExpenses;
     const netCashToDeliver = openingAmount + totalCashDeclared + totalCashIncomes - totalCashExpenses;
     const cashVariance = totalCashDeclared - totalCashSystem;
@@ -613,33 +895,78 @@ export function ManagerCashCloseSheet({
       totalVarianceAll,
       netTurnRevenueAfterExpenses,
     };
-  }, [orderedEntryList, relevantTransactions, inspectedSession, openingFundInput]);
+  }, [orderedEntryList, relevantTransactions, openingFundInput]);
 
-  const buildSheetPayload = (): ManagerCashCloseSheetData => ({
-    updatedAt: new Date().toISOString(),
-    managerName: currentUserProfile?.displayName || currentUserProfile?.email || 'Encargado',
-    shiftLabel,
-    notes: managerNotes,
-    modalities: orderedEntryList,
-    totalDeclaredAll: summary.totalDeclaredAll,
-    totalSystemAll: summary.totalSystemAll,
-    totalCashDeclared: summary.totalCashDeclared,
-    totalPosMachines: summary.totalPosMachines,
-    totalFoodCards: summary.totalFoodCards,
-    totalTransfers: summary.totalTransfers,
-    totalIncomes: summary.totalIncomes,
-    totalExpenses: summary.totalExpenses,
-    expectedCashInDrawer: summary.expectedCashInDrawer,
-    cashVariance: summary.cashVariance,
-  });
+  const buildSheetPayload = (preserveOriginalManager = false): ManagerCashCloseSheetData => {
+    const editorName = currentUserProfile?.displayName || currentUserProfile?.email || 'Encargado';
+    const nowIso = new Date().toISOString();
+    return {
+      updatedAt: nowIso,
+      managerName:
+        preserveOriginalManager && inspectedSession?.managerCloseSheet?.managerName
+          ? inspectedSession.managerCloseSheet.managerName
+          : editorName,
+      lastEditedAt: preserveOriginalManager ? nowIso : undefined,
+      lastEditedByName: preserveOriginalManager ? editorName : undefined,
+      shiftLabel,
+      notes: managerNotes,
+      modalities: orderedEntryList,
+      totalDeclaredAll: summary.totalDeclaredAll,
+      totalSystemAll: summary.totalSystemAll,
+      totalCashDeclared: summary.totalCashDeclared,
+      totalPosMachines: summary.totalPosMachines,
+      totalFoodCards: summary.totalFoodCards,
+      totalTransfers: summary.totalTransfers,
+      totalIncomes: summary.totalIncomes,
+      totalExpenses: summary.totalExpenses,
+      expectedCashInDrawer: summary.expectedCashInDrawer,
+      cashVariance: summary.cashVariance,
+    };
+  };
 
-  // Save draft into active session without closing the drawer
-  const handleSaveSheetDraft = async () => {
-    if (isViewingClosedHistory) return;
+  // Save draft into active session OR save historical edits (Managers only)
+  const handleSaveSheetDraft = async (advanceToNextPending = false) => {
+    if (!canEditCurrentSheet) return;
     setIsSavingSheet(true);
     setStatusBanner(null);
     try {
-      const payload = buildSheetPayload();
+      if (isViewingClosedHistory && inspectedSession) {
+        if (!isManager) {
+          throw new Error('Solo los encargados pueden editar planillas de días anteriores.');
+        }
+        const nextPending = advanceToNextPending
+          ? pendingHistoricalSessions.find(s => s.id !== inspectedSession.id)
+          : undefined;
+        const payload = buildSheetPayload(true);
+        await updateCashSession({
+          ...inspectedSession,
+          openingAmount: openingFundInput,
+          closingAmount: summary.netCashToDeliver,
+          reportedSalesCash: summary.totalCashDeclared,
+          totalExpenses: summary.totalExpenses,
+          totalIncomes: summary.totalIncomes,
+          variance: summary.totalVarianceAll,
+          varianceReason: managerNotes || undefined,
+          managerCloseSheet: payload,
+          status: 'closed',
+        });
+        setHasUnsavedChanges(false);
+        if (nextPending) {
+          setSelectedSessionId(nextPending.id);
+          setStatusBanner({
+            type: 'success',
+            text: `Turno del ${new Date(inspectedSession.openedAt).toLocaleDateString('es-CL')} guardado. Abriendo siguiente turno pendiente (${new Date(nextPending.openedAt).toLocaleDateString('es-CL')}).`,
+          });
+        } else {
+          setStatusBanner({
+            type: 'success',
+            text: `Cambios guardados en el turno del ${new Date(inspectedSession.openedAt).toLocaleDateString('es-CL')}.`,
+          });
+        }
+        return;
+      }
+
+      const payload = buildSheetPayload(false);
       if (activeSession) {
         await updateCashSession({
           ...activeSession,
@@ -658,21 +985,22 @@ export function ManagerCashCloseSheet({
           status: 'open',
         });
       }
+      setHasUnsavedChanges(false);
       setStatusBanner({
         type: 'success',
-        text: 'Planilla de Cierre guardada en la nube. Puedes seguir editando cuando quieras.',
+        text: 'Avance de la planilla guardado en la nube.',
       });
     } catch (err: any) {
       setStatusBanner({
         type: 'error',
-        text: err?.message || 'No se pudo guardar el borrador de la planilla.',
+        text: err?.message || 'No se pudo guardar la planilla.',
       });
     } finally {
       setIsSavingSheet(false);
     }
   };
 
-  // Finalize and close the cash register turn with this Excel sheet
+  // Finalize and close the active cash register turn
   const handleFinalizeAndCloseSession = async () => {
     if (isViewingClosedHistory) return;
     setStatusBanner(null);
@@ -688,7 +1016,7 @@ export function ManagerCashCloseSheet({
 
     setIsSavingSheet(true);
     try {
-      const payload = buildSheetPayload();
+      const payload = buildSheetPayload(false);
       const nowIso = new Date().toISOString();
       if (activeSession) {
         await updateCashSession({
@@ -727,9 +1055,10 @@ export function ManagerCashCloseSheet({
           status: 'closed',
         });
       }
+      setHasUnsavedChanges(false);
       setStatusBanner({
         type: 'success',
-        text: '¡Cierre de Caja del Encargado finalizado y archivado con éxito!',
+        text: 'Cierre de caja finalizado y archivado con éxito.',
       });
     } catch (err: any) {
       setStatusBanner({
@@ -741,18 +1070,348 @@ export function ManagerCashCloseSheet({
     }
   };
 
-  // Export Excel-compatible CSV (with UTF-8 BOM and semicolon separator for Spanish Excel)
+  // =========================================================================
+  // MULTI-DAY EXCEL WORKBOOK STATE (Edit Previous Turns Directly in One Grid)
+  // =========================================================================
+  const [multiDayFilter, setMultiDayFilter] = useState<'all' | 'pending' | 'completed'>('all');
+
+  const allMultiDaySessions = useMemo(() => {
+    const list: CashSession[] = [];
+    if (activeSession) list.push(activeSession);
+    closedSessions.forEach(s => list.push(s));
+    return list;
+  }, [activeSession, closedSessions]);
+
+  const multiDaySessions = useMemo(() => {
+    if (multiDayFilter === 'pending') {
+      return allMultiDaySessions.filter(s => s.status === 'closed' && !s.managerCloseSheet);
+    }
+    if (multiDayFilter === 'completed') {
+      return allMultiDaySessions.filter(s => Boolean(s.managerCloseSheet));
+    }
+    return allMultiDaySessions;
+  }, [allMultiDaySessions, multiDayFilter]);
+
+  // Draft map: sessionId -> { modalityId -> declaredAmount }
+  const [multiDayDrafts, setMultiDayDrafts] = useState<Record<string, Record<string, number>>>({});
+  const [savingMultiDayId, setSavingMultiDayId] = useState<string | null>(null);
+
+  const getMultiDayValue = (session: CashSession, modalityId: string): number => {
+    if (multiDayDrafts[session.id] && multiDayDrafts[session.id][modalityId] !== undefined) {
+      return multiDayDrafts[session.id][modalityId];
+    }
+    const found = session.managerCloseSheet?.modalities?.find(m => m.modalityId === modalityId);
+    if (found) return Number(found.declaredAmount) || 0;
+    if (modalityId === 'efectivo' && session.reportedSalesCash) {
+      return Number(session.reportedSalesCash) || 0;
+    }
+    return 0;
+  };
+
+  const handleMultiDayCellChange = (session: CashSession, modalityId: string, rawValue: number) => {
+    const canEditRow = session.status === 'open' || isManager;
+    if (!canEditRow) return;
+    setMultiDayDrafts(prev => ({
+      ...prev,
+      [session.id]: {
+        ...(prev[session.id] || {}),
+        [modalityId]: rawValue,
+      },
+    }));
+  };
+
+  // Prefill a historical shift's row with its POS sales breakdown so the manager can adjust and save rapidly
+  const buildPosPrefillForSession = (session: CashSession): Record<string, number> => {
+    const start = session.openedAt;
+    const end = session.closedAt;
+    let sessionSales = sales.filter(s => s.date >= start && (!end || s.date <= end));
+    if (sessionSales.length === 0 && session.status === 'closed') {
+      const dateKey = session.openedAt.split('T')[0];
+      sessionSales = sales.filter(s => s.date.startsWith(dateKey));
+    }
+    const sysMap = computeSystemTotalsForSales(sessionSales, configuredModalities);
+    const rowValues: Record<string, number> = {};
+    configuredModalities.forEach(mod => {
+      const sysAmount = sysMap[mod.id]?.amount || 0;
+      rowValues[mod.id] =
+        sysAmount > 0
+          ? sysAmount
+          : mod.id === 'efectivo' && session.reportedSalesCash
+            ? Number(session.reportedSalesCash) || 0
+            : 0;
+    });
+    return rowValues;
+  };
+
+  const handlePrefillPosSingleRow = (session: CashSession) => {
+    if (session.status === 'closed' && !isManager) return;
+    const prefilled = buildPosPrefillForSession(session);
+    setMultiDayDrafts(prev => ({
+      ...prev,
+      [session.id]: prefilled,
+    }));
+    setStatusBanner({
+      type: 'info',
+      text: `Montos POS cargados en la fila del ${new Date(session.openedAt).toLocaleDateString('es-CL')}. Ajusta las máquinas y presiona Guardar.`,
+    });
+  };
+
+  const handlePrefillAllPendingMultiDay = () => {
+    if (!isManager) return;
+    const targets = multiDaySessions.filter(s => s.status === 'closed' && !s.managerCloseSheet);
+    if (targets.length === 0) return;
+    setMultiDayDrafts(prev => {
+      const next = { ...prev };
+      targets.forEach(s => {
+        next[s.id] = buildPosPrefillForSession(s);
+      });
+      return next;
+    });
+    setStatusBanner({
+      type: 'info',
+      text: `Se precargaron los montos del sistema POS en ${targets.length} turno(s) pendiente(s). Revisa cada celda y presiona "Guardar ${targets.length} turno(s)".`,
+    });
+  };
+
+  const saveMultiDaySessionRow = async (session: CashSession) => {
+    const rowDraft = multiDayDrafts[session.id];
+    if (!rowDraft) return;
+    if (session.status === 'closed' && !isManager) return;
+
+    setSavingMultiDayId(session.id);
+    try {
+      const start = session.openedAt;
+      const end = session.closedAt;
+      const sessionSales = sales.filter(s => s.date >= start && (!end || s.date <= end));
+      const sysMap = computeSystemTotalsForSales(sessionSales, configuredModalities);
+      const sessionTxs = cashTransactions.filter(t => t.sessionId === session.id);
+
+      const totalExpenses = sessionTxs
+        .filter(t => t.type === 'expense')
+        .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+      const totalCashExpenses = sessionTxs
+        .filter(t => t.type === 'expense' && (!t.paymentMethod || t.paymentMethod === 'Efectivo'))
+        .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+      const totalIncomes = sessionTxs
+        .filter(t => t.type === 'income')
+        .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+      const totalCashIncomes = sessionTxs
+        .filter(t => t.type === 'income' && (!t.paymentMethod || t.paymentMethod === 'Efectivo'))
+        .reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+
+      const updatedModalities: CashCloseModalityEntry[] = configuredModalities.map(mod => {
+        const prevEntry = session.managerCloseSheet?.modalities?.find(m => m.modalityId === mod.id);
+        const sys = sysMap[mod.id] || { amount: 0, count: 0 };
+        const declared =
+          rowDraft[mod.id] !== undefined
+            ? rowDraft[mod.id]
+            : prevEntry
+              ? Number(prevEntry.declaredAmount) || 0
+              : mod.id === 'efectivo' && session.reportedSalesCash
+                ? Number(session.reportedSalesCash) || 0
+                : 0;
+        return {
+          modalityId: mod.id,
+          code: mod.code,
+          label: mod.label,
+          group: mod.group,
+          voucherCount: prevEntry?.voucherCount ?? sys.count,
+          declaredAmount: declared,
+          tipAmount: prevEntry?.tipAmount ?? 0,
+          systemAmount: prevEntry?.systemAmount ?? sys.amount,
+          batchOrNote: prevEntry?.batchOrNote ?? '',
+        };
+      });
+
+      let totalDeclaredAll = 0;
+      let totalSystemAll = 0;
+      let totalCashDeclared = 0;
+      let totalCashSystem = 0;
+      let totalPosMachines = 0;
+      let totalFoodCards = 0;
+      let totalTransfers = 0;
+
+      updatedModalities.forEach(m => {
+        totalDeclaredAll += m.declaredAmount;
+        totalSystemAll += m.systemAmount;
+        if (m.group === 'efectivo' || m.modalityId === 'efectivo') {
+          totalCashDeclared += m.declaredAmount;
+          totalCashSystem += m.systemAmount;
+        } else if (m.group === 'pos_bancario') {
+          totalPosMachines += m.declaredAmount;
+        } else if (m.group === 'alimentacion') {
+          totalFoodCards += m.declaredAmount;
+        } else if (m.group === 'transferencia') {
+          totalTransfers += m.declaredAmount;
+        }
+      });
+
+      const opening = session.openingAmount || 0;
+      const expectedCashInDrawer = opening + totalCashSystem + totalCashIncomes - totalCashExpenses;
+      const netCashToDeliver = opening + totalCashDeclared + totalCashIncomes - totalCashExpenses;
+      const cashVariance = totalCashDeclared - totalCashSystem;
+      const totalVarianceAll = totalDeclaredAll - totalSystemAll;
+      const editorName = currentUserProfile?.displayName || currentUserProfile?.email || 'Encargado';
+      const nowIso = new Date().toISOString();
+
+      await updateCashSession({
+        ...session,
+        closingAmount: session.status === 'closed' ? netCashToDeliver : session.closingAmount,
+        reportedSalesCash: totalCashDeclared,
+        totalExpenses,
+        totalIncomes,
+        variance: totalVarianceAll,
+        managerCloseSheet: {
+          updatedAt: nowIso,
+          managerName: session.managerCloseSheet?.managerName || editorName,
+          lastEditedAt: nowIso,
+          lastEditedByName: editorName,
+          shiftLabel:
+            session.managerCloseSheet?.shiftLabel ||
+            `Cierre ${new Date(session.openedAt).toLocaleDateString('es-CL')}`,
+          notes: session.managerCloseSheet?.notes || session.varianceReason || '',
+          modalities: updatedModalities,
+          totalDeclaredAll,
+          totalSystemAll,
+          totalCashDeclared,
+          totalPosMachines,
+          totalFoodCards,
+          totalTransfers,
+          totalIncomes,
+          totalExpenses,
+          expectedCashInDrawer,
+          cashVariance,
+        },
+      });
+
+      setMultiDayDrafts(prev => {
+        const copy = { ...prev };
+        delete copy[session.id];
+        return copy;
+      });
+      setStatusBanner({
+        type: 'success',
+        text: `Fila del ${new Date(session.openedAt).toLocaleDateString('es-CL')} actualizada correctamente.`,
+      });
+    } catch (err: any) {
+      setStatusBanner({
+        type: 'error',
+        text: err?.message || 'Error al guardar la fila editada.',
+      });
+    } finally {
+      setSavingMultiDayId(null);
+    }
+  };
+
+  const dirtyMultiDayCount = Object.keys(multiDayDrafts).length;
+
+  const handleSaveAllMultiDay = async () => {
+    const ids = Object.keys(multiDayDrafts);
+    for (const id of ids) {
+      const target = allMultiDaySessions.find(s => s.id === id);
+      if (target) {
+        await saveMultiDaySessionRow(target);
+      }
+    }
+  };
+
+  // Export Excel-compatible CSV (active sheet OR full multi-day ledger)
   const handleExportExcelCSV = () => {
+    const lines: string[] = [];
+
+    if (viewMode === 'multi_day') {
+      lines.push('LIBRO EXCEL MULTI-DIAS DE CIERRES DE CAJA');
+      const headers = [
+        'Fecha',
+        'Estado',
+        'Turno / Etiqueta',
+        ...configuredModalities.map(m => `${m.code} - ${m.label}`),
+        'Ingresos (+)',
+        'Retiros / Gastos (-)',
+        'Total Modalidades ($)',
+        'Total Neto Turno ($)',
+        'Responsable / Ultima Edicion',
+      ];
+      lines.push(headers.map(h => `"${h.replace(/"/g, '""')}"`).join(';'));
+
+      const colSums: Record<string, number> = {};
+      configuredModalities.forEach(m => (colSums[m.id] = 0));
+      let grandIncomes = 0;
+      let grandExpenses = 0;
+      let grandDeclared = 0;
+      let grandNet = 0;
+
+      multiDaySessions.forEach(s => {
+        const vals = configuredModalities.map(m => {
+          const v = getMultiDayValue(s, m.id);
+          colSums[m.id] += v;
+          return v;
+        });
+        const rowDeclared = vals.reduce((a, b) => a + b, 0);
+        const sTxs = cashTransactions.filter(t => t.sessionId === s.id);
+        const inc = sTxs.filter(t => t.type === 'income').reduce((a, t) => a + (Number(t.amount) || 0), 0);
+        const exp = sTxs.filter(t => t.type === 'expense').reduce((a, t) => a + (Number(t.amount) || 0), 0);
+        const net = rowDeclared + inc - exp;
+
+        grandIncomes += inc;
+        grandExpenses += exp;
+        grandDeclared += rowDeclared;
+        grandNet += net;
+
+        const who = s.managerCloseSheet?.lastEditedByName || s.closedByName || s.openedByName || 'Encargado';
+        lines.push(
+          [
+            new Date(s.openedAt).toLocaleDateString('es-CL'),
+            s.status === 'open' ? 'Abierto' : 'Cerrado',
+            `"${(s.managerCloseSheet?.shiftLabel || 'Turno').replace(/"/g, '""')}"`,
+            ...vals,
+            inc,
+            -exp,
+            rowDeclared,
+            net,
+            `"${who.replace(/"/g, '""')}"`,
+          ].join(';')
+        );
+      });
+
+      lines.push(
+        [
+          'TOTAL PERIODO',
+          '',
+          '',
+          ...configuredModalities.map(m => colSums[m.id]),
+          grandIncomes,
+          -grandExpenses,
+          grandDeclared,
+          grandNet,
+          '',
+        ].join(';')
+      );
+
+      const csvContent = '\uFEFF' + lines.join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Libro_Cierres_Caja_MultiDias_${new Date().toISOString().split('T')[0]}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
+
     const dateStr = inspectedSession
       ? new Date(inspectedSession.openedAt).toLocaleDateString('es-CL')
       : new Date().toLocaleDateString('es-CL');
 
-    const lines: string[] = [];
     lines.push(`PLANILLA ESPECIAL DE CIERRE DE CAJA (ENCARGADO);${dateStr};${shiftLabel}`);
     lines.push(`Responsable;${currentUserProfile?.displayName || currentUserProfile?.email || 'Encargado'}`);
     lines.push('');
     lines.push('1. ARQUEO POR MODALIDAD Y MAQUINAS DE PAGO');
-    lines.push('Codigo;Modalidad / Maquina;Cant. Vouchers;Monto Hecho / Declarado ($);Propinas ($);Sistema POS ($);Diferencia ($);Lote / Observacion');
+    lines.push(
+      'Codigo;Modalidad / Maquina;Cant. Vouchers;Monto Hecho / Declarado ($);Propinas ($);Sistema POS ($);Diferencia ($);Lote / Observacion'
+    );
 
     orderedEntryList.forEach(row => {
       const diff = (Number(row.declaredAmount) || 0) - (Number(row.systemAmount) || 0);
@@ -799,1374 +1458,2212 @@ export function ManagerCashCloseSheet({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `Planilla_Cierre_Caja_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `Planilla_Cierre_Caja_${dateStr.replace(/\//g, '-')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const getGroupBadge = (group: CashCloseModalityConfig['group']) => {
-    switch (group) {
-      case 'pos_bancario':
-        return { label: 'Máquina POS', cls: 'bg-blue-500/15 text-blue-600 dark:text-blue-300 border-blue-500/30' };
-      case 'alimentacion':
-        return { label: 'Alimentación', cls: 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30' };
-      case 'transferencia':
-        return { label: 'Transferencia', cls: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border-cyan-500/30' };
-      case 'efectivo':
-        return { label: 'Efectivo', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30' };
-      default:
-        return { label: 'Otro', cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30' };
-    }
-  };
+  // Multi-day totals for the bottom ∑ row
+  const multiDayColumnTotals = useMemo(() => {
+    const sums: Record<string, number> = {};
+    configuredModalities.forEach(m => (sums[m.id] = 0));
+    let totalIncomes = 0;
+    let totalExpenses = 0;
+    let totalDeclared = 0;
+    let totalNet = 0;
+
+    multiDaySessions.forEach(s => {
+      let rowDecl = 0;
+      configuredModalities.forEach(m => {
+        const v = getMultiDayValue(s, m.id);
+        sums[m.id] += v;
+        rowDecl += v;
+      });
+      const sTxs = cashTransactions.filter(t => t.sessionId === s.id);
+      const inc = sTxs.filter(t => t.type === 'income').reduce((a, t) => a + (Number(t.amount) || 0), 0);
+      const exp = sTxs.filter(t => t.type === 'expense').reduce((a, t) => a + (Number(t.amount) || 0), 0);
+      totalIncomes += inc;
+      totalExpenses += exp;
+      totalDeclared += rowDecl;
+      totalNet += rowDecl + inc - exp;
+    });
+
+    return { sums, totalIncomes, totalExpenses, totalDeclared, totalNet };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [multiDaySessions, configuredModalities, multiDayDrafts, cashTransactions]);
+
+  // Subtle semantic Excel grid tokens
+  const borderColor = isDark ? 'border-slate-700/80' : 'border-slate-300';
+  const headerCellBg = isDark ? 'bg-slate-800/95 text-slate-300' : 'bg-[#f1f5f9] text-slate-600';
+  const rowHeaderBg = isDark ? 'bg-slate-900 text-slate-400' : 'bg-[#f8fafc] text-slate-500';
+  const surfaceBg = isDark ? 'bg-[#0b1220] text-slate-100' : 'bg-white text-slate-900';
+
+  const inspectedDateLabel = inspectedSession
+    ? new Date(inspectedSession.openedAt).toLocaleDateString('es-CL', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : new Date().toLocaleDateString('es-CL', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
 
   return (
-    <div className="space-y-6">
-      {/* Top Excel Toolbar Header */}
-      <div
-        className={cn(
-          'p-5 rounded-3xl border shadow-sm flex flex-col gap-4',
-          isDark ? 'bg-[#0f172a] border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'
-        )}
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="p-3 rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 shrink-0">
-              <FileSpreadsheet size={24} />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display font-bold text-xl">
-                  Planilla Especial de Cierre de Caja — Encargado (Vista Excel)
-                </h3>
-                <span
-                  className={cn(
-                    'px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border',
-                    isViewingClosedHistory
-                      ? 'bg-slate-500/20 text-slate-300 border-slate-400/30'
-                      : 'bg-emerald-500/20 text-emerald-500 border-emerald-500/30'
-                  )}
-                >
-                  {isViewingClosedHistory ? 'Turno Cerrado (Solo Lectura)' : 'Planilla Activa Editable'}
-                </span>
+    <div className="space-y-4">
+      {/* =================================================================== */}
+      {/* EXCEL WORKBOOK RIBBON & DAY NAVIGATOR                               */}
+      {/* =================================================================== */}
+      <div className={cn('rounded-xl border overflow-hidden', surfaceBg, borderColor)}>
+        {/* Top Workbook Bar */}
+        <div
+          className={cn(
+            'px-4 py-3 border-b flex flex-wrap items-center justify-between gap-3',
+            isDark ? 'bg-emerald-950/40 border-slate-700/80' : 'bg-[#107c41] text-white border-emerald-700'
+          )}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <FileSpreadsheet size={20} className="shrink-0 text-emerald-200" />
+            <div className="min-w-0">
+              <h3 className="font-display font-bold text-sm sm:text-base leading-tight truncate">
+                Planilla de Cierre de Caja — Libro Excel
+              </h3>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] opacity-90 mt-0.5">
+                <span>{viewMode === 'multi_day' ? `Histórico (${multiDaySessions.length} días)` : inspectedDateLabel}</span>
+                <span aria-hidden="true">·</span>
+                {isViewingClosedHistory && viewMode !== 'multi_day' ? (
+                  isManager ? (
+                    <span className="inline-flex items-center gap-1 font-semibold text-amber-200">
+                      <Unlock size={11} />
+                      Día anterior editable (Encargado)
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 font-semibold text-slate-200">
+                      <Lock size={11} />
+                      Solo lectura (solo encargados editan días anteriores)
+                    </span>
+                  )
+                ) : (
+                  <span>{isManager ? 'Permiso Encargado (edición completa)' : 'Turno actual editable'}</span>
+                )}
+                {inspectedSession?.managerCloseSheet?.lastEditedByName && viewMode !== 'multi_day' && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Editado por {inspectedSession.managerCloseSheet.lastEditedByName}
+                    </span>
+                  </>
+                )}
               </div>
-              <p className={cn('text-xs mt-1', isDark ? 'text-slate-300' : 'text-slate-600')}>
-                Completa las celdas por máquina/modalidad (Banco Estado 1 y 2, Mercado Pago, Amipass, Pluxee, Edenred, Transferencia, Efectivo) y registra los retiros o ingresos con su descripción.
-              </p>
             </div>
           </div>
 
-          {/* Excel Action Bar */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Orientation Switcher: Filas vs Columnas */}
+          {/* Segmented Excel View Switcher & Primary Export */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <div
               className={cn(
-                'flex items-center p-1 rounded-xl border',
-                isDark ? 'bg-slate-900 border-white/15' : 'bg-slate-100 border-slate-300'
+                'flex items-center p-0.5 rounded-lg border text-xs',
+                isDark ? 'bg-slate-900/90 border-slate-700' : 'bg-black/15 border-white/20'
               )}
             >
               <button
                 type="button"
-                onClick={() => handleToggleOrientation('rows')}
+                onClick={() => handleChangeViewMode('rows')}
                 className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer',
-                  gridOrientation === 'rows'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : isDark
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-700 hover:text-slate-950'
+                  'px-2.5 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                  viewMode === 'rows'
+                    ? isDark
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-white text-emerald-900 shadow-xs'
+                    : 'text-white/85 hover:text-white'
                 )}
-                title="Llenar modalidades hacia abajo por filas"
               >
-                <Rows size={14} />
-                <span>Vista por Filas</span>
+                <Rows size={13} />
+                <span>Filas</span>
               </button>
               <button
                 type="button"
-                onClick={() => handleToggleOrientation('columns')}
+                onClick={() => handleChangeViewMode('columns')}
                 className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer',
-                  gridOrientation === 'columns'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : isDark
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-700 hover:text-slate-950'
+                  'px-2.5 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                  viewMode === 'columns'
+                    ? isDark
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-white text-emerald-900 shadow-xs'
+                    : 'text-white/85 hover:text-white'
                 )}
-                title="Llenar modalidades hacia el lado por columnas"
               >
-                <Columns size={14} />
-                <span>Vista por Columnas</span>
+                <Columns size={13} />
+                <span>Columnas</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeViewMode('multi_day')}
+                className={cn(
+                  'px-2.5 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                  viewMode === 'multi_day'
+                    ? isDark
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-white text-emerald-900 shadow-xs'
+                    : 'text-white/85 hover:text-white'
+                )}
+              >
+                <Layers size={13} />
+                <span>Libro Multi-Días</span>
               </button>
             </div>
 
-            {!isViewingClosedHistory && (
+            {viewMode !== 'multi_day' && canEditCurrentSheet && (
               <button
                 type="button"
                 onClick={handleCopySystemAmountsToDeclared}
                 className={cn(
-                  'px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer',
+                  'px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border transition-colors whitespace-nowrap shrink-0 cursor-pointer',
                   isDark
-                    ? 'bg-white/5 border-white/15 text-slate-200 hover:bg-white/10'
-                    : 'bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200'
+                    ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700'
+                    : 'bg-white/15 border-white/25 text-white hover:bg-white/25'
                 )}
-                title="Traer los montos cobrados en el sistema POS a las celdas declaradas"
+                title="Cargar montos del POS en la columna Dinero Hecho"
               >
-                <RefreshCw size={14} />
-                <span>Autocompletar con POS</span>
+                <RefreshCw size={13} />
+                <span>Traer POS</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={handleExportExcelCSV}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
-            >
-              <Download size={14} />
-              <span>Descargar Excel (.CSV)</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Metadata Row: Turno Selector, Fondo Inicial, Encargado, Turno Label */}
-        <div
-          className={cn(
-            'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t',
-            isDark ? 'border-white/10' : 'border-slate-200'
-          )}
-        >
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-wider opacity-70 mb-1">
-              Turno / Planilla a Visualizar
-            </label>
-            <select
-              value={selectedSessionId}
-              onChange={e => setSelectedSessionId(e.target.value)}
               className={cn(
-                'w-full px-3 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500',
-                isDark ? 'bg-slate-900 border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-              )}
-            >
-              <option value="active">
-                🟢 Turno Actual en Curso ({activeSession ? `Abierto ${new Date(activeSession.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}` : 'Hoy'})
-              </option>
-              {closedSessions.slice(0, 20).map(s => (
-                <option key={s.id} value={s.id}>
-                  📁 Cerrado {new Date(s.openedAt).toLocaleDateString('es-CL')} ({s.closedByName || s.openedByName || 'Turno'}) — {formatPrice(s.managerCloseSheet?.totalDeclaredAll ?? s.closingAmount ?? 0)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-wider opacity-70 mb-1">
-              Fondo Inicial en Caja ($)
-            </label>
-            <input
-              type="number"
-              disabled={isViewingClosedHistory}
-              value={openingFundInput || ''}
-              onChange={e => setOpeningFundInput(Number(e.target.value) || 0)}
-              placeholder="0"
-              className={cn(
-                'w-full px-3 py-2 rounded-xl border text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500',
-                isDark ? 'bg-slate-900 border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-              )}
-            />
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-wider opacity-70 mb-1">
-              Nombre / Etiqueta del Turno
-            </label>
-            <input
-              type="text"
-              disabled={isViewingClosedHistory}
-              value={shiftLabel}
-              onChange={e => setShiftLabel(e.target.value)}
-              placeholder="Ej: Turno Tarde - Encargado Juan"
-              className={cn(
-                'w-full px-3 py-2 rounded-xl border text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500',
-                isDark ? 'bg-slate-900 border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-              )}
-            />
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-wider opacity-70 mb-1">
-              Observación General Cierre
-            </label>
-            <input
-              type="text"
-              disabled={isViewingClosedHistory}
-              value={managerNotes}
-              onChange={e => setManagerNotes(e.target.value)}
-              placeholder="Nota opcional del cierre..."
-              className={cn(
-                'w-full px-3 py-2 rounded-xl border text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500',
-                isDark ? 'bg-slate-900 border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'
-              )}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Status Alert Banner */}
-      {statusBanner && (
-        <div
-          className={cn(
-            'p-4 rounded-2xl border text-xs font-bold flex items-center justify-between gap-3',
-            statusBanner.type === 'success'
-              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-300'
-              : statusBanner.type === 'error'
-                ? 'bg-red-500/15 border-red-500/30 text-red-600 dark:text-red-300'
-                : 'bg-sky-500/15 border-sky-500/30 text-sky-600 dark:text-sky-300'
-          )}
-        >
-          <div className="flex items-center gap-2">
-            {statusBanner.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-            <span>{statusBanner.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setStatusBanner(null)}
-            className="text-[11px] underline opacity-80 hover:opacity-100 cursor-pointer"
-          >
-            Cerrar
-          </button>
-        </div>
-      )}
-
-      {/* ===================================================================== */}
-      {/* HOJA 1: PLANILLA EXCEL DE MODALIDADES Y MÁQUINAS DE PAGO              */}
-      {/* ===================================================================== */}
-      <div
-        className={cn(
-          'rounded-3xl border shadow-sm overflow-hidden',
-          isDark ? 'bg-[#0f172a] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-900'
-        )}
-      >
-        <div
-          className={cn(
-            'px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3',
-            isDark ? 'bg-emerald-950/30 border-white/10' : 'bg-emerald-50/80 border-slate-300'
-          )}
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="px-2 py-0.5 rounded bg-emerald-600 text-white font-mono text-[11px] font-black">
-              HOJA 1
-            </span>
-            <h4 className="font-bold text-sm uppercase tracking-wide">
-              Arqueo de Dinero por Modalidad y Máquinas (Banco Estado 1 y 2, Mercado Pago, Convenios, Transferencia y Efectivo)
-            </h4>
-          </div>
-
-          {!isViewingClosedHistory && (
-            <button
-              type="button"
-              onClick={() => setShowAddModality(prev => !prev)}
-              className={cn(
-                'px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition-all cursor-pointer',
+                'px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
                 isDark
-                  ? 'bg-white/10 border-white/15 hover:bg-white/15 text-white'
-                  : 'bg-white border-slate-300 hover:bg-slate-100 text-slate-800'
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                  : 'bg-white text-emerald-900 hover:bg-emerald-50 shadow-xs'
               )}
             >
-              <Plus size={13} />
-              <span>Agregar Máquina / Modalidad</span>
+              <Download size={13} />
+              <span>Exportar Excel</span>
             </button>
-          )}
+          </div>
         </div>
 
-        {/* Inline Form to Add a Custom Machine or Modality */}
-        {showAddModality && !isViewingClosedHistory && (
-          <form
-            onSubmit={handleAddCustomModality}
+        {/* Day Selector & Past-Day Manager Controls Bar */}
+        <div
+          className={cn(
+            'px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-3 text-xs',
+            isDark ? 'bg-slate-900/80 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+          )}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {viewMode !== 'multi_day' ? (
+              <>
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    disabled={!canGoOlder}
+                    onClick={() => handleStepSession('older')}
+                    title="Ir al cierre anterior"
+                    className={cn(
+                      'p-1.5 rounded-l-md border transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed',
+                      isDark
+                        ? 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-200'
+                        : 'bg-white border-slate-300 hover:bg-slate-100 text-slate-700'
+                    )}
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+                  <select
+                    value={selectedSessionId}
+                    onChange={e => setSelectedSessionId(e.target.value)}
+                    aria-label="Seleccionar día o turno"
+                    className={cn(
+                      'px-2.5 py-1.5 border-y text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-600 min-w-[230px] max-w-[340px]',
+                      isDark
+                        ? 'bg-slate-950 border-slate-700 text-slate-100'
+                        : 'bg-white border-slate-300 text-slate-900'
+                    )}
+                  >
+                    <option value="active">
+                      Turno Actual ({activeSession ? `Abierto ${new Date(activeSession.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}` : 'Hoy'})
+                    </option>
+                    {closedSessions.map(s => {
+                      const d = new Date(s.openedAt);
+                      const timeOpen = d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+                      const timeClose = s.closedAt
+                        ? new Date(s.closedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })
+                        : '';
+                      const statusTag = s.managerCloseSheet ? 'Completa' : 'Pendiente';
+                      return (
+                        <option key={s.id} value={s.id}>
+                          [{statusTag}] {d.toLocaleDateString('es-CL')} ({timeOpen}{timeClose ? `–${timeClose}` : ''}) — {s.managerCloseSheet?.shiftLabel || s.closedByName || s.openedByName || 'Turno'} ({formatPrice(s.managerCloseSheet?.totalDeclaredAll ?? s.closingAmount ?? 0)})
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!canGoNewer}
+                    onClick={() => handleStepSession('newer')}
+                    title="Ir al cierre más reciente"
+                    className={cn(
+                      'p-1.5 rounded-r-md border transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed',
+                      isDark
+                        ? 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-200'
+                        : 'bg-white border-slate-300 hover:bg-slate-100 text-slate-700'
+                    )}
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+
+                {isViewingClosedHistory && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSessionId('active')}
+                    className={cn(
+                      'px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                      isDark
+                        ? 'border-emerald-500/40 text-emerald-300 hover:bg-emerald-950/60'
+                        : 'border-emerald-600/40 text-emerald-800 hover:bg-emerald-50'
+                    )}
+                  >
+                    Ir a Hoy
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div
+                  className={cn(
+                    'flex items-center p-0.5 rounded-md border',
+                    isDark ? 'bg-slate-950 border-slate-700' : 'bg-white border-slate-300'
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setMultiDayFilter('all')}
+                    className={cn(
+                      'px-2.5 py-1 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer',
+                      multiDayFilter === 'all'
+                        ? 'bg-emerald-600 text-white'
+                        : isDark
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-700 hover:text-slate-950'
+                    )}
+                  >
+                    Todos ({allMultiDaySessions.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMultiDayFilter('pending')}
+                    className={cn(
+                      'px-2.5 py-1 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer',
+                      multiDayFilter === 'pending'
+                        ? 'bg-amber-500 text-slate-950 font-bold'
+                        : isDark
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-700 hover:text-slate-950'
+                    )}
+                  >
+                    Pendientes ({pendingHistoricalSessions.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMultiDayFilter('completed')}
+                    className={cn(
+                      'px-2.5 py-1 rounded text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer',
+                      multiDayFilter === 'completed'
+                        ? 'bg-emerald-600 text-white'
+                        : isDark
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-700 hover:text-slate-950'
+                    )}
+                  >
+                    Completados ({allMultiDaySessions.filter(s => Boolean(s.managerCloseSheet)).length})
+                  </button>
+                </div>
+
+                {isManager && pendingHistoricalSessions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handlePrefillAllPendingMultiDay}
+                    className={cn(
+                      'px-2.5 py-1.5 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                      isDark
+                        ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700'
+                        : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                    )}
+                    title="Precarga las ventas POS en todos los turnos pendientes visibles para ajustar y guardar"
+                  >
+                    <RefreshCw size={12} />
+                    <span>Precargar POS en pendientes</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right side of day bar: Backfill date (Managers only) + Quick Save */}
+          <div className="flex flex-wrap items-center gap-2">
+            {isManager && (
+              <button
+                type="button"
+                onClick={() => setShowBackfillForm(prev => !prev)}
+                className={cn(
+                  'px-2.5 py-1.5 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                  isDark
+                    ? 'bg-slate-800 border-slate-600 text-slate-100 hover:bg-slate-700'
+                    : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                )}
+              >
+                <CalendarPlus size={13} />
+                <span>Registrar fecha faltante</span>
+              </button>
+            )}
+
+            {viewMode === 'multi_day' && isManager && dirtyMultiDayCount > 0 && (
+              <button
+                type="button"
+                disabled={savingMultiDayId !== null}
+                onClick={handleSaveAllMultiDay}
+                className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Save size={13} />
+                <span>Guardar {dirtyMultiDayCount} turno(s) editado(s)</span>
+              </button>
+            )}
+
+            {viewMode !== 'multi_day' && isViewingClosedHistory && isManager && (
+              <>
+                <button
+                  type="button"
+                  disabled={isSavingSheet}
+                  onClick={() => handleSaveSheetDraft(false)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                    hasUnsavedChanges
+                      ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                      : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                  )}
+                >
+                  <Save size={13} />
+                  <span>{isSavingSheet ? 'Guardando...' : 'Guardar Turno'}</span>
+                </button>
+                {pendingHistoricalSessions.some(s => s.id !== inspectedSession?.id) && (
+                  <button
+                    type="button"
+                    disabled={isSavingSheet}
+                    onClick={() => handleSaveSheetDraft(true)}
+                    className="px-3 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>Guardar y Siguiente Pendiente</span>
+                    <ChevronRight size={13} />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Pending Previous Turns Backfill Banner (Managers Only) */}
+        {isManager && pendingHistoricalSessions.length > 0 && (
+          <div
             className={cn(
-              'p-4 border-b flex flex-wrap items-end gap-3',
-              isDark ? 'bg-slate-900/90 border-white/10' : 'bg-slate-50 border-slate-300'
+              'px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-xs',
+              isDark ? 'bg-amber-950/25 border-slate-700/80 text-amber-200' : 'bg-amber-50/90 border-amber-200 text-amber-950'
+            )}
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle size={14} className="shrink-0 text-amber-500" />
+              <span>
+                Tienes <strong>{pendingHistoricalSessions.length} turno(s) anterior(es)</strong> cerrados antes de esta planilla que aún están pendientes de rellenar.
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedSessionId(pendingHistoricalSessions[0].id);
+                  if (viewMode === 'multi_day') handleChangeViewMode('rows');
+                }}
+                className={cn(
+                  'px-2.5 py-1 rounded border text-xs font-bold transition-colors whitespace-nowrap cursor-pointer',
+                  isDark
+                    ? 'bg-slate-900 border-amber-500/40 text-amber-200 hover:bg-slate-800'
+                    : 'bg-white border-amber-400 text-amber-950 hover:bg-amber-100'
+                )}
+              >
+                Rellenar uno por uno
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMultiDayFilter('pending');
+                  handleChangeViewMode('multi_day');
+                }}
+                className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Ver pendientes en Libro Multi-Días
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Manager-only Backfill Past Date Form */}
+        {showBackfillForm && isManager && (
+          <form
+            onSubmit={handleCreateBackfillDate}
+            className={cn(
+              'px-4 py-3 border-b flex flex-wrap items-end gap-3 text-xs',
+              isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-emerald-50/60 border-slate-200'
             )}
           >
             <div>
-              <label className="block text-[10px] font-bold uppercase opacity-70 mb-1">Código</label>
+              <label className="block text-[11px] font-semibold opacity-80 mb-1">Fecha anterior a registrar</label>
               <input
-                type="text"
-                value={newModalityCode}
-                onChange={e => setNewModalityCode(e.target.value)}
-                placeholder="Ej: BE-03"
+                type="date"
+                required
+                max={new Date().toLocaleDateString('en-CA')}
+                value={backfillDate}
+                onChange={e => setBackfillDate(e.target.value)}
                 className={cn(
-                  'w-24 px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold',
-                  isDark ? 'bg-slate-950 border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'
+                  'px-2.5 py-1.5 rounded-md border font-mono text-xs',
+                  isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                 )}
               />
             </div>
             <div className="flex-1 min-w-[200px]">
-              <label className="block text-[10px] font-bold uppercase opacity-70 mb-1">
-                Nombre de Máquina o Modalidad
-              </label>
+              <label className="block text-[11px] font-semibold opacity-80 mb-1">Etiqueta del turno</label>
               <input
                 type="text"
-                required
-                value={newModalityLabel}
-                onChange={e => setNewModalityLabel(e.target.value)}
-                placeholder="Ej: Banco Estado (Máquina 3) / Getnet / Transbank..."
+                value={backfillLabel}
+                onChange={e => setBackfillLabel(e.target.value)}
+                placeholder="Ej: Cierre Diario / Turno Noche"
                 className={cn(
-                  'w-full px-3 py-1.5 rounded-lg border text-xs font-bold',
-                  isDark ? 'bg-slate-950 border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'
+                  'w-full px-2.5 py-1.5 rounded-md border text-xs',
+                  isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                 )}
               />
             </div>
-            <div>
-              <label className="block text-[10px] font-bold uppercase opacity-70 mb-1">Categoría</label>
-              <select
-                value={newModalityGroup}
-                onChange={e => setNewModalityGroup(e.target.value as any)}
-                className={cn(
-                  'px-3 py-1.5 rounded-lg border text-xs font-bold',
-                  isDark ? 'bg-slate-950 border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'
-                )}
-              >
-                <option value="pos_bancario">Máquina POS / Tarjetas</option>
-                <option value="alimentacion">Tarjeta Alimentación / Convenio</option>
-                <option value="transferencia">Transferencia</option>
-                <option value="efectivo">Efectivo</option>
-                <option value="otro">Otro</option>
-              </select>
-            </div>
             <button
               type="submit"
-              className="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500 cursor-pointer"
+              disabled={isSavingSheet}
+              className="px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer whitespace-nowrap shrink-0"
             >
-              Guardar Columna
+              Crear y abrir planilla
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBackfillForm(false)}
+              className="px-2.5 py-1.5 rounded-md border border-slate-400/40 text-xs font-medium cursor-pointer"
+            >
+              Cancelar
             </button>
           </form>
         )}
 
-        {gridOrientation === 'rows' ? (
-          /* =============================================================== */
-          /* VISTA EXCEL POR FILAS (VERTICAL)                                */
-          /* =============================================================== */
+        {/* Excel Formula Bar (fx) */}
+        <div
+          className={cn(
+            'flex items-center border-b text-xs font-mono',
+            isDark ? 'bg-slate-950 border-slate-700/80' : 'bg-white border-slate-300'
+          )}
+        >
+          <div
+            className={cn(
+              'w-16 sm:w-20 px-2.5 py-1.5 text-center font-bold border-r select-none shrink-0',
+              headerCellBg,
+              borderColor
+            )}
+          >
+            {activeCell.ref}
+          </div>
+          <div
+            className={cn(
+              'px-2.5 py-1.5 italic font-serif font-bold border-r select-none shrink-0',
+              isDark ? 'text-emerald-400 border-slate-700/80' : 'text-emerald-700 border-slate-300'
+            )}
+          >
+            fx
+          </div>
+          <div className="px-3 py-1.5 truncate flex-1 font-sans text-xs flex items-center gap-2">
+            <span className="font-semibold opacity-90 shrink-0">{activeCell.label}:</span>
+            <span className="font-mono opacity-75 truncate">{activeCell.formula}</span>
+          </div>
+        </div>
+
+        {/* Single-Day Metadata Strip (Fondo Inicial, Turno, Nota) */}
+        {viewMode !== 'multi_day' && (
+          <div
+            className={cn(
+              'grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x border-b text-xs',
+              isDark ? 'divide-slate-700/80 border-slate-700/80 bg-slate-900/40' : 'divide-slate-300 border-slate-300 bg-slate-50/70'
+            )}
+          >
+            <div className="flex items-center px-3 py-1.5 gap-2">
+              <span className="text-[11px] font-semibold opacity-70 whitespace-nowrap">Fondo inicial ($):</span>
+              <input
+                type="number"
+                disabled={!canEditCurrentSheet}
+                value={openingFundInput || ''}
+                onFocus={() =>
+                  setActiveCell({
+                    ref: 'B0',
+                    label: 'Fondo Inicial en Caja',
+                    formula: `${formatPrice(openingFundInput)}`,
+                  })
+                }
+                onChange={e => {
+                  setOpeningFundInput(Number(e.target.value) || 0);
+                  setHasUnsavedChanges(true);
+                }}
+                placeholder="0"
+                className={cn(
+                  'flex-1 min-w-0 px-2 py-1 rounded border font-mono tabular-nums font-bold text-right text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-60',
+                  isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                )}
+              />
+            </div>
+
+            <div className="flex items-center px-3 py-1.5 gap-2">
+              <span className="text-[11px] font-semibold opacity-70 whitespace-nowrap">Turno:</span>
+              <input
+                type="text"
+                disabled={!canEditCurrentSheet}
+                value={shiftLabel}
+                onFocus={() =>
+                  setActiveCell({
+                    ref: 'C0',
+                    label: 'Etiqueta de Turno',
+                    formula: shiftLabel || 'Sin etiqueta',
+                  })
+                }
+                onChange={e => {
+                  setShiftLabel(e.target.value);
+                  setHasUnsavedChanges(true);
+                }}
+                placeholder="Turno Día / Noche"
+                className={cn(
+                  'flex-1 min-w-0 px-2 py-1 rounded border font-medium text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-60',
+                  isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                )}
+              />
+            </div>
+
+            <div className="flex items-center px-3 py-1.5 gap-2">
+              <span className="text-[11px] font-semibold opacity-70 whitespace-nowrap">Observación:</span>
+              <input
+                type="text"
+                disabled={!canEditCurrentSheet}
+                value={managerNotes}
+                onFocus={() =>
+                  setActiveCell({
+                    ref: 'H0',
+                    label: 'Observación General',
+                    formula: managerNotes || 'Sin observación',
+                  })
+                }
+                onChange={e => {
+                  setManagerNotes(e.target.value);
+                  setHasUnsavedChanges(true);
+                }}
+                placeholder="Nota del cierre..."
+                className={cn(
+                  'flex-1 min-w-0 px-2 py-1 rounded border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-60',
+                  isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                )}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Read-only Lock Notice for Non-Managers Viewing Past Days */}
+        {viewMode !== 'multi_day' && isViewingClosedHistory && !isManager && (
+          <div
+            className={cn(
+              'px-4 py-2 border-b text-xs font-medium flex items-center justify-between gap-3',
+              isDark ? 'bg-amber-950/30 border-slate-700 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'
+            )}
+          >
+            <div className="flex items-center gap-2">
+              <Lock size={14} className="shrink-0" />
+              <span>
+                Esta planilla corresponde a un día anterior cerrado. Solo los encargados pueden modificar cierres de días anteriores.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedSessionId('active')}
+              className="underline font-bold whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Volver al turno actual
+            </button>
+          </div>
+        )}
+
+        {/* Status Alert Banner */}
+        {statusBanner && (
+          <div
+            className={cn(
+              'px-4 py-2.5 border-b text-xs font-semibold flex items-center justify-between gap-3',
+              statusBanner.type === 'success'
+                ? isDark
+                  ? 'bg-emerald-950/40 border-emerald-800 text-emerald-200'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : statusBanner.type === 'error'
+                  ? isDark
+                    ? 'bg-red-950/40 border-red-800 text-red-200'
+                    : 'bg-red-50 border-red-200 text-red-900'
+                  : isDark
+                    ? 'bg-sky-950/40 border-sky-800 text-sky-200'
+                    : 'bg-sky-50 border-sky-200 text-sky-900'
+            )}
+          >
+            <div className="flex items-center gap-2">
+              {statusBanner.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+              <span>{statusBanner.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStatusBanner(null)}
+              className="text-[11px] underline opacity-80 hover:opacity-100 cursor-pointer shrink-0"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
+
+        {/* ================================================================= */}
+        {/* MAIN VIEWPORT: MULTI-DAY EXCEL LEDGER OR SINGLE-DAY SHEETS        */}
+        {/* ================================================================= */}
+        {viewMode === 'multi_day' ? (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
               <thead>
-                {/* Excel Letter Header Bar (A, B, C, D, E, F, G, H) */}
-                <tr
-                  className={cn(
-                    'text-[10px] font-mono text-center select-none border-b',
-                    isDark
-                      ? 'bg-slate-900/90 text-slate-400 border-white/10'
-                      : 'bg-slate-200/80 text-slate-600 border-slate-300'
-                  )}
-                >
-                  <th className="w-9 py-1 border-r border-slate-300 dark:border-white/10">#</th>
-                  <th className="w-20 py-1 border-r border-slate-300 dark:border-white/10">A</th>
-                  <th className="min-w-[210px] py-1 border-r border-slate-300 dark:border-white/10">B</th>
-                  <th className="w-28 py-1 border-r border-slate-300 dark:border-white/10">C</th>
-                  <th className="w-40 py-1 border-r border-slate-300 dark:border-white/10">D</th>
-                  <th className="w-32 py-1 border-r border-slate-300 dark:border-white/10">E</th>
-                  <th className="w-36 py-1 border-r border-slate-300 dark:border-white/10">F</th>
-                  <th className="w-36 py-1 border-r border-slate-300 dark:border-white/10">G</th>
-                  <th className="min-w-[160px] py-1">H</th>
+                {/* Excel Letter Row */}
+                <tr className={cn('text-[10px] font-mono text-center select-none border-b', headerCellBg, borderColor)}>
+                  <th className={cn('w-9 py-1 border-r', borderColor)}></th>
+                  <th className={cn('min-w-[115px] py-1 border-r', borderColor)}>A</th>
+                  <th className={cn('min-w-[130px] py-1 border-r', borderColor)}>B</th>
+                  {configuredModalities.map((m, idx) => (
+                    <th key={m.id} className={cn('min-w-[120px] py-1 border-r', borderColor)}>
+                      {getExcelColLetter(idx + 2)}
+                    </th>
+                  ))}
+                  <th className={cn('min-w-[100px] py-1 border-r', borderColor)}>
+                    {getExcelColLetter(configuredModalities.length + 2)}
+                  </th>
+                  <th className={cn('min-w-[100px] py-1 border-r', borderColor)}>
+                    {getExcelColLetter(configuredModalities.length + 3)}
+                  </th>
+                  <th className={cn('min-w-[120px] py-1 border-r', borderColor)}>
+                    {getExcelColLetter(configuredModalities.length + 4)}
+                  </th>
+                  <th className="min-w-[130px] py-1">Acción</th>
                 </tr>
-                <tr
-                  className={cn(
-                    'border-b text-left font-bold uppercase tracking-wider text-[11px]',
-                    isDark ? 'bg-slate-800/80 border-white/15 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-800'
-                  )}
-                >
-                  <th className="py-2.5 px-2 text-center border-r border-slate-300 dark:border-white/10 font-mono">
-                    Fila
+                {/* Column Titles */}
+                <tr className={cn('border-b font-bold text-[11px]', headerCellBg, borderColor)}>
+                  <th className={cn('py-2 px-2 text-center border-r font-mono', borderColor)}>#</th>
+                  <th className={cn('py-2 px-2.5 text-left border-r sticky left-0 z-10', headerCellBg, borderColor)}>
+                    Fecha
                   </th>
-                  <th className="py-2.5 px-2.5 border-r border-slate-300 dark:border-white/10">Código</th>
-                  <th className="py-2.5 px-3 border-r border-slate-300 dark:border-white/10">
-                    Modalidad / Máquina
+                  <th className={cn('py-2 px-2.5 text-left border-r', borderColor)}>Turno</th>
+                  {configuredModalities.map(m => (
+                    <th key={m.id} className={cn('py-2 px-2 text-right border-r whitespace-nowrap', borderColor)}>
+                      <span className="block font-mono text-[10px] opacity-65">{m.code}</span>
+                      <span className="block truncate max-w-[135px] ml-auto" title={m.label}>
+                        {m.label}
+                      </span>
+                    </th>
+                  ))}
+                  <th className={cn('py-2 px-2.5 text-right border-r text-emerald-600 dark:text-emerald-400', borderColor)}>
+                    Ingresos (+)
                   </th>
-                  <th className="py-2.5 px-2.5 text-right border-r border-slate-300 dark:border-white/10">
-                    N° Vouchers
+                  <th className={cn('py-2 px-2.5 text-right border-r text-red-600 dark:text-red-400', borderColor)}>
+                    Retiros (−)
                   </th>
                   <th
                     className={cn(
-                      'py-2.5 px-3 text-right border-r border-slate-300 dark:border-white/10',
-                      isDark ? 'bg-emerald-950/40 text-emerald-300' : 'bg-emerald-100/70 text-emerald-950'
+                      'py-2 px-2.5 text-right border-r',
+                      isDark ? 'bg-emerald-950/50 text-emerald-300' : 'bg-emerald-100/80 text-emerald-950',
+                      borderColor
                     )}
                   >
-                    Dinero Hecho ($) ✎
+                    Total Día ($)
                   </th>
-                  <th className="py-2.5 px-2.5 text-right border-r border-slate-300 dark:border-white/10">
-                    Propinas ($) ✎
-                  </th>
-                  <th className="py-2.5 px-3 text-right border-r border-slate-300 dark:border-white/10">
-                    Sistema POS ($)
-                  </th>
-                  <th className="py-2.5 px-3 text-right border-r border-slate-300 dark:border-white/10">
-                    Diferencia ($)
-                  </th>
-                  <th className="py-2.5 px-3">Lote / Observación ✎</th>
+                  <th className="py-2 px-2.5 text-center">Guardar / Abrir</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-white/10">
-                {orderedEntryList.map((row, idx) => {
-                  const diff = (Number(row.declaredAmount) || 0) - (Number(row.systemAmount) || 0);
-                  const badge = getGroupBadge(row.group);
-                  const isDefault = DEFAULT_CASH_CLOSE_MODALITIES.some(d => d.id === row.modalityId);
+              <tbody className={cn('divide-y', isDark ? 'divide-slate-800' : 'divide-slate-200')}>
+                {multiDaySessions.length === 0 ? (
+                  <tr>
+                    <td colSpan={configuredModalities.length + 7} className="py-10 text-center text-xs opacity-65">
+                      No hay cierres registrados todavía. Abre un turno o usa &ldquo;Registrar día anterior&rdquo; para cargar días previos.
+                    </td>
+                  </tr>
+                ) : (
+                  multiDaySessions.map((session, rowIdx) => {
+                    const isOpen = session.status === 'open';
+                    const canEditRow = isOpen || isManager;
+                    const isDirty = Boolean(multiDayDrafts[session.id]);
+                    const sTxs = cashTransactions.filter(t => t.sessionId === session.id);
+                    const rowIncomes = sTxs
+                      .filter(t => t.type === 'income')
+                      .reduce((a, t) => a + (Number(t.amount) || 0), 0);
+                    const rowExpenses = sTxs
+                      .filter(t => t.type === 'expense')
+                      .reduce((a, t) => a + (Number(t.amount) || 0), 0);
+                    const rowTotal = configuredModalities.reduce(
+                      (acc, m) => acc + getMultiDayValue(session, m.id),
+                      0
+                    );
+                    const dateLabel = new Date(session.openedAt).toLocaleDateString('es-CL', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: '2-digit',
+                    });
 
-                  return (
-                    <tr
-                      key={row.modalityId}
-                      className={cn(
-                        'transition-colors',
-                        isDark ? 'hover:bg-white/[0.04]' : 'hover:bg-emerald-50/40'
-                      )}
-                    >
-                      {/* Row Number */}
-                      <td
+                    return (
+                      <tr
+                        key={session.id}
                         className={cn(
-                          'py-2 px-2 text-center font-mono text-[11px] font-bold border-r select-none',
-                          isDark
-                            ? 'bg-slate-900/70 text-slate-400 border-white/10'
-                            : 'bg-slate-100 text-slate-600 border-slate-300'
+                          'transition-colors',
+                          isDirty
+                            ? isDark
+                              ? 'bg-amber-950/25'
+                              : 'bg-amber-50/70'
+                            : isDark
+                              ? 'hover:bg-slate-800/40'
+                              : 'hover:bg-emerald-50/30'
                         )}
                       >
-                        {idx + 1}
-                      </td>
-
-                      {/* Col A: Code */}
-                      <td className="py-2 px-2.5 font-mono font-bold border-r border-slate-200 dark:border-white/10">
-                        <span
+                        <td className={cn('py-1.5 px-2 text-center font-mono text-[11px] border-r select-none', rowHeaderBg, borderColor)}>
+                          {rowIdx + 2}
+                        </td>
+                        <td
                           className={cn(
-                            'px-2 py-0.5 rounded text-[10px] border inline-block',
-                            badge.cls
+                            'py-1.5 px-2.5 font-mono tabular-nums font-semibold border-r sticky left-0 z-10 whitespace-nowrap',
+                            isDark ? 'bg-[#0b1220]' : 'bg-white',
+                            borderColor
                           )}
                         >
-                          {row.code}
-                        </span>
-                      </td>
-
-                      {/* Col B: Modality Name */}
-                      <td className="py-2 px-3 font-bold border-r border-slate-200 dark:border-white/10">
-                        <div className="flex items-center justify-between gap-2">
-                          <span>{row.label}</span>
-                          {!isDefault && !isViewingClosedHistory && (
+                          <div className="flex items-center gap-1.5">
+                            {!canEditRow && <Lock size={11} className="opacity-50 shrink-0" />}
+                            <span>{dateLabel}</span>
+                            <span
+                              className={cn(
+                                'text-[10px] font-sans',
+                                isOpen
+                                  ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                                  : !session.managerCloseSheet
+                                    ? 'text-amber-600 dark:text-amber-400 font-bold'
+                                    : 'opacity-60'
+                              )}
+                            >
+                              {isOpen ? 'Hoy' : !session.managerCloseSheet ? 'Pendiente' : 'Completa'}
+                            </span>
+                          </div>
+                        </td>
+                        <td className={cn('py-1.5 px-2.5 border-r truncate max-w-[150px]', borderColor)} title={session.managerCloseSheet?.shiftLabel || session.closedByName || 'Turno'}>
+                          {session.managerCloseSheet?.shiftLabel || `${new Date(session.openedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} · ${session.closedByName || session.openedByName || 'Turno'}`}
+                        </td>
+                        {configuredModalities.map((mod, colIdx) => {
+                          const val = getMultiDayValue(session, mod.id);
+                          const cellRef = `${getExcelColLetter(colIdx + 2)}${rowIdx + 2}`;
+                          return (
+                            <td key={mod.id} className={cn('p-0 border-r', borderColor)}>
+                              <input
+                                type="number"
+                                step="any"
+                                min={0}
+                                disabled={!canEditRow}
+                                data-excel-grid="multi_day"
+                                data-excel-row={rowIdx}
+                                data-excel-col={colIdx}
+                                value={val === 0 ? '' : val}
+                                placeholder="0"
+                                onFocus={() =>
+                                  setActiveCell({
+                                    ref: cellRef,
+                                    label: `${dateLabel} · ${mod.label}`,
+                                    formula: canEditRow
+                                      ? `${formatPrice(val)} (Enter/↓ siguiente turno)`
+                                      : `${formatPrice(val)} — Bloqueado (solo encargados)`,
+                                  })
+                                }
+                                onKeyDown={e => handleExcelCellKeyDown(e, 'multi_day', rowIdx, colIdx)}
+                                onChange={e => handleMultiDayCellChange(session, mod.id, Number(e.target.value) || 0)}
+                                className={cn(
+                                  'w-full h-9 px-2 text-right font-mono tabular-nums text-xs font-semibold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600 disabled:opacity-65 disabled:cursor-not-allowed',
+                                  isDark ? 'text-slate-100' : 'text-slate-900'
+                                )}
+                              />
+                            </td>
+                          );
+                        })}
+                        <td className={cn('py-1.5 px-2.5 text-right font-mono tabular-nums border-r text-emerald-600 dark:text-emerald-400', borderColor)}>
+                          {rowIncomes > 0 ? `+${formatPrice(rowIncomes)}` : '—'}
+                        </td>
+                        <td className={cn('py-1.5 px-2.5 text-right font-mono tabular-nums border-r text-red-600 dark:text-red-400', borderColor)}>
+                          {rowExpenses > 0 ? `-${formatPrice(rowExpenses)}` : '—'}
+                        </td>
+                        <td
+                          className={cn(
+                            'py-1.5 px-2.5 text-right font-mono tabular-nums font-bold border-r',
+                            isDark ? 'bg-emerald-950/25 text-emerald-300' : 'bg-emerald-50/70 text-emerald-950',
+                            borderColor
+                          )}
+                        >
+                          {formatPrice(rowTotal)}
+                        </td>
+                        <td className="py-1 px-2 text-center whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            {isDirty && canEditRow && (
+                              <button
+                                type="button"
+                                disabled={savingMultiDayId === session.id}
+                                onClick={() => saveMultiDaySessionRow(session)}
+                                className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                title="Guardar cambios de este turno"
+                              >
+                                <Save size={11} />
+                                <span>Guardar</span>
+                              </button>
+                            )}
+                            {!isDirty && !session.managerCloseSheet && canEditRow && (
+                              <button
+                                type="button"
+                                onClick={() => handlePrefillPosSingleRow(session)}
+                                className={cn(
+                                  'px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1',
+                                  isDark
+                                    ? 'border-amber-500/40 text-amber-300 hover:bg-amber-950/40'
+                                    : 'border-amber-400 text-amber-900 hover:bg-amber-50'
+                                )}
+                                title="Precargar ventas POS de este turno"
+                              >
+                                <RefreshCw size={10} />
+                                <span>POS</span>
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => handleRemoveModality(row.modalityId)}
-                              className="text-red-400 hover:text-red-500 p-1 rounded cursor-pointer"
-                              title="Eliminar modalidad personalizada"
+                              onClick={() => {
+                                setSelectedSessionId(isOpen ? 'active' : session.id);
+                                handleChangeViewMode('rows');
+                              }}
+                              className={cn(
+                                'px-2 py-1 rounded border text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1',
+                                isDark
+                                  ? 'border-slate-700 hover:bg-slate-800 text-slate-200'
+                                  : 'border-slate-300 hover:bg-slate-100 text-slate-700'
+                              )}
+                              title="Abrir detalle completo (Modalidades + Retiros/Ingresos)"
                             >
-                              <Trash2 size={12} />
+                              <ExternalLink size={11} />
+                              <span>Detalle</span>
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+
+                {/* Period Summary Row (Excel ∑ Row) */}
+                {multiDaySessions.length > 0 && (
+                  <tr
+                    className={cn(
+                      'font-bold text-xs border-t-2',
+                      isDark ? 'bg-emerald-950/50 border-emerald-600/50 text-white' : 'bg-emerald-100/90 border-emerald-600 text-slate-950'
+                    )}
+                  >
+                    <td className={cn('py-2.5 px-2 text-center font-mono border-r', borderColor)}>∑</td>
+                    <td className={cn('py-2.5 px-2.5 border-r sticky left-0 z-10', isDark ? 'bg-emerald-950' : 'bg-emerald-100', borderColor)} colSpan={2}>
+                      TOTAL PERÍODO ({multiDaySessions.length} días)
+                    </td>
+                    {configuredModalities.map(mod => (
+                      <td key={mod.id} className={cn('py-2.5 px-2 text-right font-mono tabular-nums border-r', borderColor)}>
+                        {formatPrice(multiDayColumnTotals.sums[mod.id] || 0)}
                       </td>
-
-                      {/* Col C: Voucher Count */}
-                      <td className="p-0 border-r border-slate-200 dark:border-white/10">
-                        <input
-                          type="number"
-                          min={0}
-                          disabled={isViewingClosedHistory}
-                          value={row.voucherCount === 0 ? '' : row.voucherCount}
-                          onChange={e =>
-                            updateEntryField(row.modalityId, 'voucherCount', parseInt(e.target.value, 10) || 0)
-                          }
-                          placeholder="0"
-                          className={cn(
-                            'w-full h-full px-2.5 py-2.5 text-right font-mono font-bold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500',
-                            isDark ? 'text-white' : 'text-slate-900'
-                          )}
-                        />
-                      </td>
-
-                      {/* Col D: Declared Amount ($) */}
-                      <td
-                        className={cn(
-                          'p-0 border-r border-slate-200 dark:border-white/10',
-                          isDark ? 'bg-emerald-950/20' : 'bg-emerald-50/40'
-                        )}
-                      >
-                        <div className="relative flex items-center">
-                          <span className="pl-2.5 text-[11px] font-mono opacity-50 select-none">$</span>
-                          <input
-                            type="number"
-                            step="any"
-                            min={0}
-                            disabled={isViewingClosedHistory}
-                            value={row.declaredAmount === 0 ? '' : row.declaredAmount}
-                            onChange={e =>
-                              updateEntryField(row.modalityId, 'declaredAmount', Number(e.target.value) || 0)
-                            }
-                            placeholder="0"
-                            className={cn(
-                              'w-full h-full pr-3 pl-1 py-2.5 text-right font-mono text-sm font-black bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500',
-                              isDark ? 'text-emerald-300' : 'text-emerald-950'
-                            )}
-                          />
-                        </div>
-                      </td>
-
-                      {/* Col E: Tips Amount ($) */}
-                      <td className="p-0 border-r border-slate-200 dark:border-white/10">
-                        <div className="relative flex items-center">
-                          <span className="pl-2 text-[11px] font-mono opacity-40 select-none">$</span>
-                          <input
-                            type="number"
-                            step="any"
-                            min={0}
-                            disabled={isViewingClosedHistory}
-                            value={row.tipAmount === 0 ? '' : row.tipAmount}
-                            onChange={e =>
-                              updateEntryField(row.modalityId, 'tipAmount', Number(e.target.value) || 0)
-                            }
-                            placeholder="0"
-                            className={cn(
-                              'w-full h-full pr-2.5 pl-1 py-2.5 text-right font-mono font-semibold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500',
-                              isDark ? 'text-amber-300' : 'text-amber-800'
-                            )}
-                          />
-                        </div>
-                      </td>
-
-                      {/* Col F: System POS Reference ($) */}
-                      <td className="py-2 px-3 text-right font-mono font-semibold border-r border-slate-200 dark:border-white/10 opacity-85">
-                        {formatPrice(row.systemAmount || 0)}
-                      </td>
-
-                      {/* Col G: Formula Difference (= D - F) */}
-                      <td className="py-2 px-3 text-right font-mono font-black border-r border-slate-200 dark:border-white/10">
-                        <span
-                          className={cn(
-                            diff === 0
-                              ? 'text-slate-400'
-                              : diff > 0
-                                ? 'text-emerald-500'
-                                : 'text-red-500'
-                          )}
-                        >
-                          {diff > 0 ? '+' : ''}
-                          {formatPrice(diff)}
-                        </span>
-                      </td>
-
-                      {/* Col H: Batch / Note */}
-                      <td className="p-0">
-                        <input
-                          type="text"
-                          disabled={isViewingClosedHistory}
-                          value={row.batchOrNote || ''}
-                          onChange={e => updateEntryField(row.modalityId, 'batchOrNote', e.target.value)}
-                          placeholder="N° lote / nota..."
-                          className={cn(
-                            'w-full h-full px-3 py-2.5 text-xs bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500',
-                            isDark ? 'text-slate-200 placeholder:text-slate-600' : 'text-slate-800 placeholder:text-slate-400'
-                          )}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-
-                {/* SUBTOTAL BANCO ESTADO (MÁQUINA 1 + MÁQUINA 2) */}
-                <tr
-                  className={cn(
-                    'font-bold text-xs border-t-2',
-                    isDark ? 'bg-blue-950/25 border-white/15 text-blue-200' : 'bg-blue-50/70 border-slate-300 text-blue-950'
-                  )}
-                >
-                  <td className="py-2 px-2 text-center font-mono">∑</td>
-                  <td className="py-2 px-2.5 font-mono">SUB-BE</td>
-                  <td className="py-2 px-3" colSpan={2}>
-                    Subtotal Banco Estado (Máquina 1 + Máquina 2)
-                  </td>
-                  <td className="py-2 px-3 text-right font-mono font-black">
-                    {formatPrice(summary.totalBancoEstado)}
-                  </td>
-                  <td colSpan={4} className="py-2 px-3 text-[11px] opacity-80">
-                    Suma automática de ambas máquinas de Banco Estado
-                  </td>
-                </tr>
-
-                {/* SUBTOTAL TARJETAS ALIMENTACIÓN (AMIPASS + PLUXEE + EDENRED) */}
-                <tr
-                  className={cn(
-                    'font-bold text-xs',
-                    isDark ? 'bg-purple-950/25 text-purple-200' : 'bg-purple-50/70 text-purple-950'
-                  )}
-                >
-                  <td className="py-2 px-2 text-center font-mono">∑</td>
-                  <td className="py-2 px-2.5 font-mono">SUB-ALI</td>
-                  <td className="py-2 px-3" colSpan={2}>
-                    Subtotal Convenios Alimentación (Amipass + Pluxee + Edenred)
-                  </td>
-                  <td className="py-2 px-3 text-right font-mono font-black">
-                    {formatPrice(summary.totalFoodCards)}
-                  </td>
-                  <td colSpan={4} className="py-2 px-3 text-[11px] opacity-80">
-                    Suma automática de tarjetas de alimentación
-                  </td>
-                </tr>
-
-                {/* TOTAL GENERAL FILA EXCEL */}
-                <tr
-                  className={cn(
-                    'font-black text-sm border-t-2',
-                    isDark
-                      ? 'bg-emerald-950/60 border-emerald-500/40 text-white'
-                      : 'bg-emerald-100 border-emerald-500 text-slate-950'
-                  )}
-                >
-                  <td className="py-3 px-2 text-center font-mono">∑</td>
-                  <td className="py-3 px-2.5 font-mono">TOTAL</td>
-                  <td className="py-3 px-3 uppercase">TOTAL GENERAL MODALIDADES</td>
-                  <td className="py-3 px-2.5 text-right font-mono">{summary.totalVouchersAll}</td>
-                  <td className="py-3 px-3 text-right font-mono text-base text-emerald-600 dark:text-emerald-300">
-                    {formatPrice(summary.totalDeclaredAll)}
-                  </td>
-                  <td className="py-3 px-2.5 text-right font-mono text-amber-600 dark:text-amber-300">
-                    {formatPrice(summary.totalTipsAll)}
-                  </td>
-                  <td className="py-3 px-3 text-right font-mono">{formatPrice(summary.totalSystemAll)}</td>
-                  <td className="py-3 px-3 text-right font-mono">
-                    <span
-                      className={cn(
-                        summary.totalVarianceAll === 0
-                          ? 'opacity-70'
-                          : summary.totalVarianceAll > 0
-                            ? 'text-emerald-600 dark:text-emerald-300'
-                            : 'text-red-600 dark:text-red-400'
-                      )}
-                    >
-                      {summary.totalVarianceAll > 0 ? '+' : ''}
-                      {formatPrice(summary.totalVarianceAll)}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-xs font-normal opacity-80">
-                    Fórmula: Suma de todas las modalidades
-                  </td>
-                </tr>
+                    ))}
+                    <td className={cn('py-2.5 px-2.5 text-right font-mono tabular-nums border-r text-emerald-700 dark:text-emerald-300', borderColor)}>
+                      +{formatPrice(multiDayColumnTotals.totalIncomes)}
+                    </td>
+                    <td className={cn('py-2.5 px-2.5 text-right font-mono tabular-nums border-r text-red-700 dark:text-red-300', borderColor)}>
+                      -{formatPrice(multiDayColumnTotals.totalExpenses)}
+                    </td>
+                    <td className={cn('py-2.5 px-2.5 text-right font-mono tabular-nums text-sm border-r', borderColor)}>
+                      {formatPrice(multiDayColumnTotals.totalDeclared)}
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono text-[10px] opacity-80">
+                      =SUMA(C2:{getExcelColLetter(configuredModalities.length + 1)}{multiDaySessions.length + 1})
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         ) : (
           /* =============================================================== */
-          /* VISTA EXCEL POR COLUMNAS (HORIZONTAL MATRIX)                    */
+          /* SINGLE-DAY EXCEL SHEETS (HOJA 1 MODALIDADES + HOJA 2 RETIROS)   */
           /* =============================================================== */
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr
+          <div>
+            {/* HOJA 1: MODALIDADES Y MÁQUINAS */}
+            {(activeSheetTab === 'all' || activeSheetTab === 'modalities') && (
+              <div>
+                <div
                   className={cn(
-                    'text-[10px] font-mono text-center select-none border-b',
-                    isDark
-                      ? 'bg-slate-900/90 text-slate-400 border-white/10'
-                      : 'bg-slate-200/80 text-slate-600 border-slate-300'
+                    'px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-xs',
+                    isDark ? 'bg-slate-900/90 border-slate-700/80' : 'bg-slate-100/90 border-slate-300'
                   )}
                 >
-                  <th className="w-48 py-1 border-r border-slate-300 dark:border-white/10">A (Concepto)</th>
-                  {orderedEntryList.map((_, i) => (
-                    <th key={i} className="min-w-[155px] py-1 border-r border-slate-300 dark:border-white/10">
-                      {String.fromCharCode(66 + i)}
-                    </th>
-                  ))}
-                  <th className="min-w-[160px] py-1">TOTAL</th>
-                </tr>
-                <tr
-                  className={cn(
-                    'border-b font-bold text-[11px]',
-                    isDark ? 'bg-slate-800/80 border-white/15 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-800'
-                  )}
-                >
-                  <th className="py-3 px-3 text-left border-r border-slate-300 dark:border-white/10 uppercase">
-                    Fila / Modalidad →
-                  </th>
-                  {orderedEntryList.map(col => {
-                    const badge = getGroupBadge(col.group);
-                    return (
-                      <th
-                        key={col.modalityId}
-                        className="py-2.5 px-2.5 text-center border-r border-slate-300 dark:border-white/10"
-                      >
-                        <span className={cn('px-1.5 py-0.5 rounded text-[9px] border block w-fit mx-auto mb-1', badge.cls)}>
-                          {col.code}
-                        </span>
-                        <span className="block leading-tight">{col.label}</span>
-                      </th>
-                    );
-                  })}
-                  <th
-                    className={cn(
-                      'py-3 px-3 text-right uppercase',
-                      isDark ? 'bg-emerald-950/50 text-emerald-300' : 'bg-emerald-100 text-emerald-950'
-                    )}
-                  >
-                    TOTAL ACUMULADO
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-white/10">
-                {/* Fila 1: Dinero Hecho ($) */}
-                <tr className={isDark ? 'bg-emerald-950/20' : 'bg-emerald-50/50'}>
-                  <td className="py-2.5 px-3 font-black border-r border-slate-300 dark:border-white/10">
-                    1. Dinero Hecho ($) ✎
-                  </td>
-                  {orderedEntryList.map(col => (
-                    <td key={col.modalityId} className="p-0 border-r border-slate-200 dark:border-white/10">
-                      <input
-                        type="number"
-                        step="any"
-                        min={0}
-                        disabled={isViewingClosedHistory}
-                        value={col.declaredAmount === 0 ? '' : col.declaredAmount}
-                        onChange={e =>
-                          updateEntryField(col.modalityId, 'declaredAmount', Number(e.target.value) || 0)
-                        }
-                        placeholder="0"
-                        className={cn(
-                          'w-full px-2.5 py-2.5 text-right font-mono text-sm font-black bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500',
-                          isDark ? 'text-emerald-300' : 'text-emerald-950'
-                        )}
-                      />
-                    </td>
-                  ))}
-                  <td className="py-2.5 px-3 text-right font-mono text-sm font-black text-emerald-600 dark:text-emerald-300">
-                    {formatPrice(summary.totalDeclaredAll)}
-                  </td>
-                </tr>
-
-                {/* Fila 2: Cantidad de Vouchers */}
-                <tr>
-                  <td className="py-2.5 px-3 font-bold border-r border-slate-300 dark:border-white/10">
-                    2. N° Vouchers / Boletas ✎
-                  </td>
-                  {orderedEntryList.map(col => (
-                    <td key={col.modalityId} className="p-0 border-r border-slate-200 dark:border-white/10">
-                      <input
-                        type="number"
-                        min={0}
-                        disabled={isViewingClosedHistory}
-                        value={col.voucherCount === 0 ? '' : col.voucherCount}
-                        onChange={e =>
-                          updateEntryField(col.modalityId, 'voucherCount', parseInt(e.target.value, 10) || 0)
-                        }
-                        placeholder="0"
-                        className="w-full px-2.5 py-2 text-right font-mono font-bold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500"
-                      />
-                    </td>
-                  ))}
-                  <td className="py-2.5 px-3 text-right font-mono font-bold">{summary.totalVouchersAll}</td>
-                </tr>
-
-                {/* Fila 3: Propinas ($) */}
-                <tr>
-                  <td className="py-2.5 px-3 font-bold border-r border-slate-300 dark:border-white/10">
-                    3. Propinas en Máquina ($) ✎
-                  </td>
-                  {orderedEntryList.map(col => (
-                    <td key={col.modalityId} className="p-0 border-r border-slate-200 dark:border-white/10">
-                      <input
-                        type="number"
-                        step="any"
-                        min={0}
-                        disabled={isViewingClosedHistory}
-                        value={col.tipAmount === 0 ? '' : col.tipAmount}
-                        onChange={e =>
-                          updateEntryField(col.modalityId, 'tipAmount', Number(e.target.value) || 0)
-                        }
-                        placeholder="0"
-                        className="w-full px-2.5 py-2 text-right font-mono font-semibold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500"
-                      />
-                    </td>
-                  ))}
-                  <td className="py-2.5 px-3 text-right font-mono font-bold text-amber-500">
-                    {formatPrice(summary.totalTipsAll)}
-                  </td>
-                </tr>
-
-                {/* Fila 4: Sistema POS ($) */}
-                <tr>
-                  <td className="py-2.5 px-3 font-bold opacity-75 border-r border-slate-300 dark:border-white/10">
-                    4. Registrado en POS ($)
-                  </td>
-                  {orderedEntryList.map(col => (
-                    <td
-                      key={col.modalityId}
-                      className="py-2 px-2.5 text-right font-mono opacity-80 border-r border-slate-200 dark:border-white/10"
-                    >
-                      {formatPrice(col.systemAmount || 0)}
-                    </td>
-                  ))}
-                  <td className="py-2.5 px-3 text-right font-mono font-bold">{formatPrice(summary.totalSystemAll)}</td>
-                </tr>
-
-                {/* Fila 5: Diferencia ($) */}
-                <tr>
-                  <td className="py-2.5 px-3 font-black border-r border-slate-300 dark:border-white/10">
-                    5. Diferencia Cuadratura ($)
-                  </td>
-                  {orderedEntryList.map(col => {
-                    const diff = (Number(col.declaredAmount) || 0) - (Number(col.systemAmount) || 0);
-                    return (
-                      <td
-                        key={col.modalityId}
-                        className={cn(
-                          'py-2 px-2.5 text-right font-mono font-black border-r border-slate-200 dark:border-white/10',
-                          diff === 0 ? 'text-slate-400' : diff > 0 ? 'text-emerald-500' : 'text-red-500'
-                        )}
-                      >
-                        {diff > 0 ? '+' : ''}
-                        {formatPrice(diff)}
-                      </td>
-                    );
-                  })}
-                  <td
-                    className={cn(
-                      'py-2.5 px-3 text-right font-mono font-black',
-                      summary.totalVarianceAll === 0
-                        ? 'text-slate-400'
-                        : summary.totalVarianceAll > 0
-                          ? 'text-emerald-500'
-                          : 'text-red-500'
-                    )}
-                  >
-                    {summary.totalVarianceAll > 0 ? '+' : ''}
-                    {formatPrice(summary.totalVarianceAll)}
-                  </td>
-                </tr>
-
-                {/* Fila 6: Lote / Observación */}
-                <tr>
-                  <td className="py-2.5 px-3 font-bold border-r border-slate-300 dark:border-white/10">
-                    6. N° Lote / Observación ✎
-                  </td>
-                  {orderedEntryList.map(col => (
-                    <td key={col.modalityId} className="p-0 border-r border-slate-200 dark:border-white/10">
-                      <input
-                        type="text"
-                        disabled={isViewingClosedHistory}
-                        value={col.batchOrNote || ''}
-                        onChange={e => updateEntryField(col.modalityId, 'batchOrNote', e.target.value)}
-                        placeholder="Lote / nota..."
-                        className="w-full px-2.5 py-2 text-xs bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-500"
-                      />
-                    </td>
-                  ))}
-                  <td className="py-2 px-3 text-[11px] opacity-60">—</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* ===================================================================== */}
-      {/* HOJA 2: PLANILLA EXCEL DE GASTOS DE RETIRO (-) E INGRESOS DE CAJA (+) */}
-      {/* ===================================================================== */}
-      <div
-        className={cn(
-          'rounded-3xl border shadow-sm overflow-hidden',
-          isDark ? 'bg-[#0f172a] border-white/10 text-white' : 'bg-white border-slate-300 text-slate-900'
-        )}
-      >
-        <div
-          className={cn(
-            'px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3',
-            isDark ? 'bg-amber-950/30 border-white/10' : 'bg-amber-50/90 border-slate-300'
-          )}
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="px-2 py-0.5 rounded bg-brand-gold text-brand-blue-dark font-mono text-[11px] font-black">
-              HOJA 2
-            </span>
-            <div>
-              <h4 className="font-bold text-sm uppercase tracking-wide">
-                Gastos de Retiro (-) e Ingresos de Caja (+) con su Breve Descripción
-              </h4>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 text-xs font-mono font-bold">
-            <span className="text-emerald-500">
-              (+) Ingresos: {formatPrice(summary.totalIncomes)}
-            </span>
-            <span className="text-red-500">
-              (-) Gastos / Retiros: -{formatPrice(summary.totalExpenses)}
-            </span>
-          </div>
-        </div>
-
-        {/* Fast Presets Bar */}
-        {!isViewingClosedHistory && (
-          <div
-            className={cn(
-              'px-5 py-2.5 border-b flex flex-wrap items-center gap-1.5 text-[11px]',
-              isDark ? 'bg-slate-900/60 border-white/10' : 'bg-slate-50 border-slate-200'
-            )}
-          >
-            <span className="font-bold opacity-70 mr-1">Conceptos rápidos:</span>
-            {[
-              { type: 'expense' as const, cat: 'Insumos / Compras Cocina', desc: 'Compra de hielo / insumos urgentes' },
-              { type: 'expense' as const, cat: 'Pago a Proveedor', desc: 'Pago proveedor en efectivo' },
-              { type: 'expense' as const, cat: 'Pago Repartidor / Delivery', desc: 'Liquidación repartidor delivery' },
-              { type: 'expense' as const, cat: 'Retiro Parcial Encargado', desc: 'Retiro parcial de efectivo por encargado' },
-              { type: 'income' as const, cat: 'Aporte de Sencillo / Cambio', desc: 'Ingreso de sencillo / cambio a caja' },
-            ].map((p, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => {
-                  setNewTxType(p.type);
-                  setNewTxCategory(p.cat);
-                  setNewTxReason(p.desc);
-                }}
-                className={cn(
-                  'px-2.5 py-1 rounded-lg border font-semibold transition-all cursor-pointer',
-                  p.type === 'expense'
-                    ? isDark
-                      ? 'bg-red-950/40 border-red-500/30 text-red-200 hover:bg-red-900/50'
-                      : 'bg-red-50 border-red-200 text-red-900 hover:bg-red-100'
-                    : isDark
-                      ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200 hover:bg-emerald-900/50'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-900 hover:bg-emerald-100'
-                )}
-              >
-                {p.type === 'expense' ? '− ' : '+ '}
-                {p.desc}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Excel Table for Withdrawals & Incomes */}
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-xs">
-            <thead>
-              <tr
-                className={cn(
-                  'border-b text-left font-bold uppercase tracking-wider text-[11px]',
-                  isDark ? 'bg-slate-800/80 border-white/15 text-slate-200' : 'bg-slate-100 border-slate-300 text-slate-800'
-                )}
-              >
-                <th className="py-2.5 px-2.5 text-center border-r border-slate-300 dark:border-white/10 w-10">#</th>
-                <th className="py-2.5 px-3 border-r border-slate-300 dark:border-white/10 w-24">Hora</th>
-                <th className="py-2.5 px-3 border-r border-slate-300 dark:border-white/10 w-44">
-                  Tipo Movimiento
-                </th>
-                <th className="py-2.5 px-3 border-r border-slate-300 dark:border-white/10 w-52">
-                  Categoría
-                </th>
-                <th className="py-2.5 px-3 border-r border-slate-300 dark:border-white/10 min-w-[240px]">
-                  Breve Descripción / Motivo
-                </th>
-                <th className="py-2.5 px-3 border-r border-slate-300 dark:border-white/10 w-36">
-                  Medio
-                </th>
-                <th className="py-2.5 px-3 text-right border-r border-slate-300 dark:border-white/10 w-36">
-                  Monto ($)
-                </th>
-                <th className="py-2.5 px-3 text-center w-28">Acción</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-white/10">
-              {/* Inline New Row Input (Excel Entry Row) */}
-              {!isViewingClosedHistory && (
-                <tr className={isDark ? 'bg-brand-gold/10' : 'bg-amber-50/70'}>
-                  <td className="py-2 px-2 text-center font-mono font-black text-brand-gold border-r border-slate-300 dark:border-white/10">
-                    +
-                  </td>
-                  <td className="py-2 px-3 font-mono text-[11px] opacity-75 border-r border-slate-300 dark:border-white/10">
-                    Ahora
-                  </td>
-                  <td className="p-1.5 border-r border-slate-300 dark:border-white/10">
-                    <select
-                      value={newTxType}
-                      onChange={e => setNewTxType(e.target.value as 'expense' | 'income')}
-                      className={cn(
-                        'w-full px-2 py-1.5 rounded-lg border text-xs font-black',
-                        newTxType === 'expense'
-                          ? 'bg-red-500/15 border-red-500/40 text-red-600 dark:text-red-300'
-                          : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-300'
-                      )}
-                    >
-                      <option value="expense">(-) Gasto / Retiro</option>
-                      <option value="income">(+) Ingreso / Aporte</option>
-                    </select>
-                  </td>
-                  <td className="p-1.5 border-r border-slate-300 dark:border-white/10">
-                    <select
-                      value={newTxCategory}
-                      onChange={e => setNewTxCategory(e.target.value)}
-                      className={cn(
-                        'w-full px-2 py-1.5 rounded-lg border text-xs font-semibold',
-                        isDark ? 'bg-slate-900 border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'
-                      )}
-                    >
-                      {EXPENSE_INCOME_CATEGORIES.map(c => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="p-1.5 border-r border-slate-300 dark:border-white/10">
-                    <input
-                      type="text"
-                      value={newTxReason}
-                      onChange={e => setNewTxReason(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          handleAddMovementRow(e);
-                        }
-                      }}
-                      placeholder="Escribe breve descripción (ej. Compra de hielo, Retiro encargado...)"
-                      className={cn(
-                        'w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-gold',
-                        isDark ? 'bg-slate-900 border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'
-                      )}
-                    />
-                  </td>
-                  <td className="p-1.5 border-r border-slate-300 dark:border-white/10">
-                    <select
-                      value={newTxPaymentMethod}
-                      onChange={e => setNewTxPaymentMethod(e.target.value)}
-                      className={cn(
-                        'w-full px-2 py-1.5 rounded-lg border text-xs font-semibold',
-                        isDark ? 'bg-slate-900 border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'
-                      )}
-                    >
-                      <option value="Efectivo">Efectivo Caja</option>
-                      <option value="Transferencia">Transferencia</option>
-                    </select>
-                  </td>
-                  <td className="p-1.5 border-r border-slate-300 dark:border-white/10">
-                    <input
-                      type="number"
-                      step="any"
-                      min={0}
-                      value={newTxAmount}
-                      onChange={e => setNewTxAmount(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          handleAddMovementRow(e);
-                        }
-                      }}
-                      placeholder="$ Monto"
-                      className={cn(
-                        'w-full px-2.5 py-1.5 rounded-lg border text-right font-mono text-xs font-black focus:outline-none focus:ring-2 focus:ring-brand-gold',
-                        isDark ? 'bg-slate-900 border-white/15 text-white' : 'bg-white border-slate-300 text-slate-900'
-                      )}
-                    />
-                  </td>
-                  <td className="p-1.5 text-center">
+                  <div className="flex items-center gap-2 font-bold">
+                    <span className="font-mono text-emerald-600 dark:text-emerald-400">Hoja 1</span>
+                    <span aria-hidden="true" className="opacity-40">/</span>
+                    <span>Arqueo por Modalidad y Máquinas</span>
+                  </div>
+                  {canEditCurrentSheet && (
                     <button
                       type="button"
-                      onClick={handleAddMovementRow}
-                      className="w-full py-1.5 px-2.5 rounded-lg bg-brand-gold text-brand-blue-dark font-black text-xs hover:brightness-105 transition-all cursor-pointer flex items-center justify-center gap-1"
-                    >
-                      <Plus size={13} />
-                      <span>Agregar</span>
-                    </button>
-                  </td>
-                </tr>
-              )}
-
-              {relevantTransactions.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-8 text-center text-xs opacity-60">
-                    No hay gastos de retiro ni ingresos adicionales registrados en este turno. Usa la fila superior (+) para anotar movimientos.
-                  </td>
-                </tr>
-              ) : (
-                relevantTransactions.map((tx, idx) => {
-                  const isEditing = editingTxId === tx.id && editingTxDraft;
-                  return (
-                    <tr
-                      key={tx.id}
+                      onClick={() => setShowAddModality(prev => !prev)}
                       className={cn(
-                        'transition-colors',
-                        isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50'
+                        'px-2.5 py-1 rounded border text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer',
+                        isDark
+                          ? 'bg-slate-800 border-slate-600 text-slate-200 hover:bg-slate-700'
+                          : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
                       )}
                     >
-                      <td className="py-2.5 px-2.5 text-center font-mono font-bold border-r border-slate-200 dark:border-white/10">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-[11px] border-r border-slate-200 dark:border-white/10">
-                        {new Date(tx.date).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}
-                      </td>
-                      <td className="py-2.5 px-3 border-r border-slate-200 dark:border-white/10">
-                        {isEditing ? (
-                          <select
-                            value={editingTxDraft.type}
-                            onChange={e =>
-                              setEditingTxDraft({ ...editingTxDraft, type: e.target.value as 'expense' | 'income' })
-                            }
-                            className="w-full px-2 py-1 rounded border text-xs font-bold bg-transparent"
-                          >
-                            <option value="expense">(-) Retiro / Gasto</option>
-                            <option value="income">(+) Ingreso</option>
-                          </select>
-                        ) : (
-                          <span
-                            className={cn(
-                              'px-2 py-0.5 rounded text-[10px] font-black uppercase inline-flex items-center gap-1',
-                              tx.type === 'expense'
-                                ? 'bg-red-500/15 text-red-600 dark:text-red-300'
-                                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                            )}
-                          >
-                            {tx.type === 'expense' ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />}
-                            {tx.type === 'expense' ? 'Retiro / Gasto (-)' : 'Ingreso (+)'}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 border-r border-slate-200 dark:border-white/10 font-medium">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={editingTxDraft.category}
-                            onChange={e => setEditingTxDraft({ ...editingTxDraft, category: e.target.value })}
-                            className="w-full px-2 py-1 rounded border text-xs bg-transparent"
-                          />
-                        ) : (
-                          tx.category || (tx.type === 'expense' ? 'Retiro de Caja' : 'Ingreso de Caja')
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 border-r border-slate-200 dark:border-white/10 font-bold">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={editingTxDraft.reason}
-                            onChange={e => setEditingTxDraft({ ...editingTxDraft, reason: e.target.value })}
-                            className="w-full px-2 py-1 rounded border text-xs bg-transparent"
-                          />
-                        ) : (
-                          tx.reason
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 border-r border-slate-200 dark:border-white/10">
-                        {tx.paymentMethod || 'Efectivo'}
-                      </td>
-                      <td
+                      <Plus size={12} />
+                      <span>Agregar Máquina / Modalidad</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Inline Add Custom Modality Form */}
+                {showAddModality && canEditCurrentSheet && (
+                  <form
+                    onSubmit={handleAddCustomModality}
+                    className={cn(
+                      'px-4 py-3 border-b flex flex-wrap items-end gap-3 text-xs',
+                      isDark ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-300'
+                    )}
+                  >
+                    <div>
+                      <label className="block text-[11px] font-semibold opacity-75 mb-1">Código</label>
+                      <input
+                        type="text"
+                        value={newModalityCode}
+                        onChange={e => setNewModalityCode(e.target.value)}
+                        placeholder="Ej: BE-03"
                         className={cn(
-                          'py-2.5 px-3 text-right font-mono font-black border-r border-slate-200 dark:border-white/10',
-                          tx.type === 'expense' ? 'text-red-500' : 'text-emerald-500'
+                          'w-24 px-2.5 py-1.5 rounded border font-mono text-xs',
+                          isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                        )}
+                      />
+                    </div>
+                    <div className="flex-1 min-w-[200px]">
+                      <label className="block text-[11px] font-semibold opacity-75 mb-1">Nombre de Máquina o Modalidad</label>
+                      <input
+                        type="text"
+                        required
+                        value={newModalityLabel}
+                        onChange={e => setNewModalityLabel(e.target.value)}
+                        placeholder="Ej: Banco Estado (Máquina 3) / Getnet / Transbank"
+                        className={cn(
+                          'w-full px-2.5 py-1.5 rounded border text-xs',
+                          isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                        )}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold opacity-75 mb-1">Grupo</label>
+                      <select
+                        value={newModalityGroup}
+                        onChange={e => setNewModalityGroup(e.target.value as CashCloseModalityConfig['group'])}
+                        className={cn(
+                          'px-2.5 py-1.5 rounded border text-xs',
+                          isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
                         )}
                       >
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            value={editingTxDraft.amount}
-                            onChange={e => setEditingTxDraft({ ...editingTxDraft, amount: e.target.value })}
-                            className="w-full px-2 py-1 rounded border text-right font-mono text-xs bg-transparent"
-                          />
-                        ) : (
-                          <>
-                            {tx.type === 'expense' ? '-' : '+'}
-                            {formatPrice(tx.amount)}
-                          </>
-                        )}
-                      </td>
-                      <td className="py-2 px-3 text-center">
-                        {!isViewingClosedHistory && (
-                          <div className="flex items-center justify-center gap-1.5">
-                            {isEditing ? (
-                              <button
-                                type="button"
-                                onClick={() => handleSaveEditedTx(tx)}
-                                className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold cursor-pointer"
+                        <option value="pos_bancario">Máquina POS / Tarjetas</option>
+                        <option value="alimentacion">Tarjeta Alimentación</option>
+                        <option value="transferencia">Transferencia</option>
+                        <option value="efectivo">Efectivo</option>
+                        <option value="otro">Otro</option>
+                      </select>
+                    </div>
+                    <button
+                      type="submit"
+                      className="px-3.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
+                    >
+                      Guardar
+                    </button>
+                  </form>
+                )}
+
+                {viewMode === 'rows' ? (
+                  /* VERTICAL EXCEL TABLE */
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-xs">
+                      <thead>
+                        <tr className={cn('text-[10px] font-mono text-center select-none border-b', headerCellBg, borderColor)}>
+                          <th className={cn('w-9 py-1 border-r', borderColor)}></th>
+                          <th className={cn('w-20 py-1 border-r', borderColor)}>A</th>
+                          <th className={cn('min-w-[210px] py-1 border-r', borderColor)}>B</th>
+                          <th className={cn('w-24 py-1 border-r', borderColor)}>C</th>
+                          <th className={cn('w-40 py-1 border-r', borderColor)}>D</th>
+                          <th className={cn('w-32 py-1 border-r', borderColor)}>E</th>
+                          <th className={cn('w-32 py-1 border-r', borderColor)}>F</th>
+                          <th className={cn('w-32 py-1 border-r', borderColor)}>G</th>
+                          <th className="min-w-[170px] py-1">H</th>
+                        </tr>
+                        <tr className={cn('border-b text-left font-bold text-[11px]', headerCellBg, borderColor)}>
+                          <th className={cn('py-2 px-2 text-center border-r font-mono', borderColor)}>1</th>
+                          <th className={cn('py-2 px-2.5 border-r', borderColor)}>Código</th>
+                          <th className={cn('py-2 px-3 border-r', borderColor)}>Modalidad / Máquina</th>
+                          <th className={cn('py-2 px-2.5 text-right border-r', borderColor)}>Vouchers</th>
+                          <th
+                            className={cn(
+                              'py-2 px-3 text-right border-r',
+                              isDark ? 'bg-emerald-950/50 text-emerald-300' : 'bg-emerald-100/80 text-emerald-950',
+                              borderColor
+                            )}
+                          >
+                            Dinero Hecho ($)
+                          </th>
+                          <th className={cn('py-2 px-2.5 text-right border-r', borderColor)}>Propinas ($)</th>
+                          <th className={cn('py-2 px-3 text-right border-r', borderColor)}>Sistema POS ($)</th>
+                          <th className={cn('py-2 px-3 text-right border-r', borderColor)}>Diferencia ($)</th>
+                          <th className="py-2 px-3">Lote / Observación</th>
+                        </tr>
+                      </thead>
+                      <tbody className={cn('divide-y', isDark ? 'divide-slate-800' : 'divide-slate-200')}>
+                        {orderedEntryList.map((row, idx) => {
+                          const excelRow = idx + 2;
+                          const diff = (Number(row.declaredAmount) || 0) - (Number(row.systemAmount) || 0);
+                          const isDefault = DEFAULT_CASH_CLOSE_MODALITIES.some(d => d.id === row.modalityId);
+
+                          return (
+                            <tr
+                              key={row.modalityId}
+                              className={cn(
+                                'transition-colors',
+                                isDark ? 'hover:bg-slate-800/40' : 'hover:bg-emerald-50/35'
+                              )}
+                            >
+                              <td className={cn('py-1.5 px-2 text-center font-mono text-[11px] border-r select-none', rowHeaderBg, borderColor)}>
+                                {excelRow}
+                              </td>
+                              <td className={cn('py-1.5 px-2.5 font-mono text-[11px] font-semibold border-r opacity-80', borderColor)}>
+                                {row.code}
+                              </td>
+                              <td className={cn('py-1.5 px-3 font-semibold border-r', borderColor)}>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate">{row.label}</span>
+                                  {!isDefault && canEditCurrentSheet && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveModality(row.modalityId)}
+                                      className="text-red-500 hover:text-red-400 p-1 rounded cursor-pointer shrink-0"
+                                      title="Eliminar modalidad personalizada"
+                                    >
+                                      <Trash2 size={12} />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* Col C: Vouchers */}
+                              <td className={cn('p-0 border-r', borderColor)}>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  disabled={!canEditCurrentSheet}
+                                  data-excel-grid="sheet1_rows"
+                                  data-excel-row={idx}
+                                  data-excel-col={0}
+                                  value={row.voucherCount === 0 ? '' : row.voucherCount}
+                                  onFocus={() =>
+                                    setActiveCell({
+                                      ref: `C${excelRow}`,
+                                      label: `${row.label} · N° Vouchers`,
+                                      formula: `${row.voucherCount || 0}`,
+                                    })
+                                  }
+                                  onKeyDown={e => handleExcelCellKeyDown(e, 'sheet1_rows', idx, 0)}
+                                  onChange={e =>
+                                    updateEntryField(row.modalityId, 'voucherCount', parseInt(e.target.value, 10) || 0)
+                                  }
+                                  placeholder="0"
+                                  className={cn(
+                                    'w-full h-9 px-2.5 text-right font-mono tabular-nums font-semibold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600 disabled:opacity-65',
+                                    isDark ? 'text-slate-100' : 'text-slate-900'
+                                  )}
+                                />
+                              </td>
+
+                              {/* Col D: Declared Amount ($) */}
+                              <td
+                                className={cn(
+                                  'p-0 border-r',
+                                  isDark ? 'bg-emerald-950/20' : 'bg-emerald-50/45',
+                                  borderColor
+                                )}
                               >
-                                Guardar
-                              </button>
-                            ) : (
-                              updateCashTransaction && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingTxId(tx.id);
-                                    setEditingTxDraft({
-                                      type: tx.type,
-                                      category: tx.category || 'General',
-                                      reason: tx.reason,
-                                      amount: String(tx.amount),
-                                      paymentMethod: tx.paymentMethod || 'Efectivo',
-                                    });
-                                  }}
-                                  className="p-1.5 rounded hover:bg-black/10 dark:hover:bg-white/10 text-slate-400 hover:text-brand-gold cursor-pointer"
-                                  title="Editar fila"
+                                <div className="relative flex items-center">
+                                  <span className="pl-2.5 text-[11px] font-mono opacity-45 select-none">$</span>
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    min={0}
+                                    disabled={!canEditCurrentSheet}
+                                    data-excel-grid="sheet1_rows"
+                                    data-excel-row={idx}
+                                    data-excel-col={1}
+                                    value={row.declaredAmount === 0 ? '' : row.declaredAmount}
+                                    onFocus={() =>
+                                      setActiveCell({
+                                        ref: `D${excelRow}`,
+                                        label: `${row.label} · Dinero Hecho`,
+                                        formula: `${formatPrice(row.declaredAmount || 0)}`,
+                                      })
+                                    }
+                                    onKeyDown={e => handleExcelCellKeyDown(e, 'sheet1_rows', idx, 1)}
+                                    onChange={e =>
+                                      updateEntryField(row.modalityId, 'declaredAmount', Number(e.target.value) || 0)
+                                    }
+                                    placeholder="0"
+                                    className={cn(
+                                      'w-full h-9 pr-3 pl-1 text-right font-mono tabular-nums text-sm font-bold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600 disabled:opacity-65',
+                                      isDark ? 'text-emerald-300' : 'text-emerald-950'
+                                    )}
+                                  />
+                                </div>
+                              </td>
+
+                              {/* Col E: Tips ($) */}
+                              <td className={cn('p-0 border-r', borderColor)}>
+                                <div className="relative flex items-center">
+                                  <span className="pl-2 text-[11px] font-mono opacity-40 select-none">$</span>
+                                  <input
+                                    type="number"
+                                    step="any"
+                                    min={0}
+                                    disabled={!canEditCurrentSheet}
+                                    data-excel-grid="sheet1_rows"
+                                    data-excel-row={idx}
+                                    data-excel-col={2}
+                                    value={row.tipAmount === 0 ? '' : row.tipAmount}
+                                    onFocus={() =>
+                                      setActiveCell({
+                                        ref: `E${excelRow}`,
+                                        label: `${row.label} · Propinas`,
+                                        formula: `${formatPrice(row.tipAmount || 0)}`,
+                                      })
+                                    }
+                                    onKeyDown={e => handleExcelCellKeyDown(e, 'sheet1_rows', idx, 2)}
+                                    onChange={e =>
+                                      updateEntryField(row.modalityId, 'tipAmount', Number(e.target.value) || 0)
+                                    }
+                                    placeholder="0"
+                                    className={cn(
+                                      'w-full h-9 pr-2.5 pl-1 text-right font-mono tabular-nums font-semibold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600 disabled:opacity-65',
+                                      isDark ? 'text-amber-300' : 'text-amber-800'
+                                    )}
+                                  />
+                                </div>
+                              </td>
+
+                              {/* Col F: System POS ($) */}
+                              <td
+                                onClick={() =>
+                                  setActiveCell({
+                                    ref: `F${excelRow}`,
+                                    label: `${row.label} · Referencia POS`,
+                                    formula: `=POS_VENTAS("${row.code}") -> ${formatPrice(row.systemAmount || 0)}`,
+                                  })
+                                }
+                                className={cn('py-1.5 px-3 text-right font-mono tabular-nums border-r opacity-85 cursor-default', borderColor)}
+                              >
+                                {formatPrice(row.systemAmount || 0)}
+                              </td>
+
+                              {/* Col G: Difference (=D-F) */}
+                              <td
+                                onClick={() =>
+                                  setActiveCell({
+                                    ref: `G${excelRow}`,
+                                    label: `${row.label} · Diferencia`,
+                                    formula: `=D${excelRow}-F${excelRow} (${diff > 0 ? '+' : ''}${formatPrice(diff)})`,
+                                  })
+                                }
+                                className={cn('py-1.5 px-3 text-right font-mono tabular-nums font-bold border-r cursor-default', borderColor)}
+                              >
+                                <span
+                                  className={cn(
+                                    diff === 0
+                                      ? 'opacity-50'
+                                      : diff > 0
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-red-600 dark:text-red-400'
+                                  )}
                                 >
-                                  <Edit3 size={13} />
-                                </button>
-                              )
+                                  {diff > 0 ? '+' : ''}
+                                  {formatPrice(diff)}
+                                </span>
+                              </td>
+
+                              {/* Col H: Note / Batch */}
+                              <td className="p-0">
+                                <input
+                                  type="text"
+                                  disabled={!canEditCurrentSheet}
+                                  data-excel-grid="sheet1_rows"
+                                  data-excel-row={idx}
+                                  data-excel-col={3}
+                                  value={row.batchOrNote || ''}
+                                  onFocus={() =>
+                                    setActiveCell({
+                                      ref: `H${excelRow}`,
+                                      label: `${row.label} · Lote / Nota`,
+                                      formula: row.batchOrNote || 'Vacío',
+                                    })
+                                  }
+                                  onKeyDown={e => handleExcelCellKeyDown(e, 'sheet1_rows', idx, 3)}
+                                  onChange={e => updateEntryField(row.modalityId, 'batchOrNote', e.target.value)}
+                                  placeholder="N° lote / nota..."
+                                  className={cn(
+                                    'w-full h-9 px-3 text-xs bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600 disabled:opacity-65',
+                                    isDark ? 'text-slate-200 placeholder:text-slate-600' : 'text-slate-800 placeholder:text-slate-400'
+                                  )}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+
+                        {/* Subtotal Banco Estado */}
+                        <tr className={cn('font-semibold text-xs border-t', isDark ? 'bg-slate-900/70 text-blue-200 border-slate-700' : 'bg-slate-50 text-slate-800 border-slate-300')}>
+                          <td className={cn('py-2 px-2 text-center font-mono border-r', borderColor)}>∑</td>
+                          <td className={cn('py-2 px-2.5 font-mono text-[11px] border-r opacity-75', borderColor)}>SUB-BE</td>
+                          <td className={cn('py-2 px-3 border-r', borderColor)} colSpan={2}>
+                            Subtotal Banco Estado (Máquina 1 + Máquina 2)
+                          </td>
+                          <td className={cn('py-2 px-3 text-right font-mono tabular-nums font-bold border-r', borderColor)}>
+                            {formatPrice(summary.totalBancoEstado)}
+                          </td>
+                          <td colSpan={4} className="py-2 px-3 text-[11px] font-mono opacity-65">
+                            =D2+D3
+                          </td>
+                        </tr>
+
+                        {/* Subtotal Tarjetas Alimentación */}
+                        <tr className={cn('font-semibold text-xs', isDark ? 'bg-slate-900/50 text-purple-200' : 'bg-slate-50/70 text-slate-800')}>
+                          <td className={cn('py-2 px-2 text-center font-mono border-r', borderColor)}>∑</td>
+                          <td className={cn('py-2 px-2.5 font-mono text-[11px] border-r opacity-75', borderColor)}>SUB-ALI</td>
+                          <td className={cn('py-2 px-3 border-r', borderColor)} colSpan={2}>
+                            Subtotal Alimentación (Amipass + Pluxee + Edenred)
+                          </td>
+                          <td className={cn('py-2 px-3 text-right font-mono tabular-nums font-bold border-r', borderColor)}>
+                            {formatPrice(summary.totalFoodCards)}
+                          </td>
+                          <td colSpan={4} className="py-2 px-3 text-[11px] font-mono opacity-65">
+                            =SUMA(Amipass, Pluxee, Edenred)
+                          </td>
+                        </tr>
+
+                        {/* Grand Total Excel Row */}
+                        <tr
+                          onClick={() =>
+                            setActiveCell({
+                              ref: `D${orderedEntryList.length + 4}`,
+                              label: 'Total General Modalidades',
+                              formula: `=SUMA(D2:D${orderedEntryList.length + 1}) -> ${formatPrice(summary.totalDeclaredAll)}`,
+                            })
+                          }
+                          className={cn(
+                            'font-bold text-xs border-t-2 cursor-default',
+                            isDark
+                              ? 'bg-emerald-950/55 border-emerald-600/60 text-white'
+                              : 'bg-emerald-100 border-emerald-600 text-slate-950'
+                          )}
+                        >
+                          <td className={cn('py-2.5 px-2 text-center font-mono border-r', borderColor)}>∑</td>
+                          <td className={cn('py-2.5 px-2.5 font-mono border-r', borderColor)}>TOTAL</td>
+                          <td className={cn('py-2.5 px-3 border-r', borderColor)}>Total General Modalidades</td>
+                          <td className={cn('py-2.5 px-2.5 text-right font-mono tabular-nums border-r', borderColor)}>
+                            {summary.totalVouchersAll}
+                          </td>
+                          <td className={cn('py-2.5 px-3 text-right font-mono tabular-nums text-sm border-r text-emerald-700 dark:text-emerald-300', borderColor)}>
+                            {formatPrice(summary.totalDeclaredAll)}
+                          </td>
+                          <td className={cn('py-2.5 px-2.5 text-right font-mono tabular-nums border-r text-amber-700 dark:text-amber-300', borderColor)}>
+                            {formatPrice(summary.totalTipsAll)}
+                          </td>
+                          <td className={cn('py-2.5 px-3 text-right font-mono tabular-nums border-r', borderColor)}>
+                            {formatPrice(summary.totalSystemAll)}
+                          </td>
+                          <td className={cn('py-2.5 px-3 text-right font-mono tabular-nums border-r', borderColor)}>
+                            <span
+                              className={cn(
+                                summary.totalVarianceAll === 0
+                                  ? 'opacity-70'
+                                  : summary.totalVarianceAll > 0
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-red-700 dark:text-red-400'
+                              )}
+                            >
+                              {summary.totalVarianceAll > 0 ? '+' : ''}
+                              {formatPrice(summary.totalVarianceAll)}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-[11px] opacity-75">
+                            =SUMA(D2:D{orderedEntryList.length + 1})
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  /* HORIZONTAL EXCEL MATRIX (BY COLUMNS) */
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-xs">
+                      <thead>
+                        <tr className={cn('text-[10px] font-mono text-center select-none border-b', headerCellBg, borderColor)}>
+                          <th className={cn('w-48 py-1 border-r', borderColor)}>A</th>
+                          {orderedEntryList.map((_, i) => (
+                            <th key={i} className={cn('min-w-[140px] py-1 border-r', borderColor)}>
+                              {getExcelColLetter(i + 1)}
+                            </th>
+                          ))}
+                          <th className="min-w-[140px] py-1">TOTAL</th>
+                        </tr>
+                        <tr className={cn('border-b font-bold text-[11px]', headerCellBg, borderColor)}>
+                          <th className={cn('py-2.5 px-3 text-left border-r sticky left-0 z-10', headerCellBg, borderColor)}>
+                            Concepto / Modalidad
+                          </th>
+                          {orderedEntryList.map(col => (
+                            <th key={col.modalityId} className={cn('py-2 px-2.5 text-right border-r', borderColor)}>
+                              <span className="block font-mono text-[10px] opacity-65">{col.code}</span>
+                              <span className="block leading-tight">{col.label}</span>
+                            </th>
+                          ))}
+                          <th
+                            className={cn(
+                              'py-2.5 px-3 text-right',
+                              isDark ? 'bg-emerald-950/50 text-emerald-300' : 'bg-emerald-100/80 text-emerald-950'
                             )}
-                            {deleteCashTransaction && (
-                              <button
-                                type="button"
-                                onClick={() => deleteCashTransaction(tx.id)}
-                                className="p-1.5 rounded hover:bg-red-500/15 text-red-400 hover:text-red-500 cursor-pointer"
-                                title="Eliminar fila"
+                          >
+                            Total Acumulado
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className={cn('divide-y', isDark ? 'divide-slate-800' : 'divide-slate-200')}>
+                        {/* Row 2: Dinero Hecho ($) */}
+                        <tr className={isDark ? 'bg-emerald-950/20' : 'bg-emerald-50/45'}>
+                          <td className={cn('py-2 px-3 font-bold border-r sticky left-0 z-10', isDark ? 'bg-[#0d1f1c]' : 'bg-emerald-50', borderColor)}>
+                            2. Dinero Hecho ($)
+                          </td>
+                          {orderedEntryList.map((col, colIdx) => (
+                            <td key={col.modalityId} className={cn('p-0 border-r', borderColor)}>
+                              <input
+                                type="number"
+                                step="any"
+                                min={0}
+                                disabled={!canEditCurrentSheet}
+                                data-excel-grid="sheet1_cols"
+                                data-excel-row={0}
+                                data-excel-col={colIdx}
+                                value={col.declaredAmount === 0 ? '' : col.declaredAmount}
+                                onFocus={() =>
+                                  setActiveCell({
+                                    ref: `${getExcelColLetter(colIdx + 1)}2`,
+                                    label: `${col.label} · Dinero Hecho`,
+                                    formula: formatPrice(col.declaredAmount || 0),
+                                  })
+                                }
+                                onKeyDown={e => handleExcelCellKeyDown(e, 'sheet1_cols', 0, colIdx)}
+                                onChange={e =>
+                                  updateEntryField(col.modalityId, 'declaredAmount', Number(e.target.value) || 0)
+                                }
+                                placeholder="0"
+                                className={cn(
+                                  'w-full h-9 px-2.5 text-right font-mono tabular-nums text-sm font-bold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600 disabled:opacity-65',
+                                  isDark ? 'text-emerald-300' : 'text-emerald-950'
+                                )}
+                              />
+                            </td>
+                          ))}
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                            {formatPrice(summary.totalDeclaredAll)}
+                          </td>
+                        </tr>
+
+                        {/* Row 3: Vouchers */}
+                        <tr>
+                          <td className={cn('py-2 px-3 font-semibold border-r sticky left-0 z-10', isDark ? 'bg-[#0b1220]' : 'bg-white', borderColor)}>
+                            3. N° Vouchers
+                          </td>
+                          {orderedEntryList.map((col, colIdx) => (
+                            <td key={col.modalityId} className={cn('p-0 border-r', borderColor)}>
+                              <input
+                                type="number"
+                                min={0}
+                                disabled={!canEditCurrentSheet}
+                                data-excel-grid="sheet1_cols"
+                                data-excel-row={1}
+                                data-excel-col={colIdx}
+                                value={col.voucherCount === 0 ? '' : col.voucherCount}
+                                onFocus={() =>
+                                  setActiveCell({
+                                    ref: `${getExcelColLetter(colIdx + 1)}3`,
+                                    label: `${col.label} · Vouchers`,
+                                    formula: `${col.voucherCount || 0}`,
+                                  })
+                                }
+                                onKeyDown={e => handleExcelCellKeyDown(e, 'sheet1_cols', 1, colIdx)}
+                                onChange={e =>
+                                  updateEntryField(col.modalityId, 'voucherCount', parseInt(e.target.value, 10) || 0)
+                                }
+                                placeholder="0"
+                                className="w-full h-9 px-2.5 text-right font-mono tabular-nums font-semibold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600 disabled:opacity-65"
+                              />
+                            </td>
+                          ))}
+                          <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">{summary.totalVouchersAll}</td>
+                        </tr>
+
+                        {/* Row 4: Tips */}
+                        <tr>
+                          <td className={cn('py-2 px-3 font-semibold border-r sticky left-0 z-10', isDark ? 'bg-[#0b1220]' : 'bg-white', borderColor)}>
+                            4. Propinas ($)
+                          </td>
+                          {orderedEntryList.map((col, colIdx) => (
+                            <td key={col.modalityId} className={cn('p-0 border-r', borderColor)}>
+                              <input
+                                type="number"
+                                step="any"
+                                min={0}
+                                disabled={!canEditCurrentSheet}
+                                data-excel-grid="sheet1_cols"
+                                data-excel-row={2}
+                                data-excel-col={colIdx}
+                                value={col.tipAmount === 0 ? '' : col.tipAmount}
+                                onFocus={() =>
+                                  setActiveCell({
+                                    ref: `${getExcelColLetter(colIdx + 1)}4`,
+                                    label: `${col.label} · Propinas`,
+                                    formula: formatPrice(col.tipAmount || 0),
+                                  })
+                                }
+                                onKeyDown={e => handleExcelCellKeyDown(e, 'sheet1_cols', 2, colIdx)}
+                                onChange={e =>
+                                  updateEntryField(col.modalityId, 'tipAmount', Number(e.target.value) || 0)
+                                }
+                                placeholder="0"
+                                className="w-full h-9 px-2.5 text-right font-mono tabular-nums font-semibold bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600 disabled:opacity-65"
+                              />
+                            </td>
+                          ))}
+                          <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-amber-600 dark:text-amber-300">
+                            {formatPrice(summary.totalTipsAll)}
+                          </td>
+                        </tr>
+
+                        {/* Row 5: System POS */}
+                        <tr>
+                          <td className={cn('py-2 px-3 font-semibold opacity-75 border-r sticky left-0 z-10', isDark ? 'bg-[#0b1220]' : 'bg-white', borderColor)}>
+                            5. Sistema POS ($)
+                          </td>
+                          {orderedEntryList.map(col => (
+                            <td key={col.modalityId} className={cn('py-2 px-2.5 text-right font-mono tabular-nums opacity-80 border-r', borderColor)}>
+                              {formatPrice(col.systemAmount || 0)}
+                            </td>
+                          ))}
+                          <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">{formatPrice(summary.totalSystemAll)}</td>
+                        </tr>
+
+                        {/* Row 6: Difference */}
+                        <tr>
+                          <td className={cn('py-2 px-3 font-bold border-r sticky left-0 z-10', isDark ? 'bg-[#0b1220]' : 'bg-white', borderColor)}>
+                            6. Diferencia ($)
+                          </td>
+                          {orderedEntryList.map(col => {
+                            const diff = (Number(col.declaredAmount) || 0) - (Number(col.systemAmount) || 0);
+                            return (
+                              <td
+                                key={col.modalityId}
+                                className={cn(
+                                  'py-2 px-2.5 text-right font-mono tabular-nums font-bold border-r',
+                                  diff === 0
+                                    ? 'opacity-50'
+                                    : diff > 0
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : 'text-red-600 dark:text-red-400',
+                                  borderColor
+                                )}
                               >
-                                <Trash2 size={13} />
-                              </button>
+                                {diff > 0 ? '+' : ''}
+                                {formatPrice(diff)}
+                              </td>
+                            );
+                          })}
+                          <td
+                            className={cn(
+                              'py-2 px-3 text-right font-mono tabular-nums font-bold',
+                              summary.totalVarianceAll === 0
+                                ? 'opacity-50'
+                                : summary.totalVarianceAll > 0
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-red-600 dark:text-red-400'
                             )}
-                          </div>
+                          >
+                            {summary.totalVarianceAll > 0 ? '+' : ''}
+                            {formatPrice(summary.totalVarianceAll)}
+                          </td>
+                        </tr>
+
+                        {/* Row 7: Batch / Note */}
+                        <tr>
+                          <td className={cn('py-2 px-3 font-semibold border-r sticky left-0 z-10', isDark ? 'bg-[#0b1220]' : 'bg-white', borderColor)}>
+                            7. Lote / Nota
+                          </td>
+                          {orderedEntryList.map((col, colIdx) => (
+                            <td key={col.modalityId} className={cn('p-0 border-r', borderColor)}>
+                              <input
+                                type="text"
+                                disabled={!canEditCurrentSheet}
+                                data-excel-grid="sheet1_cols"
+                                data-excel-row={3}
+                                data-excel-col={colIdx}
+                                value={col.batchOrNote || ''}
+                                onKeyDown={e => handleExcelCellKeyDown(e, 'sheet1_cols', 3, colIdx)}
+                                onChange={e => updateEntryField(col.modalityId, 'batchOrNote', e.target.value)}
+                                placeholder="Lote / nota..."
+                                className="w-full h-9 px-2.5 text-xs bg-transparent focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-600 disabled:opacity-65"
+                              />
+                            </td>
+                          ))}
+                          <td className="py-2 px-3 text-[11px] opacity-50">—</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* HOJA 2: GASTOS DE RETIRO (-) E INGRESOS DE CAJA (+) */}
+            {(activeSheetTab === 'all' || activeSheetTab === 'movements') && (
+              <div className={cn(activeSheetTab === 'all' && 'border-t-2', borderColor)}>
+                <div
+                  className={cn(
+                    'px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-xs',
+                    isDark ? 'bg-slate-900/90 border-slate-700/80' : 'bg-slate-100/90 border-slate-300'
+                  )}
+                >
+                  <div className="flex items-center gap-2 font-bold">
+                    <span className="font-mono text-amber-600 dark:text-amber-400">Hoja 2</span>
+                    <span aria-hidden="true" className="opacity-40">/</span>
+                    <span>Gastos de Retiro (−) e Ingresos de Caja (+)</span>
+                  </div>
+                  <div className="flex items-center gap-4 font-mono tabular-nums font-bold">
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      Ingresos: +{formatPrice(summary.totalIncomes)}
+                    </span>
+                    <span className="text-red-600 dark:text-red-400">
+                      Retiros: −{formatPrice(summary.totalExpenses)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Fast Concept Presets */}
+                {canEditCurrentSheet && (
+                  <div
+                    className={cn(
+                      'px-4 py-2 border-b flex flex-wrap items-center gap-1.5 text-[11px]',
+                      isDark ? 'bg-slate-900/50 border-slate-800' : 'bg-slate-50 border-slate-200'
+                    )}
+                  >
+                    <span className="font-semibold opacity-70 mr-1">Conceptos rápidos:</span>
+                    {[
+                      { type: 'expense' as const, cat: 'Insumos / Compras Cocina', desc: 'Compra de hielo / insumos urgentes' },
+                      { type: 'expense' as const, cat: 'Pago a Proveedor', desc: 'Pago proveedor en efectivo' },
+                      { type: 'expense' as const, cat: 'Pago Repartidor / Delivery', desc: 'Liquidación repartidor delivery' },
+                      { type: 'expense' as const, cat: 'Retiro Parcial Encargado', desc: 'Retiro parcial de efectivo por encargado' },
+                      { type: 'income' as const, cat: 'Aporte de Sencillo / Cambio', desc: 'Ingreso de sencillo / cambio a caja' },
+                    ].map((p, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => {
+                          setNewTxType(p.type);
+                          setNewTxCategory(p.cat);
+                          setNewTxReason(p.desc);
+                        }}
+                        className={cn(
+                          'px-2 py-1 rounded border font-medium transition-colors cursor-pointer',
+                          p.type === 'expense'
+                            ? isDark
+                              ? 'bg-red-950/30 border-red-800/50 text-red-200 hover:bg-red-900/40'
+                              : 'bg-white border-red-200 text-red-900 hover:bg-red-50'
+                            : isDark
+                              ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-200 hover:bg-emerald-900/40'
+                              : 'bg-white border-emerald-200 text-emerald-900 hover:bg-emerald-50'
                         )}
-                      </td>
-                    </tr>
-                  );
-                })
+                      >
+                        {p.type === 'expense' ? '− ' : '+ '}
+                        {p.desc}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-xs">
+                    <thead>
+                      <tr className={cn('border-b text-left font-bold text-[11px]', headerCellBg, borderColor)}>
+                        <th className={cn('py-2 px-2 text-center border-r w-9 font-mono', borderColor)}>#</th>
+                        <th className={cn('py-2 px-2.5 border-r w-20', borderColor)}>Hora</th>
+                        <th className={cn('py-2 px-2.5 border-r w-40', borderColor)}>Tipo</th>
+                        <th className={cn('py-2 px-2.5 border-r w-48', borderColor)}>Categoría</th>
+                        <th className={cn('py-2 px-2.5 border-r min-w-[220px]', borderColor)}>Breve Descripción</th>
+                        <th className={cn('py-2 px-2.5 border-r w-32', borderColor)}>Medio</th>
+                        <th className={cn('py-2 px-2.5 text-right border-r w-32', borderColor)}>Monto ($)</th>
+                        <th className="py-2 px-2.5 text-center w-24">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody className={cn('divide-y', isDark ? 'divide-slate-800' : 'divide-slate-200')}>
+                      {/* Inline Entry Row */}
+                      {canEditCurrentSheet && (
+                        <tr className={isDark ? 'bg-amber-950/20' : 'bg-amber-50/50'}>
+                          <td className={cn('py-1.5 px-2 text-center font-mono font-bold text-amber-600 dark:text-amber-400 border-r', borderColor)}>
+                            +
+                          </td>
+                          <td className={cn('py-1.5 px-2.5 font-mono text-[11px] opacity-70 border-r', borderColor)}>
+                            {isViewingClosedHistory ? 'Hist.' : 'Ahora'}
+                          </td>
+                          <td className={cn('p-1 border-r', borderColor)}>
+                            <select
+                              value={newTxType}
+                              onChange={e => setNewTxType(e.target.value as 'expense' | 'income')}
+                              className={cn(
+                                'w-full px-2 py-1.5 rounded border text-xs font-bold',
+                                newTxType === 'expense'
+                                  ? 'bg-red-500/10 border-red-500/40 text-red-600 dark:text-red-300'
+                                  : 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                              )}
+                            >
+                              <option value="expense">(−) Gasto / Retiro</option>
+                              <option value="income">(+) Ingreso / Aporte</option>
+                            </select>
+                          </td>
+                          <td className={cn('p-1 border-r', borderColor)}>
+                            <select
+                              value={newTxCategory}
+                              onChange={e => setNewTxCategory(e.target.value)}
+                              className={cn(
+                                'w-full px-2 py-1.5 rounded border text-xs',
+                                isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                              )}
+                            >
+                              {EXPENSE_INCOME_CATEGORIES.map(c => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className={cn('p-1 border-r', borderColor)}>
+                            <input
+                              type="text"
+                              value={newTxReason}
+                              onChange={e => setNewTxReason(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') handleAddMovementRow(e);
+                              }}
+                              placeholder="Breve descripción (ej. Compra de hielo, Retiro encargado...)"
+                              className={cn(
+                                'w-full px-2 py-1.5 rounded border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600',
+                                isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                              )}
+                            />
+                          </td>
+                          <td className={cn('p-1 border-r', borderColor)}>
+                            <select
+                              value={newTxPaymentMethod}
+                              onChange={e => setNewTxPaymentMethod(e.target.value)}
+                              className={cn(
+                                'w-full px-2 py-1.5 rounded border text-xs',
+                                isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                              )}
+                            >
+                              <option value="Efectivo">Efectivo Caja</option>
+                              <option value="Transferencia">Transferencia</option>
+                            </select>
+                          </td>
+                          <td className={cn('p-1 border-r', borderColor)}>
+                            <input
+                              type="number"
+                              step="any"
+                              min={0}
+                              value={newTxAmount}
+                              onChange={e => setNewTxAmount(e.target.value)}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') handleAddMovementRow(e);
+                              }}
+                              placeholder="0"
+                              className={cn(
+                                'w-full px-2 py-1.5 rounded border text-right font-mono tabular-nums text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-600',
+                                isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                              )}
+                            />
+                          </td>
+                          <td className="p-1 text-center">
+                            <button
+                              type="button"
+                              onClick={handleAddMovementRow}
+                              className="w-full py-1.5 px-2 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors cursor-pointer inline-flex items-center justify-center gap-1"
+                            >
+                              <Plus size={12} />
+                              <span>Agregar</span>
+                            </button>
+                          </td>
+                        </tr>
+                      )}
+
+                      {relevantTransactions.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-6 text-center text-xs opacity-60">
+                            No hay retiros ni ingresos adicionales registrados en este día.
+                          </td>
+                        </tr>
+                      ) : (
+                        relevantTransactions.map((tx, idx) => {
+                          const isEditing = editingTxId === tx.id && editingTxDraft;
+                          return (
+                            <tr
+                              key={tx.id}
+                              className={cn(
+                                'transition-colors',
+                                isDark ? 'hover:bg-slate-800/40' : 'hover:bg-slate-50'
+                              )}
+                            >
+                              <td className={cn('py-2 px-2 text-center font-mono text-[11px] border-r', rowHeaderBg, borderColor)}>
+                                {idx + 1}
+                              </td>
+                              <td className={cn('py-2 px-2.5 font-mono text-[11px] border-r opacity-80', borderColor)}>
+                                {new Date(tx.date).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}
+                              </td>
+                              <td className={cn('py-2 px-2.5 border-r', borderColor)}>
+                                {isEditing ? (
+                                  <select
+                                    value={editingTxDraft.type}
+                                    onChange={e =>
+                                      setEditingTxDraft({ ...editingTxDraft, type: e.target.value as 'expense' | 'income' })
+                                    }
+                                    className="w-full px-1.5 py-1 rounded border text-xs bg-transparent"
+                                  >
+                                    <option value="expense">(−) Retiro / Gasto</option>
+                                    <option value="income">(+) Ingreso</option>
+                                  </select>
+                                ) : (
+                                  <span
+                                    className={cn(
+                                      'inline-flex items-center gap-1 font-semibold text-xs',
+                                      tx.type === 'expense'
+                                        ? 'text-red-600 dark:text-red-400'
+                                        : 'text-emerald-600 dark:text-emerald-400'
+                                    )}
+                                  >
+                                    {tx.type === 'expense' ? <ArrowDownLeft size={12} /> : <ArrowUpRight size={12} />}
+                                    {tx.type === 'expense' ? 'Retiro / Gasto' : 'Ingreso'}
+                                  </span>
+                                )}
+                              </td>
+                              <td className={cn('py-2 px-2.5 border-r', borderColor)}>
+                                {isEditing ? (
+                                  <input
+                                    type="text"
+                                    value={editingTxDraft.category}
+                                    onChange={e => setEditingTxDraft({ ...editingTxDraft, category: e.target.value })}
+                                    className="w-full px-1.5 py-1 rounded border text-xs bg-transparent"
+                                  />
+                                ) : (
+                                  tx.category || (tx.type === 'expense' ? 'Retiro de Caja' : 'Ingreso de Caja')
+                                )}
+                              </td>
+                              <td className={cn('py-2 px-2.5 border-r font-semibold', borderColor)}>
+                                {isEditing ? (
+                                  <input
+                                    type="text"
+                                    value={editingTxDraft.reason}
+                                    onChange={e => setEditingTxDraft({ ...editingTxDraft, reason: e.target.value })}
+                                    className="w-full px-1.5 py-1 rounded border text-xs bg-transparent"
+                                  />
+                                ) : (
+                                  tx.reason
+                                )}
+                              </td>
+                              <td className={cn('py-2 px-2.5 border-r opacity-85', borderColor)}>
+                                {tx.paymentMethod || 'Efectivo'}
+                              </td>
+                              <td
+                                className={cn(
+                                  'py-2 px-2.5 text-right font-mono tabular-nums font-bold border-r',
+                                  tx.type === 'expense'
+                                    ? 'text-red-600 dark:text-red-400'
+                                    : 'text-emerald-600 dark:text-emerald-400',
+                                  borderColor
+                                )}
+                              >
+                                {isEditing ? (
+                                  <input
+                                    type="number"
+                                    value={editingTxDraft.amount}
+                                    onChange={e => setEditingTxDraft({ ...editingTxDraft, amount: e.target.value })}
+                                    className="w-full px-1.5 py-1 rounded border text-right font-mono text-xs bg-transparent"
+                                  />
+                                ) : (
+                                  <>
+                                    {tx.type === 'expense' ? '−' : '+'}
+                                    {formatPrice(tx.amount)}
+                                  </>
+                                )}
+                              </td>
+                              <td className="py-1.5 px-2 text-center">
+                                {canEditCurrentSheet ? (
+                                  <div className="inline-flex items-center gap-1">
+                                    {isEditing ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSaveEditedTx(tx)}
+                                        className="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                                      >
+                                        OK
+                                      </button>
+                                    ) : (
+                                      updateCashTransaction && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setEditingTxId(tx.id);
+                                            setEditingTxDraft({
+                                              type: tx.type,
+                                              category: tx.category || 'General',
+                                              reason: tx.reason,
+                                              amount: String(tx.amount),
+                                              paymentMethod: tx.paymentMethod || 'Efectivo',
+                                            });
+                                          }}
+                                          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 opacity-75 hover:opacity-100 cursor-pointer"
+                                          title="Editar fila"
+                                        >
+                                          <Edit3 size={13} />
+                                        </button>
+                                      )
+                                    )}
+                                    {deleteCashTransaction && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteTx(tx.id)}
+                                        className="p-1 rounded hover:bg-red-500/15 text-red-500 cursor-pointer"
+                                        title="Eliminar fila"
+                                      >
+                                        <Trash2 size={13} />
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <Lock size={12} className="inline opacity-40" />
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Bottom Excel Workbook Sheet Tabs Bar */}
+        <div
+          className={cn(
+            'px-3 py-1.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs',
+            isDark ? 'bg-slate-900 border-slate-700/80' : 'bg-[#f1f5f9] border-slate-300'
+          )}
+        >
+          <div className="flex items-center gap-1 overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => {
+                if (viewMode === 'multi_day') handleChangeViewMode('rows');
+                setActiveSheetTab('all');
+              }}
+              className={cn(
+                'px-3 py-1 rounded-t-md text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                viewMode !== 'multi_day' && activeSheetTab === 'all'
+                  ? isDark
+                    ? 'bg-slate-800 text-emerald-400 border-emerald-500'
+                    : 'bg-white text-emerald-800 border-emerald-600'
+                  : 'border-transparent opacity-70 hover:opacity-100'
               )}
-            </tbody>
-          </table>
+            >
+              Planilla Completa
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (viewMode === 'multi_day') handleChangeViewMode('rows');
+                setActiveSheetTab('modalities');
+              }}
+              className={cn(
+                'px-3 py-1 rounded-t-md text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                viewMode !== 'multi_day' && activeSheetTab === 'modalities'
+                  ? isDark
+                    ? 'bg-slate-800 text-emerald-400 border-emerald-500'
+                    : 'bg-white text-emerald-800 border-emerald-600'
+                  : 'border-transparent opacity-70 hover:opacity-100'
+              )}
+            >
+              Hoja 1 · Modalidades
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (viewMode === 'multi_day') handleChangeViewMode('rows');
+                setActiveSheetTab('movements');
+              }}
+              className={cn(
+                'px-3 py-1 rounded-t-md text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                viewMode !== 'multi_day' && activeSheetTab === 'movements'
+                  ? isDark
+                    ? 'bg-slate-800 text-emerald-400 border-emerald-500'
+                    : 'bg-white text-emerald-800 border-emerald-600'
+                  : 'border-transparent opacity-70 hover:opacity-100'
+              )}
+            >
+              Hoja 2 · Retiros e Ingresos ({relevantTransactions.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleChangeViewMode('multi_day')}
+              className={cn(
+                'px-3 py-1 rounded-t-md text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                viewMode === 'multi_day'
+                  ? isDark
+                    ? 'bg-slate-800 text-emerald-400 border-emerald-500'
+                    : 'bg-white text-emerald-800 border-emerald-600'
+                  : 'border-transparent opacity-70 hover:opacity-100'
+              )}
+            >
+              Libro Multi-Días ({multiDaySessions.length})
+            </button>
+          </div>
+
+          <div className="text-[11px] font-mono tabular-nums opacity-75 hidden sm:flex items-center gap-3">
+            <span>Suma: {formatPrice(viewMode === 'multi_day' ? multiDayColumnTotals.totalDeclared : summary.totalDeclaredAll)}</span>
+            <span aria-hidden="true">·</span>
+            <span>Enter / ↑ ↓ para navegar celdas</span>
+          </div>
         </div>
       </div>
 
-      {/* ===================================================================== */}
-      {/* HOJA 3: RESUMEN CONSOLIDADO Y BOTONES DE CIERRE DEL ENCARGADO         */}
-      {/* ===================================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Card 1: Desglose de Efectivo Físico en Cajón */}
+      {/* =================================================================== */}
+      {/* RECONCILIATION SUMMARY & SAVE / CLOSE BAR (SINGLE-DAY MODE)         */}
+      {/* =================================================================== */}
+      {viewMode !== 'multi_day' && (
         <div
           className={cn(
-            'p-5 rounded-3xl border space-y-3',
-            isDark ? 'bg-[#0f172a] border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
+            'rounded-xl border grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x',
+            surfaceBg,
+            borderColor,
+            isDark ? 'divide-slate-700/80' : 'divide-slate-300'
           )}
         >
-          <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-500 flex items-center gap-2 border-b pb-2.5 border-slate-200 dark:border-white/10">
-            <Calculator size={15} />
-            1. Cuadratura de Efectivo en Cajón
-          </h4>
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between">
-              <span className="opacity-75">(+) Fondo Inicial Apertura:</span>
-              <span className="font-mono font-bold">{formatPrice(summary.openingAmount)}</span>
+          {/* 1. Cuadratura de Efectivo en Cajón */}
+          <div className="p-4 space-y-2 text-xs">
+            <div className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+              <Calculator size={14} />
+              <span>1. Cuadratura de Efectivo en Cajón</span>
             </div>
             <div className="flex justify-between">
-              <span className="opacity-75">(+) Ventas Efectivo Declaradas:</span>
-              <span className="font-mono font-bold text-emerald-500">+{formatPrice(summary.totalCashDeclared)}</span>
+              <span className="opacity-75">(+) Fondo inicial apertura</span>
+              <span className="font-mono tabular-nums font-semibold">{formatPrice(summary.openingAmount)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="opacity-75">(+) Ingresos / Aportes Efectivo:</span>
-              <span className="font-mono font-bold text-emerald-500">+{formatPrice(summary.totalCashIncomes)}</span>
+              <span className="opacity-75">(+) Ventas efectivo declaradas</span>
+              <span className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+                +{formatPrice(summary.totalCashDeclared)}
+              </span>
             </div>
             <div className="flex justify-between">
-              <span className="opacity-75">(-) Gastos / Retiros de Caja:</span>
-              <span className="font-mono font-bold text-red-500">-{formatPrice(summary.totalCashExpenses)}</span>
+              <span className="opacity-75">(+) Ingresos / aportes efectivo</span>
+              <span className="font-mono tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+                +{formatPrice(summary.totalCashIncomes)}
+              </span>
             </div>
-            <div className="pt-2.5 border-t border-dashed border-slate-300 dark:border-white/15 flex justify-between items-center font-black text-sm">
-              <span>(=) Efectivo Neto en Sobre / Caja:</span>
-              <span className="font-mono text-base text-brand-gold">{formatPrice(summary.netCashToDeliver)}</span>
+            <div className="flex justify-between">
+              <span className="opacity-75">(−) Gastos / retiros de caja</span>
+              <span className="font-mono tabular-nums font-semibold text-red-600 dark:text-red-400">
+                −{formatPrice(summary.totalCashExpenses)}
+              </span>
+            </div>
+            <div className="pt-2 border-t border-dashed border-slate-300 dark:border-slate-700 flex justify-between items-center font-bold text-sm">
+              <span>Efectivo neto en sobre</span>
+              <span className="font-mono tabular-nums text-brand-gold">{formatPrice(summary.netCashToDeliver)}</span>
             </div>
           </div>
-        </div>
 
-        {/* Card 2: Consolidado por Grupos de Modalidad */}
-        <div
-          className={cn(
-            'p-5 rounded-3xl border space-y-3',
-            isDark ? 'bg-[#0f172a] border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900 shadow-sm'
-          )}
-        >
-          <h4 className="font-bold text-xs uppercase tracking-wider text-blue-400 flex items-center gap-2 border-b pb-2.5 border-slate-200 dark:border-white/10">
-            <TableIcon size={15} />
-            2. Resumen Máquinas y Convenios
-          </h4>
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between">
-              <span className="opacity-75">Banco Estado (Máquina 1 + 2):</span>
-              <span className="font-mono font-bold">{formatPrice(summary.totalBancoEstado)}</span>
+          {/* 2. Resumen Máquinas y Convenios */}
+          <div className="p-4 space-y-2 text-xs">
+            <div className="font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1.5 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+              <TableIcon size={14} />
+              <span>2. Resumen Máquinas y Convenios</span>
             </div>
             <div className="flex justify-between">
-              <span className="opacity-75">Total Máquinas POS (BE + Mercado Pago):</span>
-              <span className="font-mono font-bold text-blue-400">{formatPrice(summary.totalPosMachines)}</span>
+              <span className="opacity-75">Banco Estado (Máquina 1 + 2)</span>
+              <span className="font-mono tabular-nums font-semibold">{formatPrice(summary.totalBancoEstado)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="opacity-75">Convenios (Amipass + Pluxee + Edenred):</span>
-              <span className="font-mono font-bold text-purple-400">{formatPrice(summary.totalFoodCards)}</span>
+              <span className="opacity-75">Total máquinas POS</span>
+              <span className="font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
+                {formatPrice(summary.totalPosMachines)}
+              </span>
             </div>
             <div className="flex justify-between">
-              <span className="opacity-75">Transferencias Bancarias:</span>
-              <span className="font-mono font-bold text-cyan-400">{formatPrice(summary.totalTransfers)}</span>
+              <span className="opacity-75">Alimentación (Amipass + Pluxee + Edenred)</span>
+              <span className="font-mono tabular-nums font-semibold text-purple-600 dark:text-purple-400">
+                {formatPrice(summary.totalFoodCards)}
+              </span>
             </div>
-            <div className="pt-2.5 border-t border-dashed border-slate-300 dark:border-white/15 flex justify-between items-center font-black text-sm">
-              <span>Total Medios Electrónicos:</span>
-              <span className="font-mono text-base">
+            <div className="flex justify-between">
+              <span className="opacity-75">Transferencias bancarias</span>
+              <span className="font-mono tabular-nums font-semibold text-cyan-600 dark:text-cyan-400">
+                {formatPrice(summary.totalTransfers)}
+              </span>
+            </div>
+            <div className="pt-2 border-t border-dashed border-slate-300 dark:border-slate-700 flex justify-between items-center font-bold text-sm">
+              <span>Total medios electrónicos</span>
+              <span className="font-mono tabular-nums">
                 {formatPrice(summary.totalPosMachines + summary.totalFoodCards + summary.totalTransfers)}
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Card 3: Total General y Botones de Confirmación del Encargado */}
-        <div
-          className={cn(
-            'p-5 rounded-3xl border flex flex-col justify-between space-y-4',
-            isDark
-              ? 'bg-gradient-to-br from-emerald-950/60 to-slate-900 border-emerald-500/30 text-white'
-              : 'bg-emerald-50/80 border-emerald-300 text-slate-900 shadow-sm'
-          )}
-        >
-          <div className="space-y-2">
-            <span className="text-[10px] font-black uppercase tracking-widest text-emerald-500 block">
-              3. Total General Consolidado del Turno
-            </span>
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs font-bold opacity-80">Total Bruto Modalidades:</span>
-              <span className="text-2xl font-black font-mono text-emerald-500">
-                {formatPrice(summary.totalDeclaredAll)}
-              </span>
+          {/* 3. Total Consolidado y Acciones */}
+          <div className={cn('p-4 flex flex-col justify-between gap-3', isDark ? 'bg-emerald-950/25' : 'bg-emerald-50/50')}>
+            <div className="space-y-1.5 text-xs">
+              <div className="font-bold text-emerald-700 dark:text-emerald-400 pb-1.5 border-b border-emerald-500/20">
+                3. Consolidado del Turno
+              </div>
+              <div className="flex items-baseline justify-between">
+                <span className="font-semibold opacity-80">Total bruto modalidades</span>
+                <span className="text-xl font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                  {formatPrice(summary.totalDeclaredAll)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="opacity-75">Total neto (descontando retiros)</span>
+                <span className="font-mono tabular-nums font-bold text-brand-gold">
+                  {formatPrice(summary.netTurnRevenueAfterExpenses)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="opacity-75">Propinas registradas</span>
+                <span className="font-mono tabular-nums font-semibold">{formatPrice(summary.totalTipsAll)}</span>
+              </div>
             </div>
-            <div className="flex items-baseline justify-between text-xs">
-              <span className="opacity-75">Total Neto (Descontando Retiros):</span>
-              <span className="font-mono font-bold text-brand-gold">
-                {formatPrice(summary.netTurnRevenueAfterExpenses)}
-              </span>
-            </div>
-            <div className="flex items-baseline justify-between text-xs">
-              <span className="opacity-75">Propinas Registradas en Máquinas:</span>
-              <span className="font-mono font-bold">{formatPrice(summary.totalTipsAll)}</span>
-            </div>
-          </div>
 
-          {!isViewingClosedHistory ? (
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-              <button
-                type="button"
-                disabled={isSavingSheet}
-                onClick={handleSaveSheetDraft}
-                className={cn(
-                  'flex-1 py-3 px-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer',
-                  isDark
-                    ? 'bg-white/10 border-white/20 hover:bg-white/15 text-white'
-                    : 'bg-white border-slate-300 hover:bg-slate-100 text-slate-900'
+            {!isViewingClosedHistory ? (
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isSavingSheet}
+                  onClick={() => handleSaveSheetDraft(false)}
+                  className={cn(
+                    'flex-1 py-2.5 px-3 rounded-lg border font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap',
+                    isDark
+                      ? 'bg-slate-800 border-slate-600 hover:bg-slate-700 text-white'
+                      : 'bg-white border-slate-300 hover:bg-slate-50 text-slate-900'
+                  )}
+                >
+                  <Save size={14} />
+                  <span>Guardar Avance</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingSheet}
+                  onClick={handleFinalizeAndCloseSession}
+                  className="flex-[1.3] py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <CheckCircle2 size={15} />
+                  <span>Confirmar y Cerrar Caja</span>
+                </button>
+              </div>
+            ) : isManager ? (
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isSavingSheet}
+                  onClick={() => handleSaveSheetDraft(false)}
+                  className="flex-1 py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Save size={14} />
+                  <span>{isSavingSheet ? 'Guardando...' : 'Guardar Cambios del Turno'}</span>
+                </button>
+                {pendingHistoricalSessions.some(s => s.id !== inspectedSession?.id) ? (
+                  <button
+                    type="button"
+                    disabled={isSavingSheet}
+                    onClick={() => handleSaveSheetDraft(true)}
+                    className="py-2.5 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Guardar y Siguiente</span>
+                    <ChevronRight size={14} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSessionId('active')}
+                    className={cn(
+                      'py-2.5 px-3 rounded-lg border font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap',
+                      isDark
+                        ? 'bg-slate-800 border-slate-600 hover:bg-slate-700 text-slate-200'
+                        : 'bg-white border-slate-300 hover:bg-slate-50 text-slate-800'
+                    )}
+                  >
+                    Ir al Turno Actual
+                  </button>
                 )}
-              >
-                <Save size={15} />
-                <span>Guardar Avance</span>
-              </button>
-              <button
-                type="button"
-                disabled={isSavingSheet}
-                onClick={handleFinalizeAndCloseSession}
-                className="flex-[1.4] py-3 px-4 rounded-2xl bg-brand-gold hover:bg-yellow-500 text-brand-blue-dark font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-brand-gold/25 transition-all cursor-pointer"
-              >
-                <CheckCircle2 size={16} />
-                <span>Confirmar y Cerrar Caja</span>
-              </button>
-            </div>
-          ) : (
-            <div className="p-3 rounded-2xl bg-black/20 border border-white/10 text-xs flex items-center justify-between">
-              <span>
-                Cerrado por <strong>{inspectedSession?.closedByName || 'Encargado'}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedSessionId('active')}
-                className="text-brand-gold font-bold underline cursor-pointer"
-              >
-                Volver al Turno Actual
-              </button>
-            </div>
-          )}
+              </div>
+            ) : (
+              <div className="p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 opacity-80">
+                  <Lock size={13} />
+                  Cerrado por <strong>{inspectedSession?.closedByName || 'Encargado'}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSessionId('active')}
+                  className="text-emerald-600 dark:text-emerald-400 font-bold underline cursor-pointer whitespace-nowrap"
+                >
+                  Volver a Hoy
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

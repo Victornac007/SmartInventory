@@ -431,6 +431,8 @@ export interface CashCloseModalityEntry {
 export interface ManagerCashCloseSheetData {
   updatedAt: string;
   managerName: string;
+  lastEditedAt?: string;
+  lastEditedByName?: string;
   shiftLabel?: string;
   notes?: string;
   modalities: CashCloseModalityEntry[];

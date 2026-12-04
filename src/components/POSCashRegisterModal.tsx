@@ -41,6 +41,7 @@ export function POSCashRegisterModal({
   orders
 }: POSCashRegisterModalProps) {
   const [activeTab, setActiveTab] = useState<'control' | 'manager_excel' | 'history'>('control');
+  const [excelTargetSessionId, setExcelTargetSessionId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -862,6 +863,7 @@ export function POSCashRegisterModal({
                 addCashTransaction={addCashTransaction}
                 updateCashTransaction={updateCashTransaction}
                 deleteCashTransaction={deleteCashTransaction}
+                initialSessionId={excelTargetSessionId}
               />
             </Suspense>
           ) : (
@@ -910,15 +912,51 @@ export function POSCashRegisterModal({
                               </div>
                             ) : '-'}
                           </td>
-                          <td className="py-3.5 text-right pl-2">
+                          <td className="py-3.5 text-right pl-2 whitespace-nowrap">
                             {session.status === 'closed' && (
-                              <button 
-                                onClick={() => alert(`Imprimiendo Reporte Cierre Z para la caja ${session.id}...`)}
-                                className={cn("p-1.5 rounded transition-all text-[10px] uppercase font-bold flex items-center justify-center border", isDark ? "border-brand-gold/20 text-brand-gold hover:bg-brand-gold/10" : "border-brand-blue/20 text-brand-blue hover:bg-brand-blue/10")}
-                                title="Imprimir Reporte Z"
-                              >
-                                Rep. Z
-                              </button>
+                              <div className="inline-flex items-center gap-1.5">
+                                {(() => {
+                                  const canManageSheets = Boolean(
+                                    currentUserProfile && (
+                                      hasRole(currentUserProfile, 'superadmin') ||
+                                      hasRole(currentUserProfile, 'admin') ||
+                                      hasRole(currentUserProfile, 'editor') ||
+                                      (currentUserProfile.role as string) === 'manager' ||
+                                      ((currentUserProfile.roles as string[]) || []).includes('manager')
+                                    )
+                                  );
+                                  const hasSheet = Boolean(session.managerCloseSheet);
+                                  return (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setExcelTargetSessionId(session.id);
+                                        setActiveTab('manager_excel');
+                                      }}
+                                      className={cn(
+                                        "px-2.5 py-1.5 rounded text-[11px] font-bold border transition-colors cursor-pointer",
+                                        !hasSheet && canManageSheets
+                                          ? "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600"
+                                          : isDark
+                                            ? "border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10"
+                                            : "border-emerald-600/30 text-emerald-800 hover:bg-emerald-50"
+                                      )}
+                                      title="Abrir este turno en la planilla tipo Excel"
+                                    >
+                                      {!hasSheet
+                                        ? (canManageSheets ? 'Rellenar Excel' : 'Ver Excel')
+                                        : (canManageSheets ? 'Editar Excel' : 'Ver Excel')}
+                                    </button>
+                                  );
+                                })()}
+                                <button 
+                                  onClick={() => alert(`Imprimiendo Reporte Cierre Z para la caja ${session.id}...`)}
+                                  className={cn("p-1.5 rounded transition-all text-[10px] uppercase font-bold flex items-center justify-center border", isDark ? "border-brand-gold/20 text-brand-gold hover:bg-brand-gold/10" : "border-brand-blue/20 text-brand-blue hover:bg-brand-blue/10")}
+                                  title="Imprimir Reporte Z"
+                                >
+                                  Rep. Z
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -926,7 +964,7 @@ export function POSCashRegisterModal({
                     })}
                     {sortedSessions.length === 0 && (
                       <tr>
-                        <td colSpan={5} className="py-6 text-center opacity-50 text-xs">No se han registrado cierres de caja en este local.</td>
+                        <td colSpan={6} className="py-6 text-center opacity-50 text-xs">No se han registrado cierres de caja en este local.</td>
                       </tr>
                     )}
                   </tbody>

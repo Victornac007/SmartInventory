@@ -70,6 +70,7 @@ export function FinanceView({
   orders
 }: FinanceViewProps) {
   const [activeTab, setActiveTab] = useState<'kpis' | 'cash_drawer' | 'manager_excel' | 'reports' | 'tips' | 'cogs' | 'opex' | 'analytics' | 'customers'>('manager_excel');
+  const [excelTargetSessionId, setExcelTargetSessionId] = useState<string | null>(null);
   const [closeSessionError, setCloseSessionError] = useState<string | null>(null);
 
   // Calculemos las proyecciones en base a los registros reales en Firestore
@@ -532,6 +533,7 @@ export function FinanceView({
               addCashTransaction={addCashTransaction}
               updateCashTransaction={updateCashTransaction}
               deleteCashTransaction={deleteCashTransaction}
+              initialSessionId={excelTargetSessionId}
             />
           </Suspense>
         </motion.div>
@@ -765,10 +767,22 @@ export function FinanceView({
                     <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Ventas Efec.</th>
                     <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Egresos</th>
                     <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Descuadre</th>
+                    <th className={cn("pb-3 font-bold text-right", isDark ? "text-slate-300" : "text-slate-600")}>Planilla Excel</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-white/5">
-                  {paginatedSessions.map((session) => (
+                  {paginatedSessions.map((session) => {
+                    const hasSheet = Boolean(session.managerCloseSheet);
+                    const canManageSheets = Boolean(
+                      currentUserProfile && (
+                        hasRole(currentUserProfile, 'superadmin') ||
+                        hasRole(currentUserProfile, 'admin') ||
+                        hasRole(currentUserProfile, 'editor') ||
+                        (currentUserProfile.role as string) === 'manager' ||
+                        ((currentUserProfile.roles as string[]) || []).includes('manager')
+                      )
+                    );
+                    return (
                     <tr key={session.id}>
                       <td className="py-3 pr-4 whitespace-nowrap">
                         <div className="font-bold">{new Date(session.openedAt).toLocaleDateString()}</div>
@@ -778,18 +792,40 @@ export function FinanceView({
                       <td className="py-3 pr-4 font-mono">{session.closingAmount !== undefined ? formatPrice(session.closingAmount) : '-'}</td>
                       <td className="py-3 pr-4 font-mono text-brand-gold">+{formatPrice(session.reportedSalesCash || 0)}</td>
                       <td className="py-3 pr-4 font-mono text-red-700 dark:text-red-400">-{formatPrice(session.totalExpenses || 0)}</td>
-                      <td className="py-3 font-mono">
+                      <td className="py-3 pr-4 font-mono">
                         {session.variance !== undefined ? (
                           <span className={session.variance > 0 ? "text-emerald-700 dark:text-emerald-400 font-bold" : session.variance < 0 ? "text-red-700 dark:text-red-400 font-bold" : (isDark ? "text-slate-300" : "text-slate-600")}>
                             {session.variance > 0 ? '+' : ''}{formatPrice(session.variance)}
                           </span>
                         ) : '-'}
                       </td>
+                      <td className="py-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExcelTargetSessionId(session.id);
+                            setActiveTab('manager_excel');
+                          }}
+                          className={cn(
+                            "px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                            !hasSheet && canManageSheets
+                              ? "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600"
+                              : isDark
+                                ? "bg-white/5 hover:bg-white/10 text-slate-200 border-white/15"
+                                : "bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-300"
+                          )}
+                        >
+                          {!hasSheet
+                            ? (canManageSheets ? 'Rellenar planilla' : 'Sin planilla')
+                            : (canManageSheets ? 'Editar planilla' : 'Ver planilla')}
+                        </button>
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                   {paginatedSessions.length === 0 && (
                     <tr>
-                      <td colSpan={6} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay turnos cerrados todavía.</td>
+                      <td colSpan={7} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay turnos cerrados todavía.</td>
                     </tr>
                   )}
                 </tbody>

@@ -122,6 +122,13 @@ service cloud.firestore {
              role != 'superadmin';
     }
 
+    function isClosedCashSession(tenantId, sessionId) {
+      return sessionId is string &&
+             sessionId != '' &&
+             exists(/databases/$(database)/documents/tenants/$(tenantId)/cash_sessions/$(sessionId)) &&
+             get(/databases/$(database)/documents/tenants/$(tenantId)/cash_sessions/$(sessionId)).data.get('status', 'open') == 'closed';
+    }
+
     // Field Validators
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
@@ -335,14 +342,29 @@ service cloud.firestore {
         (collection == 'suppliers' && isWarehouseOrAbove() && isValidSupplier(incoming())) ||
         (collection == 'movements' && (isWarehouseOrAbove() || canProcessSales()) && isValidMovement(incoming())) ||
         (collection == 'sales' && canProcessSales() && isValidSale(incoming())) ||
-        (collection in ['cash_sessions', 'cash_transactions'] && (isCashierOrAbove() || hasCustomPermission('module_finances') || hasCustomPermission('module_pos'))) ||
+        (collection == 'cash_sessions' && (
+          isAdminOrManager() ||
+          ((resource == null || existing().get('status', 'open') != 'closed') &&
+           (isCashierOrAbove() || hasCustomPermission('module_finances') || hasCustomPermission('module_pos')))
+        )) ||
+        (collection == 'cash_transactions' && (
+          isAdminOrManager() ||
+          (!isClosedCashSession(tenantId, incoming().get('sessionId', '')) &&
+           (resource == null || !isClosedCashSession(tenantId, existing().get('sessionId', ''))) &&
+           (isCashierOrAbove() || hasCustomPermission('module_finances') || hasCustomPermission('module_pos')))
+        )) ||
         (collection in ['agreement_transactions', 'customers'] && canProcessSales()) ||
         (collection in ['orders', 'tables', 'print_jobs'])
       );
 
       allow delete: if isSignedIn() && isTenantUser(tenantId) && (
         (collection in ['settings', 'operating_expenses', 'company_agreements', 'loyalty_campaigns', 'display_screens', 'products', 'categories', 'suppliers', 'movements', 'sales', 'cash_sessions', 'agreement_transactions', 'customers'] && isAdminOrManager()) ||
-        (collection == 'cash_transactions' && (isCashierOrAbove() || hasCustomPermission('module_finances'))) ||
+        (collection == 'cash_transactions' && (
+          isAdminOrManager() ||
+          (resource != null &&
+           !isClosedCashSession(tenantId, existing().get('sessionId', '')) &&
+           (isCashierOrAbove() || hasCustomPermission('module_finances')))
+        )) ||
         (collection in ['orders', 'tables'] && (isCashierOrAbove() || hasUserRole('waiter') || hasUserRole('delivery'))) ||
         (collection == 'print_jobs' && isActiveTenantStaff())
       );
