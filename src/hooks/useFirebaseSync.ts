@@ -546,7 +546,7 @@ export function useFirebaseSync() {
         }, err => handleFirestoreError(err, OperationType.LIST, 'tables')),
         // OPTIMIZATION 2: Load orders from rolling 36h window (supports overnight shifts safely)
         onSnapshot(query(collection(db, `${tenantPath}/orders`), where('createdAt', '>=', orderWindowStartStr), limit(500)), (snap) => {
-          setOrders(snap.docs.map(doc => doc.data() as Order));
+          setOrders(snap.docs.map(d => ({ ...(d.data() as Order), id: d.id })));
         }, err => handleFirestoreError(err, OperationType.LIST, 'orders'))
       );
     } else {
@@ -1188,6 +1188,11 @@ export function useFirebaseSync() {
     },
     updateOrder: async (val: Order) => {
       if(!user || !tenantPrefix) return;
+      // Optimistic local state update so mobile delivery UI reacts immediately even on slow networks
+      setOrders(prev => {
+        const exists = prev.some(o => o.id === val.id);
+        return exists ? prev.map(o => (o.id === val.id ? { ...o, ...val } : o)) : [val, ...prev];
+      });
       try { await setDoc(doc(db, `${tenantPrefix}orders`, val.id), val as any, { merge: true }); } 
       catch (e) { handleFirestoreError(e, OperationType.UPDATE, 'orders'); }
     },

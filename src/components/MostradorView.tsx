@@ -125,13 +125,6 @@ export function MostradorView({
   paymentMethodsList = ['Efectivo', 'Tarjeta', 'Transferencia'],
   isDark,
 }: MostradorViewProps) {
-  const [filter, setFilter] = useState<'all_active' | 'pending' | 'delivered' | 'paid'>('all_active');
-  const [modeFilter, setModeFilter] = useState<'all' | TakeawayServiceMode>('all');
-  const [organizeBySchedule, setOrganizeBySchedule] = useState<boolean>(true);
-  const [isSelectionMode, setIsSelectionMode] = useState(false);
-  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
-  const [now, setNow] = useState<Date>(() => new Date());
-
   // Role & permission checks
   const isDeliveryRole = hasRole(userProfile || null, 'delivery');
   const isAdminOrCashier =
@@ -140,8 +133,36 @@ export function MostradorView({
     hasRole(userProfile || null, 'cashier');
   const isDeliveryOnlyUser =
     isDeliveryRole && !isAdminOrCashier && !hasRole(userProfile || null, 'waiter');
+  const isDeliveryWorkflowUser = isDeliveryRole && !isAdminOrCashier;
   const canCheckout = hasPermission(userProfile || null, 'action_checkout') || isAdminOrCashier;
   const shouldReceiveAlerts = isDeliveryRole || isAdminOrCashier;
+
+  const [filter, setFilter] = useState<'all_active' | 'pending' | 'delivered' | 'paid'>(() =>
+    isDeliveryWorkflowUser ? 'pending' : 'all_active'
+  );
+  const [modeFilter, setModeFilter] = useState<'all' | TakeawayServiceMode>(() =>
+    isDeliveryWorkflowUser ? 'delivery' : 'all'
+  );
+  const hasAppliedDeliveryDefaultsRef = useRef<boolean>(isDeliveryWorkflowUser);
+  const [organizeBySchedule, setOrganizeBySchedule] = useState<boolean>(true);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [actionFeedback, setActionFeedback] = useState<{ message: string; tone: 'sky' | 'emerald' } | null>(null);
+
+  useEffect(() => {
+    if (isDeliveryWorkflowUser && !hasAppliedDeliveryDefaultsRef.current) {
+      hasAppliedDeliveryDefaultsRef.current = true;
+      setFilter('pending');
+      setModeFilter('delivery');
+    }
+  }, [isDeliveryWorkflowUser]);
+
+  useEffect(() => {
+    if (!actionFeedback) return;
+    const t = setTimeout(() => setActionFeedback(null), 4000);
+    return () => clearTimeout(t);
+  }, [actionFeedback]);
 
   // Delivery pre-payment modal state (when marking order as Entregado)
   const [orderToMarkDelivered, setOrderToMarkDelivered] = useState<{
@@ -173,7 +194,7 @@ export function MostradorView({
   }, [alertsPrefKey]);
 
   const loadPersistedAck = useCallback((): { keys: Set<string>; orderIds: Set<string> } => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date().toLocaleDateString('en-CA');
     try {
       const raw = localStorage.getItem(ackStorageKey);
       if (raw) {
@@ -191,7 +212,7 @@ export function MostradorView({
 
   const savePersistedAck = useCallback(
     (keys: Set<string>, orderIds: Set<string>) => {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = new Date().toLocaleDateString('en-CA');
       try {
         localStorage.setItem(
           ackStorageKey,
@@ -213,12 +234,56 @@ export function MostradorView({
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
   const wakeLockSentinelRef = useRef<any>(null);
   const keepAliveAudioCtxRef = useRef<AudioContext | null>(null);
+  const activeChimeCtxsRef = useRef<Set<AudioContext>>(new Set());
+
+  const stopActiveChime = useCallback(() => {
+    activeChimeCtxsRef.current.forEach(ctx => {
+      try {
+        if (ctx.state !== 'closed') {
+          ctx.close();
+        }
+      } catch {}
+    });
+    activeChimeCtxsRef.current.clear();
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      try {
+        navigator.vibrate(0);
+      } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopActiveChime();
+    };
+  }, [stopActiveChime]);
+
+  const closeSystemNotificationsForOrder = useCallback((orderId: string) => {
+    try {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready
+          .then(reg => {
+            if (typeof reg.getNotifications === 'function') {
+              return reg.getNotifications().then(list => {
+                list.forEach(n => {
+                  if (n.tag && n.tag.startsWith(`${orderId}_`)) {
+                    n.close();
+                  }
+                });
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {}
+  }, []);
 
   const playAlertChime = useCallback((urgency: '15m' | '10m' | '5m' | 'new_delivery') => {
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
+      activeChimeCtxsRef.current.add(ctx);
       const nowTime = ctx.currentTime;
 
       const pattern =
@@ -258,8 +323,11 @@ export function MostradorView({
       });
 
       setTimeout(() => {
+        activeChimeCtxsRef.current.delete(ctx);
         try {
-          ctx.close();
+          if (ctx.state !== 'closed') {
+            ctx.close();
+          }
         } catch {}
       }, 2000);
 
@@ -430,12 +498,35 @@ export function MostradorView({
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [orders, tableMap]);
 
+  // Status counts for current modality filter
+  const statusCounts = useMemo(() => {
+    const modeMatched = takeawayOrders.filter(o => {
+      if (modeFilter === 'all') return true;
+      const table = tableMap.get(o.tableId);
+      return getEffectiveServiceMode(o, table) === modeFilter;
+    });
+    const pending = modeMatched.filter(
+      o => (o.status === 'pending' || o.status === 'preparing') && o.deliveryStatus !== 'delivered'
+    ).length;
+    const delivered = modeMatched.filter(
+      o => (o.status === 'delivered' || o.deliveryStatus === 'delivered') && o.status !== 'paid'
+    ).length;
+    const paid = modeMatched.filter(o => o.status === 'paid').length;
+    return {
+      all_active: pending + delivered,
+      pending,
+      delivered,
+      paid,
+    };
+  }, [takeawayOrders, modeFilter, tableMap]);
+
   // Status filter first
   const statusFilteredOrders = useMemo(() => {
     return takeawayOrders.filter(o => {
+      const isOrderDelivered = o.status === 'delivered' || o.deliveryStatus === 'delivered';
       if (filter === 'all_active') return o.status !== 'paid';
-      if (filter === 'pending') return o.status === 'pending' || o.status === 'preparing';
-      if (filter === 'delivered') return o.status === 'delivered';
+      if (filter === 'pending') return (o.status === 'pending' || o.status === 'preparing') && !isOrderDelivered;
+      if (filter === 'delivered') return isOrderDelivered && o.status !== 'paid';
       if (filter === 'paid') return o.status === 'paid';
       return true;
     });
@@ -483,8 +574,15 @@ export function MostradorView({
     const urgentOrders: Order[] = [];
     const slotMap = new Map<string, Order[]>();
     const unscheduledOrders: Order[] = [];
+    const deliveredOrders: Order[] = [];
 
     filteredOrders.forEach(order => {
+      const isOrderDelivered = order.status === 'delivered' || order.deliveryStatus === 'delivered';
+      if (isOrderDelivered && order.status !== 'paid') {
+        deliveredOrders.push(order);
+        return;
+      }
+
       const table = tableMap.get(order.tableId);
       const schedTime = getEffectiveScheduledTime(order, table);
       if (!schedTime) {
@@ -493,7 +591,7 @@ export function MostradorView({
       }
 
       const diffMins = getMinutesUntilScheduled(schedTime, now);
-      if (order.status !== 'paid' && diffMins !== null && diffMins <= 15) {
+      if (order.status !== 'paid' && !isOrderDelivered && diffMins !== null && diffMins <= 15) {
         urgentOrders.push(order);
       } else {
         const slotLabel = getTimeSlotLabel(schedTime);
@@ -511,6 +609,7 @@ export function MostradorView({
       urgentOrders,
       sortedSlots,
       unscheduledOrders,
+      deliveredOrders,
     };
   }, [organizeBySchedule, filteredOrders, tableMap, now]);
 
@@ -556,15 +655,22 @@ export function MostradorView({
       localStorage.setItem(alertsPrefKey, String(next));
       if (!next) {
         setActiveAlerts([]);
-        if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          try {
-            navigator.vibrate(0);
-          } catch {}
-        }
+        stopActiveChime();
       }
       return next;
     });
-  }, [alertsPrefKey]);
+  }, [alertsPrefKey, stopActiveChime]);
+
+  const silenceOrderAlerts = useCallback(
+    (orderId: string) => {
+      stopActiveChime();
+      closeSystemNotificationsForOrder(orderId);
+      silencedOrderIdsRef.current.add(orderId);
+      savePersistedAck(firedAlertKeysRef.current, silencedOrderIdsRef.current);
+      setActiveAlerts(prev => prev.filter(a => a.orderId !== orderId));
+    },
+    [stopActiveChime, closeSystemNotificationsForOrder, savePersistedAck]
+  );
 
   const sendSystemNotification = useCallback((title: string, body: string, tag: string) => {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
@@ -591,9 +697,38 @@ export function MostradorView({
   useEffect(() => {
     if (!shouldReceiveAlerts) return;
 
-    // 1. Detect newly created Delivery orders after initial snapshot
+    // 0. Auto-prune any active alert whose order is already on_the_way, delivered, paid, silenced, or removed
+    const orderById = new Map<string, Order>();
+    takeawayOrders.forEach(o => orderById.set(o.id, o));
+    setActiveAlerts(prev => {
+      const next = prev.filter(alert => {
+        if (silencedOrderIdsRef.current.has(alert.orderId)) return false;
+        const ord = orderById.get(alert.orderId);
+        if (!ord) return false;
+        if (
+          ord.status === 'paid' ||
+          ord.status === 'delivered' ||
+          ord.deliveryStatus === 'delivered' ||
+          ord.deliveryStatus === 'on_the_way'
+        ) {
+          return false;
+        }
+        return true;
+      });
+      if (next.length === 0 && prev.length > 0) {
+        stopActiveChime();
+      }
+      return next.length === prev.length ? prev : next;
+    });
+
+    // 1. Detect newly created Delivery orders after initial snapshot (only pending dispatch)
     const currentDeliveryOrders = takeawayOrders.filter(
-      o => o.status !== 'paid' && getEffectiveServiceMode(o, tableMap.get(o.tableId)) === 'delivery'
+      o =>
+        o.status !== 'paid' &&
+        o.status !== 'delivered' &&
+        o.deliveryStatus !== 'delivered' &&
+        o.deliveryStatus !== 'on_the_way' &&
+        getEffectiveServiceMode(o, tableMap.get(o.tableId)) === 'delivery'
     );
 
     if (knownDeliveryOrderIdsRef.current === null) {
@@ -636,11 +771,13 @@ export function MostradorView({
     if (!alertsEnabled) return;
 
     // 2. Check 15 min, 10 min, and 5 min thresholds before scheduledTime
+    // Skip any order already on_the_way, delivered, paid, or silenced!
     takeawayOrders.forEach(order => {
       if (
         order.status === 'paid' ||
         order.status === 'delivered' ||
         order.deliveryStatus === 'delivered' ||
+        order.deliveryStatus === 'on_the_way' ||
         silencedOrderIdsRef.current.has(order.id)
       ) {
         return;
@@ -660,7 +797,7 @@ export function MostradorView({
       if (diffMins === null) return;
 
       let milestoneToFire: '15m' | '10m' | '5m' | null = null;
-      if (diffMins <= 5 && diffMins >= -5 && order.deliveryStatus !== 'on_the_way') {
+      if (diffMins <= 5 && diffMins >= -5) {
         milestoneToFire = '5m';
       } else if (diffMins <= 10 && diffMins > 5) {
         milestoneToFire = '10m';
@@ -712,39 +849,38 @@ export function MostradorView({
     isDeliveryRole,
     isAdminOrCashier,
     playAlertChime,
+    stopActiveChime,
     sendSystemNotification,
     savePersistedAck,
   ]);
 
   // Repeat chime every 20s while there is an unacknowledged alert on screen
   useEffect(() => {
-    if (activeAlerts.length === 0 || !shouldReceiveAlerts || !alertsEnabled) return;
+    if (activeAlerts.length === 0 || !shouldReceiveAlerts || !alertsEnabled) {
+      stopActiveChime();
+      return;
+    }
     const hasUrgent5m = activeAlerts.some(a => a.milestone === '5m');
     const repeatInterval = setInterval(() => {
       playAlertChime(hasUrgent5m ? '5m' : '10m');
     }, 20000);
     return () => clearInterval(repeatInterval);
-  }, [activeAlerts, shouldReceiveAlerts, alertsEnabled, playAlertChime]);
+  }, [activeAlerts, shouldReceiveAlerts, alertsEnabled, playAlertChime, stopActiveChime]);
 
   const dismissAlert = (alert: DeliveryCountdownAlert) => {
     firedAlertKeysRef.current.add(alert.key);
-    silencedOrderIdsRef.current.add(alert.orderId);
-    savePersistedAck(firedAlertKeysRef.current, silencedOrderIdsRef.current);
-    setActiveAlerts(prev => prev.filter(a => a.key !== alert.key));
+    silenceOrderAlerts(alert.orderId);
   };
 
   const dismissAllAlerts = () => {
     activeAlerts.forEach(a => {
       firedAlertKeysRef.current.add(a.key);
       silencedOrderIdsRef.current.add(a.orderId);
+      closeSystemNotificationsForOrder(a.orderId);
     });
     savePersistedAck(firedAlertKeysRef.current, silencedOrderIdsRef.current);
     setActiveAlerts([]);
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try {
-        navigator.vibrate(0);
-      } catch {}
-    }
+    stopActiveChime();
   };
 
   const acknowledgeAndDisableAlerts = () => {
@@ -753,24 +889,42 @@ export function MostradorView({
     localStorage.setItem(alertsPrefKey, 'false');
   };
 
-  const handleMarkOnTheWay = async (e: React.MouseEvent, order: Order) => {
+  const triggerMarkOnTheWay = useCallback(
+    async (order: Order) => {
+      if (!onUpdateOrder) return;
+      const table = tableMap.get(order.tableId);
+      const label = table?.name || `Pedido #${order.orderNumber || order.id.slice(-4)}`;
+      const driverName =
+        userProfile?.displayName ||
+        (userProfile?.email ? userProfile.email.split('@')[0] : 'Repartidor');
+
+      // 1. Immediately stop sound/vibration and silence all future alerts for this order
+      silenceOrderAlerts(order.id);
+      setActionFeedback({
+        message: `En camino con ${label} · Alertas silenciadas`,
+        tone: 'sky',
+      });
+
+      // 2. Persist status update (optimistic in useFirebaseSync so UI flips immediately)
+      try {
+        await onUpdateOrder({
+          ...order,
+          deliveryStatus: 'on_the_way',
+          deliveryDriverId: userProfile?.id || '',
+          deliveryDriverName: driverName,
+          dispatchedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.warn('Error updating order to on_the_way:', err);
+      }
+    },
+    [onUpdateOrder, tableMap, userProfile, silenceOrderAlerts]
+  );
+
+  const handleMarkOnTheWay = (e: React.MouseEvent, order: Order) => {
     e.stopPropagation();
-    if (!onUpdateOrder) return;
-    const driverName =
-      userProfile?.displayName ||
-      (userProfile?.email ? userProfile.email.split('@')[0] : 'Repartidor');
-    await onUpdateOrder({
-      ...order,
-      deliveryStatus: 'on_the_way',
-      deliveryDriverId: userProfile?.id || '',
-      deliveryDriverName: driverName,
-      dispatchedAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    });
-    // Dismiss and persist silence for any pending schedule alerts for this order once it's on the way
-    silencedOrderIdsRef.current.add(order.id);
-    savePersistedAck(firedAlertKeysRef.current, silencedOrderIdsRef.current);
-    setActiveAlerts(prev => prev.filter(a => a.orderId !== order.id));
+    void triggerMarkOnTheWay(order);
   };
 
   const handleOpenDeliveredModal = (e: React.MouseEvent, order: Order, table: Table) => {
@@ -781,25 +935,36 @@ export function MostradorView({
 
   const handleConfirmDeliveredWithPayment = async () => {
     if (!orderToMarkDelivered || !onUpdateOrder) return;
-    const { order } = orderToMarkDelivered;
+    const { order, table } = orderToMarkDelivered;
+    const payMethod = selectedDeliveryPayMethod || 'Efectivo';
     const driverName =
       order.deliveryDriverName ||
       userProfile?.displayName ||
       (userProfile?.email ? userProfile.email.split('@')[0] : 'Repartidor');
-    await onUpdateOrder({
-      ...order,
-      status: 'delivered',
-      deliveryStatus: 'delivered',
-      deliveryDriverId: order.deliveryDriverId || userProfile?.id || '',
-      deliveryDriverName: driverName,
-      deliveredAt: new Date().toISOString(),
-      reportedPaymentMethod: selectedDeliveryPayMethod,
-      updatedAt: new Date().toISOString(),
-    });
-    silencedOrderIdsRef.current.add(order.id);
-    savePersistedAck(firedAlertKeysRef.current, silencedOrderIdsRef.current);
-    setActiveAlerts(prev => prev.filter(a => a.orderId !== order.id));
+
+    // 1. Immediately close modal and stop all sounds, vibrations, and alerts before awaiting network
     setOrderToMarkDelivered(null);
+    silenceOrderAlerts(order.id);
+    setActionFeedback({
+      message: `${table.name} marcado como entregado (${payMethod}) · Listo en Por Cobrar`,
+      tone: 'emerald',
+    });
+
+    // 2. Persist delivered state (optimistically applied in useFirebaseSync immediately)
+    try {
+      await onUpdateOrder({
+        ...order,
+        status: 'delivered',
+        deliveryStatus: 'delivered',
+        deliveryDriverId: order.deliveryDriverId || userProfile?.id || '',
+        deliveryDriverName: driverName,
+        deliveredAt: new Date().toISOString(),
+        reportedPaymentMethod: payMethod,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn('Error confirming delivered order:', err);
+    }
   };
 
   const renderOrderCard = (order: Order) => {
@@ -1218,7 +1383,7 @@ export function MostradorView({
           {/* Direct Action Buttons for Delivery Driver & Cashier/Admin */}
           {!isPaid && !isSelectionMode && onUpdateOrder && (
             <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
-              {/* 1. If Delivery order and not yet on the way or delivered -> "Llevar (En Camino)" */}
+              {/* 1. If Delivery order and not yet on the way or delivered -> "Llevar Pedido (En Camino)" */}
               {serviceMode === 'delivery' && !isOnTheWay && !isDelivered && (
                 <button
                   type="button"
@@ -1226,7 +1391,7 @@ export function MostradorView({
                   className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-sky-600/20 transition-all cursor-pointer whitespace-nowrap"
                 >
                   <Truck size={14} className="shrink-0" />
-                  <span>En Camino</span>
+                  <span>Llevar Pedido</span>
                 </button>
               )}
 
@@ -1334,11 +1499,24 @@ export function MostradorView({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {activeAlerts.map(alert => (
+              {activeAlerts.map(alert => {
+                const matchedOrder = takeawayOrders.find(o => o.id === alert.orderId);
+                const matchedMode = matchedOrder
+                  ? getEffectiveServiceMode(matchedOrder, tableMap.get(matchedOrder.tableId))
+                  : 'delivery';
+                const canTakeOrder =
+                  Boolean(matchedOrder && onUpdateOrder) &&
+                  matchedMode === 'delivery' &&
+                  matchedOrder!.deliveryStatus !== 'on_the_way' &&
+                  matchedOrder!.deliveryStatus !== 'delivered' &&
+                  matchedOrder!.status !== 'delivered' &&
+                  matchedOrder!.status !== 'paid';
+
+                return (
                 <div
                   key={alert.key}
                   className={cn(
-                    'p-3 rounded-2xl border flex items-center justify-between gap-3',
+                    'p-3 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3',
                     isDark ? 'bg-black/35 border-white/15' : 'bg-white border-slate-200 shadow-sm'
                   )}
                 >
@@ -1373,22 +1551,73 @@ export function MostradorView({
                       <p className="text-xs opacity-80 truncate">{alert.address}</p>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => dismissAlert(alert)}
-                    className={cn(
-                      'min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold border shrink-0 cursor-pointer flex items-center gap-1.5',
-                      isDark
-                        ? 'bg-white/10 border-white/20 hover:bg-white/20 text-white'
-                        : 'bg-slate-100 border-slate-300 hover:bg-slate-200 text-slate-900'
+                  <div className="flex items-center gap-2 shrink-0">
+                    {canTakeOrder && matchedOrder && (
+                      <button
+                        type="button"
+                        onClick={() => void triggerMarkOnTheWay(matchedOrder)}
+                        className="min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white shrink-0 cursor-pointer flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+                      >
+                        <Truck size={14} />
+                        <span>Llevar Pedido</span>
+                      </button>
                     )}
-                  >
-                    <CheckCheck size={14} />
-                    <span>Ya Enterado</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => dismissAlert(alert)}
+                      className={cn(
+                        'min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold border shrink-0 cursor-pointer flex items-center gap-1.5 whitespace-nowrap',
+                        isDark
+                          ? 'bg-white/10 border-white/20 hover:bg-white/20 text-white'
+                          : 'bg-slate-100 border-slate-300 hover:bg-slate-200 text-slate-900'
+                      )}
+                    >
+                      <CheckCheck size={14} />
+                      <span>Silenciar</span>
+                    </button>
+                  </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Instant confirmation feedback banner (En Camino / Entregado) */}
+      <AnimatePresence>
+        {actionFeedback && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            className={cn(
+              'px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 text-sm font-semibold',
+              actionFeedback.tone === 'emerald'
+                ? isDark
+                  ? 'bg-emerald-950/75 border-emerald-500/50 text-emerald-100'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                : isDark
+                  ? 'bg-sky-950/75 border-sky-500/50 text-sky-100'
+                  : 'bg-sky-50 border-sky-300 text-sky-900'
+            )}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {actionFeedback.tone === 'emerald' ? (
+                <CheckCircle2 size={18} className="shrink-0 text-emerald-500" />
+              ) : (
+                <Truck size={18} className="shrink-0 text-sky-500" />
+              )}
+              <span className="truncate">{actionFeedback.message}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionFeedback(null)}
+              className="p-1 rounded-lg opacity-75 hover:opacity-100 cursor-pointer shrink-0"
+              aria-label="Cerrar aviso"
+            >
+              <X size={16} />
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -1703,17 +1932,25 @@ export function MostradorView({
               isDark ? 'bg-slate-900 border-white/15' : 'bg-slate-200/80 border-slate-300'
             )}
           >
-            {[
-              { id: 'all_active', label: 'Activos' },
-              { id: 'pending', label: 'En Curso' },
-              { id: 'delivered', label: 'Por Cobrar' },
-              { id: 'paid', label: 'Pagados' },
-            ].map(tab => (
+            {(isDeliveryWorkflowUser
+              ? [
+                  { id: 'pending', label: `Por Entregar (${statusCounts.pending})` },
+                  { id: 'delivered', label: `Entregados (${statusCounts.delivered})` },
+                  { id: 'all_active', label: 'Todos Activos' },
+                  { id: 'paid', label: 'Pagados' },
+                ]
+              : [
+                  { id: 'all_active', label: `Activos (${statusCounts.all_active})` },
+                  { id: 'pending', label: `En Curso (${statusCounts.pending})` },
+                  { id: 'delivered', label: `Por Cobrar (${statusCounts.delivered})` },
+                  { id: 'paid', label: 'Pagados' },
+                ]
+            ).map(tab => (
               <button
                 key={tab.id}
                 onClick={() => setFilter(tab.id as any)}
                 className={cn(
-                  'px-3 py-1.5 rounded-lg font-bold text-xs whitespace-nowrap transition-all cursor-pointer',
+                  'px-3 py-1.5 rounded-lg font-bold text-xs whitespace-nowrap transition-all cursor-pointer tabular-nums',
                   filter === tab.id
                     ? 'bg-brand-gold text-brand-blue-dark shadow-sm'
                     : isDark
@@ -1850,6 +2087,36 @@ export function MostradorView({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
                 <AnimatePresence mode="popLayout">
                   {scheduleGroups.unscheduledOrders.map(order => renderOrderCard(order))}
+                </AnimatePresence>
+              </div>
+            </div>
+          )}
+
+          {/* 4. Already Delivered (Pending Cashier Checkout) — separated from urgent/pending */}
+          {scheduleGroups.deliveredOrders.length > 0 && (
+            <div className="space-y-3">
+              <div
+                className={cn(
+                  'flex items-center justify-between px-4 py-2.5 rounded-2xl border',
+                  isDark
+                    ? 'bg-emerald-950/50 border-emerald-500/35 text-emerald-100'
+                    : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 size={16} className="text-emerald-500" />
+                  <h3 className="font-bold text-sm">
+                    Entregados · Pendientes de Cobro en Caja
+                  </h3>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-lg text-xs font-black bg-emerald-600 text-white tabular-nums">
+                  {scheduleGroups.deliveredOrders.length}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                <AnimatePresence mode="popLayout">
+                  {scheduleGroups.deliveredOrders.map(order => renderOrderCard(order))}
                 </AnimatePresence>
               </div>
             </div>
