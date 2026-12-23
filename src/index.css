@@ -146,8 +146,9 @@
   }
   
   html, body {
-    height: 100% !important;
-    overflow: hidden !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
@@ -156,14 +157,28 @@
   }
 
   #root {
-    height: 100vh !important;
-    max-height: 100vh !important;
-    overflow: hidden !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
     position: relative !important;
   }
 
   body * {
     visibility: hidden;
+  }
+
+  .receipt-print-modal-shell,
+  .receipt-print-scroll-wrapper {
+    position: static !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    transform: none !important;
   }
 
   .receipt-print-area, .receipt-print-area * {
@@ -175,6 +190,8 @@
     left: 0 !important;
     top: 0 !important;
     width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
     margin: 0 !important;
     box-shadow: none !important;
     border: none !important;

@@ -7,6 +7,7 @@ import { Sale, StoreSettings, CashSession, CashTransaction, UserProfile, Product
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Legend, ComposedChart } from 'recharts';
 import { PaginationWrapper } from './PaginationWrapper';
 import { SubscriptionPaywall } from './SubscriptionPaywall';
+import { EmptyState } from './EmptyState';
 import { computeSyncedFinanceMetrics, FinanceDataSourceMode, DailyChartPoint } from '../lib/financeSync';
 const CustomersView = lazy(() => import('./CustomersView').then(m => ({ default: m.CustomersView })));
 const ManagerCashCloseSheet = lazy(() => import('./ManagerCashCloseSheet').then(m => ({ default: m.ManagerCashCloseSheet })));
@@ -704,17 +705,17 @@ export function FinanceView({
           {/* Historial de Turnos */}
           <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
             <h3 className="font-display font-bold text-lg mb-4">Historial de Turnos</h3>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200 dark:border-white/10 text-left">
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Fecha</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Apertura</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Cierre</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Ventas Efec.</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Egresos</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Descuadre</th>
-                    <th className={cn("pb-3 font-bold text-right", isDark ? "text-slate-300" : "text-slate-600")}>Planilla Excel</th>
+            <div className="overflow-auto max-h-[58vh] custom-scrollbar">
+              <table className="w-full text-sm border-collapse">
+                <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
+                  <tr className="text-left text-xs font-semibold">
+                    <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Fecha</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Apertura</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Cierre</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Ventas Efec.</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Egresos</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Descuadre</th>
+                    <th className={cn("py-3 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Planilla Excel</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-white/5">
@@ -730,21 +731,21 @@ export function FinanceView({
                       )
                     );
                     return (
-                    <tr key={session.id}>
+                    <tr key={session.id} className={cn("transition-colors", isDark ? "hover:bg-white/[0.03]" : "hover:bg-slate-50")}>
                       <td className="py-3 pr-4 whitespace-nowrap">
-                        <div className="font-bold">{new Date(session.openedAt).toLocaleDateString()}</div>
+                        <div className="font-semibold tabular-nums">{new Date(session.openedAt).toLocaleDateString()}</div>
                         <div className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>{session.openedByName}</div>
                       </td>
-                      <td className="py-3 pr-4 font-mono">{formatPrice(session.openingAmount)}</td>
-                      <td className="py-3 pr-4 font-mono">{session.closingAmount !== undefined ? formatPrice(session.closingAmount) : '-'}</td>
-                      <td className="py-3 pr-4 font-mono text-brand-gold">+{formatPrice(session.reportedSalesCash || 0)}</td>
-                      <td className="py-3 pr-4 font-mono text-red-700 dark:text-red-400">-{formatPrice(session.totalExpenses || 0)}</td>
-                      <td className="py-3 pr-4 font-mono">
+                      <td className="py-3 pr-4 text-right font-mono tabular-nums">{formatPrice(session.openingAmount)}</td>
+                      <td className="py-3 pr-4 text-right font-mono tabular-nums">{session.closingAmount !== undefined ? formatPrice(session.closingAmount) : '—'}</td>
+                      <td className="py-3 pr-4 text-right font-mono tabular-nums text-amber-800 dark:text-brand-gold">+{formatPrice(session.reportedSalesCash || 0)}</td>
+                      <td className="py-3 pr-4 text-right font-mono tabular-nums text-red-700 dark:text-red-400">-{formatPrice(session.totalExpenses || 0)}</td>
+                      <td className="py-3 pr-4 text-right font-mono tabular-nums">
                         {session.variance !== undefined ? (
                           <span className={session.variance > 0 ? "text-emerald-700 dark:text-emerald-400 font-bold" : session.variance < 0 ? "text-red-700 dark:text-red-400 font-bold" : (isDark ? "text-slate-300" : "text-slate-600")}>
                             {session.variance > 0 ? '+' : ''}{formatPrice(session.variance)}
                           </span>
-                        ) : '-'}
+                        ) : '—'}
                       </td>
                       <td className="py-3 text-right whitespace-nowrap">
                         <button
@@ -772,7 +773,15 @@ export function FinanceView({
                   })}
                   {paginatedSessions.length === 0 && (
                     <tr>
-                      <td colSpan={7} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay turnos cerrados todavía.</td>
+                      <td colSpan={7}>
+                        <EmptyState
+                          compact
+                          isDark={isDark}
+                          icon={<FileSpreadsheet size={20} />}
+                          title="No hay turnos cerrados todavía"
+                          description="Cuando cierres un turno de caja aparecerá aquí junto a su planilla Excel."
+                        />
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -1277,44 +1286,44 @@ export function FinanceView({
           </div>
 
           <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200 dark:border-white/10 text-left">
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Fecha y Hora</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Documento</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>RUT / Cliente</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Total Bruto</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Método</th>
+            <div className="overflow-auto max-h-[58vh] custom-scrollbar">
+              <table className="w-full text-sm border-collapse">
+                <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
+                  <tr className="text-left text-xs font-semibold">
+                    <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Fecha y hora</th>
+                    <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Documento</th>
+                    <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>RUT / Cliente</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Total bruto</th>
+                    <th className={cn("py-3", isDark ? "text-slate-300" : "text-slate-600")}>Método</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-white/5">
                   {sortedSales.slice(0, 100).map((sale) => (
-                    <tr key={sale.id} className="hover:bg-black/5 dark:hover:bg-white/5">
+                    <tr key={sale.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
                       <td className="py-3 pr-4 whitespace-nowrap">
-                        <div className="font-bold">{new Date(sale.date).toLocaleDateString()}</div>
-                        <div className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>{new Date(sale.date).toLocaleTimeString()}</div>
+                        <div className="font-semibold tabular-nums">{new Date(sale.date).toLocaleDateString()}</div>
+                        <div className={cn("text-xs font-mono tabular-nums", isDark ? "text-slate-300" : "text-slate-600")}>{new Date(sale.date).toLocaleTimeString()}</div>
                       </td>
                       <td className="py-3 pr-4">
-                        <span className="capitalize font-bold text-brand-blue dark:text-brand-gold">
+                        <span className="capitalize font-semibold text-brand-blue dark:text-brand-gold">
                           {sale.documentType || 'Boleta'}
                         </span>
-                        <div className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>#{sale.ticketNumber} • {sale.userName}</div>
+                        <div className={cn("text-xs tabular-nums", isDark ? "text-slate-300" : "text-slate-600")}>#{sale.ticketNumber} · {sale.userName}</div>
                       </td>
                       <td className="py-3 pr-4">
-                        <div className="font-bold">{sale.customerData?.taxId || '-'}</div>
+                        <div className="font-semibold tabular-nums">{sale.customerData?.taxId || '—'}</div>
                         <div className={cn("text-xs truncate max-w-[150px]", isDark ? "text-slate-300" : "text-slate-600")}>{sale.customerData?.name || ''}</div>
                       </td>
-                      <td className="py-3 pr-4 font-mono font-bold text-lg">
+                      <td className="py-3 pr-4 text-right font-mono tabular-nums font-bold text-base">
                         {formatPrice(sale.totalAmount)}
                       </td>
-                      <td className="py-3 pr-4">
+                      <td className="py-3">
                         <span className={cn(
-                          "px-2 py-1 rounded-md text-[10px] font-bold uppercase",
-                          (sale.paymentMethod || '').toLowerCase().includes('tarjeta') ? "bg-purple-500/15 text-purple-700 dark:text-purple-400" :
-                          (sale.paymentMethod || '').toLowerCase().includes('transferencia') ? "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400" :
-                          (sale.paymentMethod || '').toLowerCase().includes('llevar') ? "bg-orange-500/15 text-orange-700 dark:text-orange-400" :
-                          "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                          "text-xs font-semibold",
+                          (sale.paymentMethod || '').toLowerCase().includes('tarjeta') ? "text-purple-700 dark:text-purple-300" :
+                          (sale.paymentMethod || '').toLowerCase().includes('transferencia') ? "text-cyan-700 dark:text-cyan-300" :
+                          (sale.paymentMethod || '').toLowerCase().includes('llevar') ? "text-orange-700 dark:text-orange-300" :
+                          "text-emerald-700 dark:text-emerald-300"
                         )}>
                           {sale.paymentMethod}
                         </span>
@@ -1323,7 +1332,15 @@ export function FinanceView({
                   ))}
                   {sortedSales.length === 0 && (
                     <tr>
-                      <td colSpan={5} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay ventas registradas.</td>
+                      <td colSpan={5}>
+                        <EmptyState
+                          compact
+                          isDark={isDark}
+                          icon={<BookOpen size={20} />}
+                          title="No hay ventas registradas"
+                          description="Las boletas y facturas cobradas en el punto de venta aparecerán aquí."
+                        />
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -1385,14 +1402,14 @@ export function FinanceView({
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display font-bold text-lg">Distribución de Propinas por Mesero</h3>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200 dark:border-white/10 text-left">
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Usuario / Mesero</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Total Generado</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>En Tarjeta (Pendiente)</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>En Efectivo</th>
+            <div className="overflow-auto max-h-[58vh] custom-scrollbar">
+              <table className="w-full text-sm border-collapse">
+                <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
+                  <tr className="text-left text-xs font-semibold">
+                    <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Usuario / Mesero</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Total generado</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>En tarjeta (pendiente)</th>
+                    <th className={cn("py-3 text-right", isDark ? "text-slate-300" : "text-slate-600")}>En efectivo</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-white/5">
@@ -1403,17 +1420,25 @@ export function FinanceView({
                     const userCard = userTotal - userCash;
 
                     return (
-                      <tr key={userName}>
-                        <td className="py-4 font-bold">{userName}</td>
-                        <td className="py-4 font-mono text-brand-gold">{formatPrice(userTotal)}</td>
-                        <td className="py-4 font-mono text-blue-700 dark:text-blue-400">{formatPrice(userCard)}</td>
-                        <td className="py-4 font-mono text-emerald-700 dark:text-emerald-400">{formatPrice(userCash)}</td>
+                      <tr key={userName} className={cn("transition-colors", isDark ? "hover:bg-white/[0.03]" : "hover:bg-slate-50")}>
+                        <td className="py-3.5 pr-4 font-semibold">{userName}</td>
+                        <td className="py-3.5 pr-4 text-right font-mono tabular-nums text-amber-800 dark:text-brand-gold font-semibold">{formatPrice(userTotal)}</td>
+                        <td className="py-3.5 pr-4 text-right font-mono tabular-nums text-blue-700 dark:text-blue-400">{formatPrice(userCard)}</td>
+                        <td className="py-3.5 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{formatPrice(userCash)}</td>
                       </tr>
                     );
                   })}
                   {sales.filter(s => (s.tipAmount || 0) > 0).length === 0 && (
                     <tr>
-                      <td colSpan={4} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay propinas registradas.</td>
+                      <td colSpan={4}>
+                        <EmptyState
+                          compact
+                          isDark={isDark}
+                          icon={<HandCoins size={20} />}
+                          title="No hay propinas registradas"
+                          description="Las propinas cobradas en salón o mostrador se agruparán automáticamente por usuario."
+                        />
+                      </td>
                     </tr>
                   )}
                 </tbody>
@@ -1445,18 +1470,18 @@ export function FinanceView({
           </div>
 
           <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200 dark:border-white/10 text-left">
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Plato / Producto</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Unidades Vendidas</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Costo Unit. (Proveedor)</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Precio Unit. (Promedio)</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Ingreso Total</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Costo Total (COGS)</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Margen de Contribución</th>
-                    <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Estado</th>
+            <div className="overflow-auto max-h-[58vh] custom-scrollbar">
+              <table className="w-full text-sm border-collapse">
+                <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
+                  <tr className="text-left text-xs font-semibold">
+                    <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Plato / Producto</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Unidades</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Costo unit.</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Precio prom.</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Ingreso total</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Costo total</th>
+                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Margen</th>
+                    <th className={cn("py-3", isDark ? "text-slate-300" : "text-slate-600")}>Estado</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-white/5">
@@ -1485,7 +1510,15 @@ export function FinanceView({
                     if (rows.length === 0) {
                       return (
                         <tr>
-                          <td colSpan={8} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay ventas registradas para analizar el costo.</td>
+                          <td colSpan={8}>
+                            <EmptyState
+                              compact
+                              isDark={isDark}
+                              icon={<BarChart3 size={20} />}
+                              title="No hay ventas para analizar costos"
+                              description="Registra ventas y asigna costos a tus productos para visualizar la rentabilidad."
+                            />
+                          </td>
                         </tr>
                       );
                     }
@@ -1498,29 +1531,29 @@ export function FinanceView({
                       
                       let statusEl = null;
                       if (r.cost === 0) {
-                         statusEl = <span className={cn("px-2 py-1 rounded-md text-xs font-bold", isDark ? "bg-slate-700 text-slate-200" : "bg-gray-200 text-gray-800")}>Sin Costo</span>;
+                         statusEl = <span className={cn("text-xs font-semibold", isDark ? "text-slate-300" : "text-slate-600")}>Sin costo</span>;
                       } else if (marginPercent >= 60) {
-                         statusEl = <span className="bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-300 px-2 py-1 rounded-md text-xs font-bold flex items-center w-fit gap-1"><TrendingUp size={12}/> Plato Estrella</span>;
+                         statusEl = <span className="text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1"><TrendingUp size={13}/> Estrella</span>;
                       } else if (marginPercent >= 30) {
-                         statusEl = <span className="bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 px-2 py-1 rounded-md text-xs font-bold relative">Rentable</span>;
+                         statusEl = <span className="text-blue-700 dark:text-blue-300 text-xs font-semibold">Rentable</span>;
                       } else {
-                         statusEl = <span className="bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 px-2 py-1 rounded-md text-xs font-bold flex items-center w-fit gap-1"><TrendingDown size={12}/> Deficiente</span>;
+                         statusEl = <span className="text-red-700 dark:text-red-300 text-xs font-semibold inline-flex items-center gap-1"><TrendingDown size={13}/> Bajo margen</span>;
                       }
 
                       return (
-                        <tr key={r.name}>
-                          <td className="py-4 font-bold">{r.name}</td>
-                          <td className="py-4 font-mono">{r.qty}</td>
-                          <td className="py-4 font-mono text-red-700 dark:text-red-400">{formatPrice(r.cost)}</td>
-                          <td className="py-4 font-mono">{formatPrice(avgPrice)}</td>
-                          <td className="py-4 font-mono font-bold text-amber-700 dark:text-[#FFB800]">{formatPrice(r.revenue)}</td>
-                          <td className="py-4 font-mono text-red-700 dark:text-red-400">{formatPrice(totalCogs)}</td>
-                          <td className="py-4 font-mono font-bold">
+                        <tr key={r.name} className={cn("transition-colors", isDark ? "hover:bg-white/[0.03]" : "hover:bg-slate-50")}>
+                          <td className="py-3.5 pr-4 font-semibold">{r.name}</td>
+                          <td className="py-3.5 pr-4 text-right font-mono tabular-nums">{r.qty}</td>
+                          <td className="py-3.5 pr-4 text-right font-mono tabular-nums text-red-700 dark:text-red-400">{formatPrice(r.cost)}</td>
+                          <td className="py-3.5 pr-4 text-right font-mono tabular-nums">{formatPrice(avgPrice)}</td>
+                          <td className="py-3.5 pr-4 text-right font-mono tabular-nums font-semibold text-amber-800 dark:text-[#FFB800]">{formatPrice(r.revenue)}</td>
+                          <td className="py-3.5 pr-4 text-right font-mono tabular-nums text-red-700 dark:text-red-400">{formatPrice(totalCogs)}</td>
+                          <td className="py-3.5 pr-4 text-right font-mono tabular-nums font-semibold">
                             <span className={margin > 0 ? "text-emerald-700 dark:text-emerald-400" : margin < 0 ? "text-red-700 dark:text-red-400" : (isDark ? "text-slate-300" : "text-slate-600")}>
                               {formatPrice(margin)} ({marginPercent.toFixed(1)}%)
                             </span>
                           </td>
-                          <td className="py-4">
+                          <td className="py-3.5">
                             {statusEl}
                           </td>
                         </tr>
@@ -1650,32 +1683,30 @@ export function FinanceView({
             {/* Listado OPEX */}
             <div className={cn("lg:col-span-2 p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
               <h3 className="font-display font-bold text-lg mb-4">Gastos Operativos Registrados</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-gray-200 dark:border-white/10 text-left">
-                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Fecha</th>
-                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Gasto</th>
-                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Categoría</th>
-                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Frecuencia</th>
-                      <th className={cn("pb-3 font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Monto</th>
-                      <th className="pb-3"></th>
+              <div className="overflow-auto max-h-[58vh] custom-scrollbar">
+                <table className="w-full text-sm border-collapse">
+                  <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
+                    <tr className="text-left text-xs font-semibold">
+                      <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Fecha</th>
+                      <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Gasto</th>
+                      <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Categoría</th>
+                      <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Frecuencia</th>
+                      <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Monto</th>
+                      <th className="py-3"></th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-white/5">
                     {operatingExpenses.slice().sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map(exp => (
-                      <tr key={exp.id}>
-                        <td className={cn("py-3 font-bold", isDark ? "text-slate-300" : "text-slate-700")}>{new Date(exp.date).toLocaleDateString()}</td>
-                        <td className="py-3 font-bold">{exp.name}</td>
-                        <td className="py-3">
-                          <span className={cn("px-2 py-1 rounded-md text-xs font-bold", isDark ? "bg-white/10 text-slate-200" : "bg-slate-100 text-slate-800")}>
-                            {exp.category}
-                          </span>
+                      <tr key={exp.id} className={cn("transition-colors", isDark ? "hover:bg-white/[0.03]" : "hover:bg-slate-50")}>
+                        <td className={cn("py-3 pr-4 font-medium tabular-nums whitespace-nowrap", isDark ? "text-slate-300" : "text-slate-700")}>{new Date(exp.date).toLocaleDateString()}</td>
+                        <td className="py-3 pr-4 font-semibold">{exp.name}</td>
+                        <td className={cn("py-3 pr-4 text-xs font-medium", isDark ? "text-slate-200" : "text-slate-700")}>
+                          {exp.category}
                         </td>
-                        <td className={cn("py-3 text-xs uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>{exp.recurrence}</td>
-                        <td className="py-3 font-mono text-orange-700 dark:text-orange-400 font-bold">-{formatPrice(exp.amount)}</td>
+                        <td className={cn("py-3 pr-4 text-xs capitalize", isDark ? "text-slate-300" : "text-slate-600")}>{exp.recurrence}</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums text-orange-700 dark:text-orange-400 font-semibold">-{formatPrice(exp.amount)}</td>
                         <td className="py-3 text-right">
-                          <button onClick={() => deleteOperatingExpense(exp.id)} className="text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-500/20 text-xs font-bold px-2 py-1 bg-red-100 dark:bg-red-500/10 rounded-lg transition-colors">
+                          <button type="button" onClick={() => deleteOperatingExpense(exp.id)} className="text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-500/20 text-xs font-semibold px-2.5 py-1.5 bg-red-100 dark:bg-red-500/10 rounded-lg transition-colors cursor-pointer">
                             Eliminar
                           </button>
                         </td>
@@ -1683,7 +1714,15 @@ export function FinanceView({
                     ))}
                     {operatingExpenses.length === 0 && (
                       <tr>
-                        <td colSpan={6} className={cn("py-6 text-center", isDark ? "text-slate-300" : "text-slate-600")}>No hay gastos operativos registrados.</td>
+                        <td colSpan={6}>
+                          <EmptyState
+                            compact
+                            isDark={isDark}
+                            icon={<Wallet size={20} />}
+                            title="No hay gastos operativos registrados"
+                            description="Agrega arriendos, servicios o sueldos para calcular tu utilidad neta real."
+                          />
+                        </td>
                       </tr>
                     )}
                   </tbody>

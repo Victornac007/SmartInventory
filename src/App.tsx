@@ -90,6 +90,7 @@ import { SearchBar } from './components/Inventory/SearchBar';
 import { AuthGuard } from './components/AuthGuard';
 import { BrandLogo } from './components/BrandLogo';
 import { ModuleLoadingSkeleton, FullScreenSkeleton } from './components/LoadingSkeleton';
+import { EmptyState } from './components/EmptyState';
 const TablesView = lazy(() => import('./components/TablesView').then(m => ({ default: m.TablesView })));
 const MostradorView = lazy(() => import('./components/MostradorView').then(m => ({ default: m.MostradorView })));
 const MonitorView = lazy(() => import('./components/MonitorView').then(m => ({ default: m.MonitorView })));
@@ -378,6 +379,16 @@ export default function App() {
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [lastReceiptSnapshot, setLastReceiptSnapshot] = useState<{
+    items: CartItem[];
+    total: number;
+    tipAmount: number;
+    billingType: 'boleta' | 'factura' | 'exenta';
+    paymentMethod: string;
+    ticketNumber: number;
+    date: string;
+    customerData: { taxId?: string; name?: string; address?: string; activity?: string; email?: string; documentId?: string };
+  } | null>(null);
   const [showPOSCashRegisterModal, setShowPOSCashRegisterModal] = useState(false);
 
   const paymentMethodsList = useMemo(() => {
@@ -1033,6 +1044,16 @@ export default function App() {
         console.warn("Cannot open cash drawer: QZ Tray is not connected");
       }
     }
+  };
+
+  const triggerBrowserReceiptPrint = () => {
+    const closeAfterPrint = () => {
+      window.removeEventListener('afterprint', closeAfterPrint);
+      setShowPrintModal(false);
+      setLastReceiptSnapshot(null);
+    };
+    window.addEventListener('afterprint', closeAfterPrint, { once: true });
+    window.print();
   };
 
   // Keep-Alive for TCP/IP printers
@@ -1863,20 +1884,12 @@ export default function App() {
       if (showPrintModal) {
         if (e.key === 'F1') {
           e.preventDefault();
-          // Register and print receipt
-          window.print();
-          setTicketNumber(prev => prev + 1);
-          setCart([]);
-          setTipAmount(0);
-          setShowPrintModal(false);
+          triggerBrowserReceiptPrint();
           return;
         } else if (e.key === 'F2') {
           e.preventDefault();
-          // Register without printing
-          setTicketNumber(prev => prev + 1);
-          setCart([]);
-          setTipAmount(0);
           setShowPrintModal(false);
+          setLastReceiptSnapshot(null);
           return;
         }
       }
@@ -1947,6 +1960,7 @@ export default function App() {
         } else if (showPrintModal) {
           e.preventDefault();
           setShowPrintModal(false);
+          setLastReceiptSnapshot(null);
         } else if (showPOSCashRegisterModal) {
           e.preventDefault();
           setShowPOSCashRegisterModal(false);
@@ -3719,10 +3733,30 @@ export default function App() {
                               <p className={cn("text-[10px] mt-1 break-words line-clamp-2 group-hover:line-clamp-none", isDark ? "text-slate-300" : "text-slate-600")}>{product.activeIngredient}</p>
                             )}
                           </div>
-                          <p className="font-black text-lg text-brand-gold mt-2">${product.price?.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 }) || '0.00'}</p>
+                          <p className="font-bold text-lg text-brand-gold tabular-nums mt-2">${product.price?.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 }) || '0.00'}</p>
                         </div>
                       ))}
                     </div>
+                    {posFilteredProducts.length === 0 && (
+                      <EmptyState
+                        isDark={isDark}
+                        icon={<Search size={22} />}
+                        title={searchTerm ? 'Sin coincidencias en el punto de venta' : 'No hay productos disponibles para vender'}
+                        description={
+                          searchTerm
+                            ? 'Prueba con otro nombre, código de barras o limpia el filtro.'
+                            : 'Agrega productos en Inventario para comenzar a registrar ventas.'
+                        }
+                        actionLabel={searchTerm ? 'Limpiar búsqueda' : !isReadOnly ? 'Ir a Inventario' : undefined}
+                        onAction={
+                          searchTerm
+                            ? () => setSearchTerm('')
+                            : !isReadOnly
+                              ? () => setActiveModule('inventory')
+                              : undefined
+                        }
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -3763,30 +3797,30 @@ export default function App() {
                           </div>
                           <div className="flex flex-col items-end gap-2 shrink-0">
                              <p className="font-black min-w-[60px] text-right font-mono">${itemTotalPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
-                             <div className="flex items-center gap-2 font-sans">
-                               <div className="flex items-center bg-black/5 dark:bg-white/10 rounded-lg p-0.5">
-                                 <button onClick={() => setCart(prev => prev.map(i => i.product.id === item.product.id ? { ...i, quantity: Math.max(1, i.quantity - 1) } : i))} className="w-6 h-6 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-xs">-</button>
-                                 <span className="w-6 text-center text-xs font-bold">{item.quantity}</span>
-                                 <button onClick={() => setCart(prev => prev.map(i => i.product.id === item.product.id ? { ...i, quantity: i.quantity + 1 } : i))} className="w-6 h-6 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-xs">+</button>
-                               </div>
-                               <button onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-500 hover:bg-red-500/10 p-1.5 rounded-lg transition-colors">
-                                  <Trash2 size={14} />
-                               </button>
-                             </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {cart.length === 0 && (
-                      <div className={cn("h-full flex flex-col justify-center items-center text-center", isDark ? "text-slate-300" : "text-slate-600")}>
-                         <div className="w-16 h-16 rounded-full border-2 border-dashed border-current flex items-center justify-center mb-4">
-                           <ShoppingCart size={24} />
+                              <div className="flex items-center gap-2 font-sans">
+                                <div className="flex items-center bg-black/5 dark:bg-white/10 rounded-lg p-0.5">
+                                  <button type="button" aria-label={`Reducir cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => i.product.id === item.product.id ? { ...i, quantity: Math.max(1, i.quantity - 1) } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-sm cursor-pointer">-</button>
+                                  <span className="w-7 text-center text-xs font-bold tabular-nums">{item.quantity}</span>
+                                  <button type="button" aria-label={`Aumentar cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => i.product.id === item.product.id ? { ...i, quantity: i.quantity + 1 } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-sm cursor-pointer">+</button>
+                                </div>
+                                <button type="button" aria-label={`Quitar ${item.product.name} del carrito`} onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 p-1.5 rounded-lg transition-colors cursor-pointer">
+                                   <Trash2 size={15} />
+                                </button>
+                              </div>
+                           </div>
                          </div>
-                         <p className="font-bold">Carrito Vacío</p>
-                         <p className="text-xs">Escanee un producto para empezar</p>
-                      </div>
-                    )}
-                  </div>
+                       );
+                     })}
+                     {cart.length === 0 && (
+                       <EmptyState
+                         compact
+                         isDark={isDark}
+                         icon={<ShoppingCart size={22} />}
+                         title="Carrito vacío"
+                         description="Selecciona o escanea un producto para empezar a cobrar."
+                       />
+                     )}
+                   </div>
 
                   <div className={cn("p-6 shrink-0 border-t", isDark ? "border-white/10 bg-black/20" : "border-gray-200 bg-gray-50 rounded-b-3xl")}>
                      <div className="space-y-2 mb-6">
@@ -4033,130 +4067,139 @@ export default function App() {
                 </div>
 
                 {/* Product Table (Hidden on mobile) */}
-                <div className={cn("hidden md:block rounded-2xl overflow-hidden border", isDark ? "bg-brand-blue border-white/10" : "bg-white border-gray-200 shadow-lg")}>
-                  <div className="overflow-x-auto">
+                <div className={cn("hidden md:block rounded-2xl overflow-hidden border", isDark ? "bg-brand-blue border-white/10" : "bg-white border-slate-200")}>
+                  <div className="overflow-auto max-h-[65vh] custom-scrollbar">
                     <table className="w-full border-collapse min-w-[800px]">
-                      <thead>
-                      <tr className={cn("text-left uppercase text-[10px] tracking-widest font-black", isDark ? "bg-white/5 text-slate-300" : "bg-slate-100 text-slate-700")}>
-                        <th className="px-6 py-4">Producto</th>
-                        <th className="px-6 py-4">Categoría</th>
-                        <th className="px-6 py-4">Tipo</th>
-                        <th className="px-6 py-4">Stock Actual</th>
-                        <th className="px-6 py-4">Mínimo</th>
-                        <th className="px-6 py-4">Estado</th>
-                        <th className="px-6 py-4 text-right">Acciones</th>
+                      <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-brand-blue border-white/10" : "bg-slate-50 border-slate-200")}>
+                      <tr className={cn("text-left text-xs font-semibold", isDark ? "text-slate-300" : "text-slate-600")}>
+                        <th className="px-5 py-3.5">Producto</th>
+                        <th className="px-5 py-3.5">Categoría</th>
+                        <th className="px-5 py-3.5">Tipo</th>
+                        <th className="px-5 py-3.5 text-right">Stock actual</th>
+                        <th className="px-5 py-3.5 text-right">Mínimo</th>
+                        <th className="px-5 py-3.5">Estado</th>
+                        <th className="px-5 py-3.5 text-right">Acciones</th>
                       </tr>
                     </thead>
-                    <tbody className={cn("divide-y", isDark ? "divide-white/5" : "divide-slate-200")}>
+                    <tbody className={cn("divide-y", isDark ? "divide-white/5" : "divide-slate-200/80")}>
                       {filteredProducts.map(p => {
                         const isCritical = p.currentStock < p.minStock;
                         return (
                           <tr key={p.id} className={cn("group transition-colors", isDark ? "hover:bg-white/[0.03]" : "hover:bg-slate-50")}>
-                            <td className="px-6 py-5">
+                            <td className="px-5 py-4">
                               <div className="flex items-center gap-3">
-                                <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center font-bold", isDark ? "bg-brand-blue-dark text-white" : "bg-slate-100 text-slate-800")}>
+                                <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center font-semibold text-sm shrink-0", isDark ? "bg-brand-blue-dark text-white border border-white/10" : "bg-slate-100 text-slate-800 border border-slate-200")}>
                                   {p.name.charAt(0)}
                                 </div>
-                                <div>
-                                  <p className="font-bold">{p.name}</p>
-                                  <div className="flex items-center gap-2 mt-1">
-                                    <p className={cn("text-[10px] font-mono", isDark ? "text-slate-400" : "text-slate-500")}>UID: {p.id}</p>
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-sm">{p.name}</p>
+                                  <div className="flex items-center gap-2 mt-0.5 text-xs">
+                                    <span className={cn("font-mono tabular-nums", isDark ? "text-slate-400" : "text-slate-500")}>#{p.id.slice(0, 8)}</span>
                                     {p.barcode && (
-                                      <span className="flex items-center gap-1 text-[9px] bg-brand-gold/15 text-brand-gold px-1.5 py-0.5 rounded uppercase font-bold tracking-tighter">
-                                        <Barcode size={10} /> {p.barcode}
-                                      </span>
+                                      <>
+                                        <span aria-hidden="true" className="text-slate-400">·</span>
+                                        <span className={cn("flex items-center gap-1 font-mono tabular-nums", isDark ? "text-brand-gold" : "text-amber-800")}>
+                                          <Barcode size={12} /> {p.barcode}
+                                        </span>
+                                      </>
                                     )}
                                   </div>
                                 </div>
                               </div>
                             </td>
-                            <td className="px-6 py-5 text-sm font-medium">
-                              {categories.find(c => c.id === p.categoryId)?.name}
+                            <td className={cn("px-5 py-4 text-sm", isDark ? "text-slate-200" : "text-slate-700")}>
+                              {categories.find(c => c.id === p.categoryId)?.name || '—'}
                             </td>
-                            <td className="px-6 py-5">
-                              <div className="flex flex-col items-start gap-1">
+                            <td className="px-5 py-4">
+                              <div className="flex flex-col items-start gap-0.5">
                                 {currentTenant?.type === 'restaurant' ? (
                                   <span className={cn(
-                                    "text-[10px] font-bold uppercase py-1 px-2 rounded-lg",
-                                    p.type === 'insumo' ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : p.type === 'final' ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" : "bg-purple-500/15 text-purple-800 dark:text-purple-300"
+                                    "text-xs font-medium",
+                                    p.type === 'insumo' ? "text-amber-800 dark:text-amber-300" : p.type === 'final' ? "text-emerald-800 dark:text-emerald-300" : "text-purple-800 dark:text-purple-300"
                                   )}>
-                                    {p.type === 'insumo' ? 'Insumo' : p.type === 'final' ? 'Producto Final' : p.type === 'service' ? 'Servicio' : 'General'}
+                                    {p.type === 'insumo' ? 'Insumo' : p.type === 'final' ? 'Producto final' : p.type === 'service' ? 'Servicio' : 'General'}
                                   </span>
                                 ) : (
                                   <span className={cn(
-                                    "text-[10px] font-bold uppercase py-1 px-2 rounded-lg",
-                                    p.type === 'Perecedero' ? "bg-orange-500/15 text-orange-800 dark:text-orange-300" : "bg-blue-500/15 text-blue-800 dark:text-blue-300"
+                                    "text-xs font-medium",
+                                    p.type === 'Perecedero' ? "text-orange-800 dark:text-orange-300" : "text-sky-800 dark:text-sky-300"
                                   )}>
                                     {p.type === 'Perecedero' ? 'Frescos' : 'Secos'}
                                   </span>
                                 )}
                                 {currentTenant?.type === 'pharmacy' && p.requiresPrescription && (
-                                  <span className="text-[10px] font-bold uppercase py-1 px-2 rounded-lg bg-red-500/15 text-red-700 dark:text-red-300 flex items-center gap-1">
-                                    ⚕️ Receta Médica
+                                  <span className="text-xs font-medium text-red-700 dark:text-red-300">
+                                    Receta retenida
                                   </span>
                                 )}
                                 {currentTenant?.type === 'pharmacy' && p.activeIngredient && (
-                                  <span className={cn("text-[9px] font-bold py-1 px-2 rounded-lg border mt-1 max-w-[120px] truncate", isDark ? "bg-white/5 border-white/10 text-slate-300" : "bg-slate-100 border-slate-200 text-slate-700")} title={p.activeIngredient}>
+                                  <span className={cn("text-xs max-w-[140px] truncate", isDark ? "text-slate-300" : "text-slate-600")} title={p.activeIngredient}>
                                     P.A: {p.activeIngredient}
                                   </span>
                                 )}
                               </div>
                             </td>
-                            <td className="px-6 py-5">
+                            <td className="px-5 py-4 text-right tabular-nums">
                               {quickCountMode ? (
-                                <div className="flex items-center gap-2">
-                                  <button onClick={() => handleQuickStockChange(p, -1)} className="p-1.5 rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/20 active:scale-95 transition-all">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button type="button" aria-label={`Restar 1 a ${p.name}`} onClick={() => handleQuickStockChange(p, -1)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/15 transition-colors cursor-pointer">
                                     <Minus size={14} />
                                   </button>
-                                  <span className={cn("font-bold min-w-[28px] text-center", isCritical ? "text-red-600 dark:text-red-400" : "text-brand-gold")}>{p.currentStock}</span>
-                                  <button onClick={() => handleQuickStockChange(p, 1)} className="p-1.5 rounded-lg border border-green-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-green-500/20 active:scale-95 transition-all">
+                                  <span className={cn("font-mono font-semibold min-w-[32px] text-center text-sm", isCritical ? "text-red-700 dark:text-red-400" : "text-amber-800 dark:text-brand-gold")}>{p.currentStock}</span>
+                                  <button type="button" aria-label={`Sumar 1 a ${p.name}`} onClick={() => handleQuickStockChange(p, 1)} className="w-7 h-7 flex items-center justify-center rounded-lg border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors cursor-pointer">
                                     <Plus size={14} />
                                   </button>
-                                  <span className={cn("text-[10px] ml-1 font-medium hidden lg:inline", isDark ? "text-slate-300" : "text-slate-600")}>{p.unit}</span>
+                                  <span className={cn("text-xs ml-0.5 hidden lg:inline", isDark ? "text-slate-300" : "text-slate-600")}>{p.unit}</span>
                                 </div>
                               ) : (
                                 <>
-                                  <span className={cn("font-bold", isCritical ? "text-red-600 dark:text-red-400" : "text-brand-gold")}>{p.currentStock}</span>
-                                  <span className={cn("text-xs ml-1 font-medium", isDark ? "text-slate-300" : "text-slate-600")}>{p.unit}</span>
+                                  <span className={cn("font-mono font-semibold text-sm", isCritical ? "text-red-700 dark:text-red-400" : "text-amber-800 dark:text-brand-gold")}>{p.currentStock}</span>
+                                  <span className={cn("text-xs ml-1", isDark ? "text-slate-300" : "text-slate-600")}>{p.unit}</span>
                                 </>
                               )}
                             </td>
-                            <td className={cn("px-6 py-5 text-sm font-medium", isDark ? "text-slate-300" : "text-slate-600")}>
+                            <td className={cn("px-5 py-4 text-right text-sm font-mono tabular-nums", isDark ? "text-slate-300" : "text-slate-600")}>
                               {p.minStock} {p.unit}
                             </td>
-                            <td className="px-6 py-5">
+                            <td className="px-5 py-4">
                               {isCritical ? (
-                                <div className="flex items-center gap-1.5 text-red-700 dark:text-red-300 px-2.5 py-1 rounded-full bg-red-500/15 w-fit">
-                                  <AlertTriangle size={12} />
-                                  <span className="text-[9px] font-black uppercase tracking-tighter">Reabastecer</span>
-                                </div>
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 dark:text-red-300">
+                                  <AlertTriangle size={14} />
+                                  Reabastecer
+                                </span>
                               ) : (
-                                <div className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300 px-2.5 py-1 rounded-full bg-emerald-500/15 w-fit">
-                                  <CheckCircle2 size={12} />
-                                  <span className="text-[9px] font-black uppercase tracking-tighter">Óptimo</span>
-                                </div>
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                                  <CheckCircle2 size={14} />
+                                  Óptimo
+                                </span>
                               )}
                             </td>
-                            <td className="px-6 py-5 text-right">
-                              <div className="flex items-center justify-end gap-2 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                            <td className="px-5 py-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5 md:opacity-75 md:group-hover:opacity-100 transition-opacity">
                                 <button 
+                                  type="button"
+                                  aria-label={`Ver historial de ${p.name}`}
                                   onClick={() => { setHistoryProduct(p); setShowHistoryModal(true); }}
-                                  className={cn("p-2 rounded-lg transition-colors", isDark ? "text-slate-300 hover:bg-white/10 hover:text-brand-gold" : "text-slate-600 hover:bg-slate-200 hover:text-amber-700")}
+                                  className={cn("p-2 rounded-lg transition-colors cursor-pointer", isDark ? "text-slate-300 hover:bg-white/10 hover:text-brand-gold" : "text-slate-600 hover:bg-slate-200 hover:text-amber-800")}
                                   title="Ver Historial"
                                 >
                                   <History size={16} />
                                 </button>
                                   <button 
+                                    type="button"
+                                    aria-label={isReadOnly ? `Ver detalle de ${p.name}` : `Editar ${p.name}`}
                                     onClick={() => { setEditingProduct(p); setShowProductModal(true); }}
-                                    className={cn("p-2 rounded-lg transition-colors", isDark ? "text-sky-300 hover:bg-sky-500/20 hover:text-white" : "text-blue-700 hover:bg-blue-100 hover:text-blue-900")}
+                                    className={cn("p-2 rounded-lg transition-colors cursor-pointer", isDark ? "text-sky-300 hover:bg-sky-500/20 hover:text-white" : "text-blue-700 hover:bg-blue-100 hover:text-blue-900")}
                                     title={isReadOnly ? "Ver Detalle" : "Editar"}
                                   >
                                     {isReadOnly ? <Eye size={16} /> : <Edit2 size={16} />}
                                   </button>
                                   {!isReadOnly && (
                                     <button 
+                                      type="button"
+                                      aria-label={`Eliminar ${p.name}`}
                                       onClick={() => handleDeleteProduct(p.id)}
-                                      className={cn("p-2 rounded-lg transition-colors", isDark ? "text-slate-300 hover:bg-red-500/20 hover:text-red-400" : "text-slate-600 hover:bg-red-100 hover:text-red-600")}
+                                      className={cn("p-2 rounded-lg transition-colors cursor-pointer", isDark ? "text-slate-300 hover:bg-red-500/20 hover:text-red-400" : "text-slate-600 hover:bg-red-100 hover:text-red-700")}
                                     >
                                       <Trash2 size={16} />
                                     </button>
@@ -4170,10 +4213,42 @@ export default function App() {
                     </table>
                   </div>
                   {filteredProducts.length === 0 && (
-                    <div className="py-20 text-center">
-                      <Search size={40} className="mx-auto mb-4 opacity-20" />
-                      <p className="text-gray-500 font-bold">No se encontraron resultados para tu búsqueda.</p>
-                    </div>
+                    <EmptyState
+                      isDark={isDark}
+                      icon={searchTerm || filterCategory !== 'all' || filterType !== 'all' || filterSupplier !== 'all' ? <Search size={22} /> : <Package size={22} />}
+                      title={
+                        searchTerm || filterCategory !== 'all' || filterType !== 'all' || filterSupplier !== 'all'
+                          ? 'No se encontraron productos con esos filtros'
+                          : 'Tu inventario todavía está vacío'
+                      }
+                      description={
+                        searchTerm || filterCategory !== 'all' || filterType !== 'all' || filterSupplier !== 'all'
+                          ? 'Ajusta la búsqueda o limpia los filtros activos para ver todos los productos.'
+                          : 'Agrega tu primer producto o insumo para llevar el control de stock y costos.'
+                      }
+                      actionLabel={
+                        searchTerm || filterCategory !== 'all' || filterType !== 'all' || filterSupplier !== 'all'
+                          ? 'Limpiar filtros'
+                          : !isReadOnly
+                            ? 'Agregar producto'
+                            : undefined
+                      }
+                      onAction={
+                        searchTerm || filterCategory !== 'all' || filterType !== 'all' || filterSupplier !== 'all'
+                          ? () => {
+                              setSearchTerm('');
+                              setFilterCategory('all');
+                              setFilterType('all');
+                              setFilterSupplier('all');
+                            }
+                          : !isReadOnly
+                            ? () => {
+                                setEditingProduct(null);
+                                setShowProductModal(true);
+                              }
+                            : undefined
+                      }
+                    />
                   )}
                 </div>
               </motion.div>
@@ -4239,9 +4314,9 @@ export default function App() {
                             </div>
                             <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Proveedor Verificado</p>
                           </div>
-                          <div className={cn("pt-4 border-t h-12 flex items-center justify-between", isDark ? "border-white/5" : "border-gray-100")}>
-                            <p className={cn("text-[10px] font-bold uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>Productos Asociados:</p>
-                            <p className="text-xs font-bold">{products.filter(p => p.supplierId === sup.id).length} ítems</p>
+                      <div className={cn("pt-4 border-t h-12 flex items-center justify-between", isDark ? "border-white/5" : "border-slate-100")}>
+                            <p className={cn("text-xs font-medium", isDark ? "text-slate-300" : "text-slate-600")}>Productos asociados</p>
+                            <p className="text-xs font-semibold tabular-nums">{products.filter(p => p.supplierId === sup.id).length} ítems</p>
                           </div>
                         </div>
                       </div>
@@ -4251,28 +4326,46 @@ export default function App() {
                           setSearchTerm(sup.name);
                           setActiveModule('inventory');
                         }}
-                        className={cn("w-full mt-6 py-3 rounded-xl text-xs font-bold uppercase tracking-widest border transition-all cursor-pointer", isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-100 border-gray-200 hover:bg-gray-200")}
+                        className={cn("w-full mt-6 min-h-[42px] py-2.5 rounded-xl text-sm font-semibold border transition-colors cursor-pointer", isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-slate-100 border-slate-200 hover:bg-slate-200")}
                       >
-                        Ver Productos del Proveedor
+                        Ver productos del proveedor
                       </button>
                     </div>
                   ))}
-                  
-                  {/* Add Supplier Placeholder */}
-                  {!isReadOnly && (
-                    <div 
+
+                  {suppliers.length === 0 ? (
+                    <div className="col-span-full rounded-2xl border border-dashed border-slate-300 dark:border-white/15">
+                      <EmptyState
+                        isDark={isDark}
+                        icon={<Truck size={22} />}
+                        title="Aún no tienes proveedores vinculados"
+                        description="Registra tus proveedores habituales para asociarlos a insumos y agilizar pedidos grupales."
+                        actionLabel={!isReadOnly ? 'Vincular primer proveedor' : undefined}
+                        onAction={
+                          !isReadOnly
+                            ? () => {
+                                setEditingSupplier(null);
+                                setShowSupplierModal(true);
+                              }
+                            : undefined
+                        }
+                      />
+                    </div>
+                  ) : !isReadOnly ? (
+                    <button
+                      type="button"
                       onClick={() => { setEditingSupplier(null); setShowSupplierModal(true); }}
                       className={cn(
-                        "p-5 md:p-8 border-2 border-dashed rounded-2xl flex flex-col items-center justify-center gap-4 group cursor-pointer transition-all min-h-[350px]",
-                        isDark ? "border-white/10 hover:border-brand-gold/30 hover:bg-brand-gold/[0.02]" : "border-gray-200 hover:border-brand-gold/50 hover:bg-brand-gold/[0.01]"
+                        "p-5 md:p-8 border-2 border-dashed rounded-2xl flex flex-col items-center justify-center gap-3 group cursor-pointer transition-colors min-h-[300px]",
+                        isDark ? "border-white/15 hover:border-brand-gold/40 hover:bg-brand-gold/[0.03]" : "border-slate-300 hover:border-brand-gold/60 hover:bg-brand-gold/[0.03]"
                       )}
                     >
-                      <div className="w-12 h-12 rounded-full border-2 border-dashed border-gray-500 flex items-center justify-center text-gray-500 group-hover:scale-110 transition-transform">
-                        <Plus size={24} />
+                      <div className="w-12 h-12 rounded-full border-2 border-dashed border-slate-400 flex items-center justify-center text-slate-500 dark:text-slate-300 group-hover:scale-105 transition-transform">
+                        <Plus size={22} />
                       </div>
-                      <p className="font-bold text-gray-500">Vincular Nuevo Proveedor</p>
-                    </div>
-                  )}
+                      <p className={cn("font-semibold text-sm", isDark ? "text-slate-300" : "text-slate-600")}>Vincular nuevo proveedor</p>
+                    </button>
+                  ) : null}
                 </motion.div>
               )
             )}
@@ -4461,51 +4554,51 @@ export default function App() {
                   {/* Vista de Colaboradores - Responsivo */}
                   <div className="space-y-4">
                     {/* Desktop View Table */}
-                    <div className="hidden md:block overflow-x-auto">
+                    <div className="hidden md:block overflow-auto max-h-[65vh] custom-scrollbar">
                       <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="border-b border-slate-200 dark:border-white/10">
-                            <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Usuario</th>
-                            <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Email</th>
-                            <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Último Ingreso</th>
-                            <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Negocio (Tenant)</th>
-                            <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Rol</th>
-                            <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300 text-right">Acciones</th>
+                        <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-brand-blue border-white/10" : "bg-white border-slate-200")}>
+                          <tr>
+                            <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">Usuario</th>
+                            <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">Email</th>
+                            <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">Último ingreso</th>
+                            <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">Negocio</th>
+                            <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">Rol</th>
+                            <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300 text-right">Acciones</th>
                           </tr>
                         </thead>
                         <tbody>
                           {[...users].sort((a,b) => getTimeSafe(b.lastLogin) - getTimeSafe(a.lastLogin)).map(u => (
                             <tr key={u.id} className={cn("border-b border-black/5 hover:bg-black/5 transition-colors", isDark ? "border-white/5 hover:bg-white/5" : "")}>
-                              <td className="py-4 px-4 flex items-center gap-3">
+                              <td className="py-3.5 px-4 flex items-center gap-3">
                                 {u.photoURL ? (
-                                  <img src={u.photoURL} alt={u.displayName} className="w-8 h-8 rounded-full" />
+                                  <img src={u.photoURL} alt={u.displayName} className="w-8 h-8 rounded-full" referrerPolicy="no-referrer" />
                                 ) : (
-                                  <div className="w-8 h-8 rounded-full bg-brand-gold text-brand-blue flex items-center justify-center font-bold text-xs">{u.email.charAt(0).toUpperCase()}</div>
+                                  <div className="w-8 h-8 rounded-full bg-brand-gold text-brand-blue-dark flex items-center justify-center font-bold text-xs">{u.email.charAt(0).toUpperCase()}</div>
                                 )}
-                                <span className="font-bold">{u.displayName || 'Sin Nombre'}</span>
+                                <span className="font-semibold text-sm">{u.displayName || 'Sin nombre'}</span>
                               </td>
-                              <td className="py-4 px-4 text-sm">{u.email}</td>
-                              <td className="py-4 px-4 text-sm text-gray-400 font-mono text-xs">
+                              <td className="py-3.5 px-4 text-sm">{u.email}</td>
+                              <td className={cn("py-3.5 px-4 font-mono tabular-nums text-xs", isDark ? "text-slate-300" : "text-slate-600")}>
                                 {new Date(u.lastLogin).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}
                               </td>
-                              <td className="py-4 px-4 text-sm">
+                              <td className="py-3.5 px-4 text-sm">
                                 {currentUserProfile?.role === 'superadmin' ? (
                                   <select 
                                     value={u.tenantId || ''}
                                     onChange={(e) => assignUserToTenant(u.id, e.target.value)}
                                     className={cn(
-                                      "px-3 py-1.5 rounded-lg border text-xs font-bold focus:outline-none cursor-pointer",
-                                      isDark ? "bg-brand-blue border-white/20 text-white" : "bg-gray-100 border-gray-300 text-gray-800"
+                                      "px-3 py-1.5 rounded-lg border text-xs font-semibold focus:outline-none cursor-pointer",
+                                      isDark ? "bg-brand-blue border-white/20 text-white" : "bg-slate-50 border-slate-300 text-slate-800"
                                     )}
                                   >
-                                    <option value="">Sin Asignar</option>
+                                    <option value="">Sin asignar</option>
                                     {tenants.map(t => (
                                       <option key={t.id} value={t.id}>{t.name}</option>
                                     ))}
                                   </select>
                                 ) : (
-                                  <span className="font-mono text-[10px] bg-brand-gold/20 text-brand-gold px-2 py-1 rounded">
-                                    {tenants.find(t => t.id === u.tenantId)?.name || 'Sin Asignar'}
+                                  <span className={cn("text-xs font-medium", isDark ? "text-brand-gold" : "text-amber-800")}>
+                                    {tenants.find(t => t.id === u.tenantId)?.name || 'Sin asignar'}
                                   </span>
                                 )}
                               </td>
@@ -6793,129 +6886,232 @@ export default function App() {
           onAddCustomer={addCustomer}
           preselectedCustomerId={paymentModalCustomerId}
           preselectedPaymentMethod={paymentModalMethod}
-          onConfirm={async (subSales) => {
-             setIsProcessingPayment(true);
-             try {
-               for (let index = 0; index < subSales.length; index++) {
-                 const subSale = subSales[index];
-                 
-                 const paidTotal = subSale.splits.reduce((acc, s) => acc + s.amount, 0);
-                 let itemsTotal = subSale.items.reduce((acc, i) => acc + ((i.product.price || 0) + (i.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0)) * i.quantity, 0);
-                 const totalLoyaltyDiscount = (subSale.loyaltyDiscounts || []).reduce((acc: number, d: any) => acc + (d.discountAmount || 0), 0);
-                 itemsTotal = Math.max(0, itemsTotal - totalLoyaltyDiscount);
-                 
-                 let finalItems = [...subSale.items];
-                 if (subSale.loyaltyDiscounts && subSale.loyaltyDiscounts.length > 0) {
-                    subSale.loyaltyDiscounts.forEach((d: any) => {
-                       if (d.discountAmount > 0) {
-                          finalItems.push({
-                             product: { id: 'loyalty_discount', name: d.label, categoryId: 'sys', type: 'product', unit: 'u', minStock: 0, currentStock: 0, supplierId: 'sys', price: -d.discountAmount } as any,
-                             quantity: 1
-                          });
-                       } else if (d.label.includes('Gratis')) {
-                          finalItems.push({
-                             product: { id: 'loyalty_reward', name: d.label, categoryId: 'sys', type: 'product', unit: 'u', minStock: 0, currentStock: 0, supplierId: 'sys', price: 0 } as any,
-                             quantity: 1
-                          });
-                       }
-                    });
-                 }
-                 let netAmount = itemsTotal;
-                 
-                 if (paidTotal !== itemsTotal && itemsTotal > 0) {
-                     finalItems = [{
-                        product: { id: 'partial', name: 'Pago Parcial', categoryId: 'sys', type: 'product', unit: 'u', minStock: 0, currentStock: 0, supplierId: 'sys', price: paidTotal } as any,
-                        quantity: 1
-                     }];
-                     netAmount = paidTotal;
-                 }
+          onConfirm={(subSales, options) => {
+             const shouldPrint = Boolean(options?.printReceipt);
+             const startingTicketNumber = ticketNumber;
+             const cartSnapshot = cart.map(item => ({
+               ...item,
+               modifiers: item.modifiers ? item.modifiers.map(m => ({ ...m })) : undefined
+             }));
+             const productsSnapshot = products;
+             const customersSnapshot = customers;
+             const pendingOrdersSnapshot = [...pendingMergedOrders];
+             const userProfileSnapshot = currentUserProfile;
+             const saleDateIso = new Date().toISOString();
 
-                 const totalAmount = netAmount;
-                  const realNetAmount = totalAmount / (1 + (storeSettings.taxPercentage / 100));
-                  const taxAmount = totalAmount - realNetAmount; 
-                 // Wait! The old code did netAmount = cartTotal, and totalAmount = netAmount + taxAmount. So total = cartTotal * 1.19
-                 // Wait, is it? 
+             const preparedSales = subSales.map((subSale, index) => {
+               const paidTotal = subSale.splits.reduce((acc, s) => acc + s.amount, 0);
+               let itemsTotal = subSale.items.reduce((acc, i) => acc + ((i.product.price || 0) + (i.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0)) * i.quantity, 0);
+               const totalLoyaltyDiscount = (subSale.loyaltyDiscounts || []).reduce((acc: number, d: any) => acc + (d.discountAmount || 0), 0);
+               itemsTotal = Math.max(0, itemsTotal - totalLoyaltyDiscount);
 
-                 const newTicketId = `sale_${Date.now()}_${index}`;
-
-                 const creditSplits = subSale.splits.filter(s => s.method === 'Crédito Cliente');
-                 // Update customer loyalty progress
-                 if (subSale.customerData?.documentId && subSale.customerData.documentId.trim() !== '') {
-                    const cust = customers.find(c => c.documentId === subSale.customerData?.documentId);
-                    if (cust) {
-                       let updatedLoyalty = { ...cust.loyaltyProgress };
-                       let needsUpdate = false;
-                       
-                       loyaltyCampaigns.filter(c => c.isActive).forEach(campaign => {
-                          const cartItemsCount = subSale.items.filter(i => i.product.id === campaign.targetProductId).reduce((sum, i) => sum + i.quantity, 0);
-                          if (cartItemsCount > 0) {
-                             const previousProgress = updatedLoyalty[campaign.id] || 0;
-                             const totalCount = previousProgress + cartItemsCount;
-                             updatedLoyalty[campaign.id] = totalCount % campaign.requiredQuantity;
-                             needsUpdate = true;
-                          }
-                       });
-                       
-                       if (needsUpdate) {
-                          await updateCustomer({
-                             ...cust,
-                             loyaltyProgress: updatedLoyalty
-                          });
-                       }
-                    }
-                 }
-                 
-                 for (const split of creditSplits) {
-                   if (subSale.customerData?.documentId) { 
-                      const cust = customers.find(c => c.documentId === subSale.customerData.documentId);
-                      if (cust) {
-                        await updateCustomer({
-                           ...cust,
-                           creditBalance: (cust.creditBalance || 0) + split.amount
-                        });
-                      }
+               let finalItems = [...subSale.items];
+               if (subSale.loyaltyDiscounts && subSale.loyaltyDiscounts.length > 0) {
+                 subSale.loyaltyDiscounts.forEach((d: any) => {
+                   if (d.discountAmount > 0) {
+                     finalItems.push({
+                       product: { id: 'loyalty_discount', name: d.label, categoryId: 'sys', type: 'product', unit: 'u', minStock: 0, currentStock: 0, supplierId: 'sys', price: -d.discountAmount } as any,
+                       quantity: 1
+                     });
+                   } else if (d.label.includes('Gratis')) {
+                     finalItems.push({
+                       product: { id: 'loyalty_reward', name: d.label, categoryId: 'sys', type: 'product', unit: 'u', minStock: 0, currentStock: 0, supplierId: 'sys', price: 0 } as any,
+                       quantity: 1
+                     });
                    }
-                 }
+                 });
+               }
+               let netAmount = itemsTotal;
 
-                 await processSaleTransaction({
-                   id: newTicketId,
-                   date: new Date().toISOString(),
-                   items: finalItems.map(i => {
-                     const unitPrice = (i.product.price || 0) + (i.modifiers?.reduce((acc, m) => acc + (m.priceModifier || 0), 0) || 0);
-                     const plusModifiers = i.modifiers && i.modifiers.length > 0
-                       ? ` (${i.modifiers.map(m => m.optionName).join(', ')})`
-                       : '';
-                     return {
+               if (paidTotal !== itemsTotal && itemsTotal > 0) {
+                 finalItems = [{
+                   product: { id: 'partial', name: 'Pago Parcial', categoryId: 'sys', type: 'product', unit: 'u', minStock: 0, currentStock: 0, supplierId: 'sys', price: paidTotal } as any,
+                   quantity: 1
+                 }];
+                 netAmount = paidTotal;
+               }
+
+               const totalAmount = netAmount;
+               const realNetAmount = totalAmount / (1 + (storeSettings.taxPercentage / 100));
+               const taxAmount = totalAmount - realNetAmount;
+               const newTicketId = `sale_${Date.now()}_${index}`;
+               const saleTicketNo = startingTicketNumber + index;
+
+               return {
+                 subSale,
+                 index,
+                 paidTotal,
+                 itemsTotal,
+                 finalItems,
+                 totalAmount,
+                 realNetAmount,
+                 taxAmount,
+                 newTicketId,
+                 saleTicketNo
+               };
+             });
+
+             const last = subSales[subSales.length - 1];
+             const receiptItemsSnapshot = subSales.length === 1 ? preparedSales[0].finalItems : cartSnapshot;
+             const receiptTotalSnapshot = preparedSales.reduce((acc, s) => acc + s.totalAmount, 0);
+             const receiptTipSnapshot = subSales.reduce((acc, s) => acc + (s.tipAmount || 0), 0);
+             const receiptBillingType = last?.billingType || 'boleta';
+             const receiptPaymentMethod = Array.from(new Set(subSales.flatMap(s => s.splits.map(sp => sp.method)))).join(', ') || paymentMethodsList[0];
+             const receiptCustomerData = (last?.customerData || { taxId: '', name: '', address: '', activity: '', email: '' }) as {
+               taxId?: string; name?: string; address?: string; activity?: string; email?: string; documentId?: string;
+             };
+
+             if (shouldPrint) {
+               setLastReceiptSnapshot({
+                 items: receiptItemsSnapshot,
+                 total: receiptTotalSnapshot,
+                 tipAmount: receiptTipSnapshot,
+                 billingType: receiptBillingType,
+                 paymentMethod: receiptPaymentMethod,
+                 ticketNumber: startingTicketNumber,
+                 date: saleDateIso,
+                 customerData: receiptCustomerData
+               });
+             }
+
+             // Instant optimistic UI updates so cashier is ready immediately
+             if (last) {
+               setBillingType(last.billingType || 'boleta');
+               setPaymentMethod(last.splits[0]?.method || paymentMethodsList[0]);
+               setCustomerData({
+                 taxId: receiptCustomerData.taxId || receiptCustomerData.documentId || '',
+                 name: receiptCustomerData.name || '',
+                 address: receiptCustomerData.address || '',
+                 activity: receiptCustomerData.activity || '',
+                 email: receiptCustomerData.email || ''
+               });
+             }
+             setShowPaymentModal(false);
+             setPaymentModalMethod(null);
+             setPaymentModalCustomerId(null);
+             setCart([]);
+             setTipAmount(0);
+             if (pendingOrdersSnapshot.length > 0) {
+               setPendingMergedOrders([]);
+             }
+             setTicketNumber(prev => Math.max(prev, startingTicketNumber) + subSales.length);
+             void openCashDrawer();
+
+             const ticketLabel = String(startingTicketNumber).padStart(5, '0');
+             if (!shouldPrint) {
+               appToast(`Venta #${ticketLabel} cobrada`, 'success');
+             } else {
+               const resolvedCashierPrinter =
+                 storeSettings?.printSettings?.cashierPrinterName?.trim() ||
+                 storeSettings?.printSettings?.printerMapping?.cashier?.trim();
+               const canSilentPrint = Boolean(
+                 resolvedCashierPrinter &&
+                 isModuleEnabled('printers') &&
+                 (isCloudPrintServer || printerStatus === 'connected' || isQzActive())
+               );
+
+               if (canSilentPrint && resolvedCashierPrinter) {
+                 appToast(`Imprimiendo boleta #${ticketLabel}...`, 'info');
+                 const receiptJob: PrintJob = {
+                   id: `pj_${Date.now()}_pos_receipt_${Math.random().toString(36).substring(2, 7)}`,
+                   type: 'receipt',
+                   printers: [resolvedCashierPrinter],
+                   payload: {
+                     order: {
+                       id: preparedSales[0].newTicketId,
+                       orderNumber: startingTicketNumber,
+                       tableId: 'pos',
+                       status: 'paid',
+                       waiterId: userProfileSnapshot?.id || 'pos',
+                       createdAt: saleDateIso,
+                       updatedAt: saleDateIso,
+                       items: receiptItemsSnapshot.map(i => ({
+                         productId: i.product.id,
+                         name: i.product.name,
+                         quantity: i.quantity,
+                         price: (i.product.price || 0) + (i.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0),
+                         modifiers: i.modifiers
+                       }))
+                     } as Order,
+                     tableName: 'Caja / Mostrador',
+                     area: 'Boleta',
+                     printerName: resolvedCashierPrinter,
+                     items: receiptItemsSnapshot.map(i => ({
                        productId: i.product.id,
-                       name: `${i.product.name}${plusModifiers}`,
+                       name: i.product.name,
                        quantity: i.quantity,
-                       price: unitPrice
-                     };
-                   }),
-                   netAmount: realNetAmount,
-                    taxAmount,
-                    totalAmount,
-                   paymentMethod: subSale.splits[0].method,
-                   payments: subSale.splits,
-                   companyAgreementId: subSale.splits.find(s => s.companyAgreementId)?.companyAgreementId,
-                   ticketNumber: ticketNumber + index,
-                   userId: currentUserProfile?.id,
-                   userName: currentUserProfile?.displayName || currentUserProfile?.email,
-                   tipAmount: subSale.tipAmount || 0,
-                   documentType: subSale.billingType,
-                   ...((subSale.billingType === 'factura' || subSale.customerData?.name) ? { customerData: subSale.customerData } : {})
-                 }, finalItems, products, index === 0 ? pendingMergedOrders : undefined);
-                 if (index === 0 && pendingMergedOrders.length > 0) {
-                   setPendingMergedOrders([]);
-                 }
+                       price: (i.product.price || 0) + (i.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0),
+                       modifiers: i.modifiers
+                     }))
+                   },
+                   status: 'pending',
+                   createdAt: saleDateIso
+                 };
+                 void printJobSilently(receiptJob).then(ok => {
+                   if (!ok) {
+                     setShowPrintModal(true);
+                   }
+                 });
+               } else {
+                 setShowPrintModal(true);
+               }
+             }
 
-                 if (isModuleEnabled('agreements')) {
-                   const agreementSplits = subSale.splits.filter(s => Boolean(s.companyAgreementId));
-                   if (agreementSplits.length > 0) {
-                     const nonAgreementPaid = subSale.splits
-                       .filter(s => !s.companyAgreementId)
-                       .reduce((sum, s) => sum + (s.amount || 0), 0);
-                     const agItems = (paidTotal !== itemsTotal ? subSale.items : finalItems).map(i => {
+             // Persist sale, stock deduction, customer updates & agreements in background
+             setIsProcessingPayment(true);
+             void (async () => {
+               try {
+                 const customerUpdates = new Map<string, (typeof customersSnapshot)[number]>();
+                 const getWorkingCustomer = (docId: string) => {
+                   const existing = customersSnapshot.find(c => c.documentId === docId);
+                   if (!existing) return null;
+                   if (!customerUpdates.has(existing.id)) {
+                     customerUpdates.set(existing.id, {
+                       ...existing,
+                       loyaltyProgress: { ...(existing.loyaltyProgress || {}) }
+                     });
+                   }
+                   return customerUpdates.get(existing.id)!;
+                 };
+
+                 const agreementPromises: Promise<unknown>[] = [];
+
+                 for (const item of preparedSales) {
+                   const { subSale, index, paidTotal, itemsTotal, finalItems, totalAmount, realNetAmount, taxAmount, newTicketId, saleTicketNo } = item;
+
+                   if (subSale.customerData?.documentId && subSale.customerData.documentId.trim() !== '') {
+                     const cust = getWorkingCustomer(subSale.customerData.documentId);
+                     if (cust) {
+                       const updatedLoyalty = { ...(cust.loyaltyProgress || {}) };
+                       let loyaltyChanged = false;
+                       loyaltyCampaigns.filter(c => c.isActive).forEach(campaign => {
+                         const cartItemsCount = subSale.items.filter(i => i.product.id === campaign.targetProductId).reduce((sum, i) => sum + i.quantity, 0);
+                         if (cartItemsCount > 0) {
+                           const previousProgress = updatedLoyalty[campaign.id] || 0;
+                           updatedLoyalty[campaign.id] = (previousProgress + cartItemsCount) % campaign.requiredQuantity;
+                           loyaltyChanged = true;
+                         }
+                       });
+                       if (loyaltyChanged) {
+                         cust.loyaltyProgress = updatedLoyalty;
+                       }
+                     }
+                   }
+
+                   const creditSplits = subSale.splits.filter(s => s.method === 'Crédito Cliente');
+                   for (const split of creditSplits) {
+                     if (subSale.customerData?.documentId) {
+                       const cust = getWorkingCustomer(subSale.customerData.documentId);
+                       if (cust) {
+                         cust.creditBalance = (cust.creditBalance || 0) + split.amount;
+                       }
+                     }
+                   }
+
+                   await processSaleTransaction({
+                     id: newTicketId,
+                     date: saleDateIso,
+                     items: finalItems.map(i => {
                        const unitPrice = (i.product.price || 0) + (i.modifiers?.reduce((acc, m) => acc + (m.priceModifier || 0), 0) || 0);
                        const plusModifiers = i.modifiers && i.modifiers.length > 0
                          ? ` (${i.modifiers.map(m => m.optionName).join(', ')})`
@@ -6926,217 +7122,284 @@ export default function App() {
                          quantity: i.quantity,
                          price: unitPrice
                        };
-                     });
-                     for (let agIdx = 0; agIdx < agreementSplits.length; agIdx++) {
-                       const agSplit = agreementSplits[agIdx];
-                       const agObj = companyAgreements.find(a => a.id === agSplit.companyAgreementId);
-                       const vCount = agSplit.voucherCount;
-                       const vVal = agSplit.voucherValue ?? agObj?.voucherValue;
-                       const vCovered = (vCount && vCount > 0 && vVal && vVal > 0) ? Math.min(totalAmount, vCount * vVal) : undefined;
-                       await addAgreementTransaction({
-                         id: `agtx_${Date.now()}_${index}_${agIdx}`,
-                         agreementId: agSplit.companyAgreementId!,
-                         date: new Date().toISOString(),
-                         type: 'charge',
-                         source: 'pos',
-                         saleId: newTicketId,
-                         ticketNumber: ticketNumber + index,
-                         employeeName: agSplit.referenceCode,
-                         notes: `Venta POS Ticket #${ticketNumber + index}`,
-                         items: agItems,
-                         grossAmount: totalAmount,
-                         ...(vCount !== undefined ? { voucherCount: vCount } : {}),
-                         ...(vVal !== undefined ? { voucherValue: vVal } : {}),
-                         ...(vCovered !== undefined ? { voucherCoveredAmount: vCovered } : {}),
-                         ...(nonAgreementPaid > 0 && agIdx === 0 ? { excessPaidByCustomer: nonAgreementPaid } : {}),
-                         netAgreementAmount: agSplit.amount,
-                         createdBy: currentUserProfile?.id,
-                         createdByName: currentUserProfile?.displayName || currentUserProfile?.email
+                     }),
+                     netAmount: realNetAmount,
+                     taxAmount,
+                     totalAmount,
+                     paymentMethod: subSale.splits[0].method,
+                     payments: subSale.splits,
+                     companyAgreementId: subSale.splits.find(s => s.companyAgreementId)?.companyAgreementId,
+                     ticketNumber: saleTicketNo,
+                     userId: userProfileSnapshot?.id,
+                     userName: userProfileSnapshot?.displayName || userProfileSnapshot?.email,
+                     tipAmount: subSale.tipAmount || 0,
+                     documentType: subSale.billingType,
+                     ...((subSale.billingType === 'factura' || subSale.customerData?.name) ? { customerData: subSale.customerData } : {})
+                   }, finalItems, productsSnapshot, index === 0 ? pendingOrdersSnapshot : undefined);
+
+                   if (isModuleEnabled('agreements')) {
+                     const agreementSplits = subSale.splits.filter(s => Boolean(s.companyAgreementId));
+                     if (agreementSplits.length > 0) {
+                       const nonAgreementPaid = subSale.splits
+                         .filter(s => !s.companyAgreementId)
+                         .reduce((sum, s) => sum + (s.amount || 0), 0);
+                       const agItems = (paidTotal !== itemsTotal ? subSale.items : finalItems).map(i => {
+                         const unitPrice = (i.product.price || 0) + (i.modifiers?.reduce((acc, m) => acc + (m.priceModifier || 0), 0) || 0);
+                         const plusModifiers = i.modifiers && i.modifiers.length > 0
+                           ? ` (${i.modifiers.map(m => m.optionName).join(', ')})`
+                           : '';
+                         return {
+                           productId: i.product.id,
+                           name: `${i.product.name}${plusModifiers}`,
+                           quantity: i.quantity,
+                           price: unitPrice
+                         };
+                       });
+                       agreementSplits.forEach((agSplit, agIdx) => {
+                         const agObj = companyAgreements.find(a => a.id === agSplit.companyAgreementId);
+                         const vCount = agSplit.voucherCount;
+                         const vVal = agSplit.voucherValue ?? agObj?.voucherValue;
+                         const vCovered = (vCount && vCount > 0 && vVal && vVal > 0) ? Math.min(totalAmount, vCount * vVal) : undefined;
+                         agreementPromises.push(addAgreementTransaction({
+                           id: `agtx_${Date.now()}_${index}_${agIdx}`,
+                           agreementId: agSplit.companyAgreementId!,
+                           date: saleDateIso,
+                           type: 'charge',
+                           source: 'pos',
+                           saleId: newTicketId,
+                           ticketNumber: saleTicketNo,
+                           employeeName: agSplit.referenceCode,
+                           notes: `Venta POS Ticket #${saleTicketNo}`,
+                           items: agItems,
+                           grossAmount: totalAmount,
+                           ...(vCount !== undefined ? { voucherCount: vCount } : {}),
+                           ...(vVal !== undefined ? { voucherValue: vVal } : {}),
+                           ...(vCovered !== undefined ? { voucherCoveredAmount: vCovered } : {}),
+                           ...(nonAgreementPaid > 0 && agIdx === 0 ? { excessPaidByCustomer: nonAgreementPaid } : {}),
+                           netAgreementAmount: agSplit.amount,
+                           createdBy: userProfileSnapshot?.id,
+                           createdByName: userProfileSnapshot?.displayName || userProfileSnapshot?.email
+                         }));
                        });
                      }
                    }
                  }
-               }
 
-               const last = subSales[subSales.length-1];
-               if (last) {
-                 setTipAmount(last.tipAmount || 0);
-                 setBillingType(last.billingType || 'boleta');
-                 setPaymentMethod(last.splits[0]?.method || paymentMethodsList[0]);
-                 setCustomerData(last.customerData as any);
+                 const customerPromises = Array.from(customerUpdates.values()).map(c => updateCustomer(c));
+                 if (customerPromises.length > 0 || agreementPromises.length > 0) {
+                   await Promise.all([...customerPromises, ...agreementPromises]);
+                 }
+               } catch (err) {
+                 console.error('Payment processing failed:', err);
+                 appToast(`No se pudo guardar la venta #${ticketLabel}. Verifique conexión.`, 'error');
+               } finally {
+                 setIsProcessingPayment(false);
                }
-               
-               // Clear table cart if it was a table!
-               // Usually App.tsx clears it when processSaleTransaction succeeds, but we loop.
-               // processSaleTransaction in App.tsx clears the cart internally!
-               
-               setShowPaymentModal(false);
-               setPaymentModalMethod(null);
-               setShowPrintModal(true);
-               openCashDrawer();
-             } catch(err) {
-               console.error('Payment processing failed:', err);
-               setDialogState({
-                 isOpen: true,
-                 type: 'error',
-                 title: 'Error Procesando',
-                 message: 'No se pudo procesar la venta. Verifique conexión.'
-               });
-             } finally {
-               setIsProcessingPayment(false);
-             }
+             })();
           }}
         />
       </AnimatePresence>
       </Suspense>
 
       <AnimatePresence>
-        {showPrintModal && (
-          <div className="fixed inset-0 z-[70] flex items-center justify-center p-6">
-            <motion.div 
-              initial={{ opacity: 0 }} 
-              animate={{ opacity: 1 }} 
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-brand-blue-dark/95 backdrop-blur-md"
-            />
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className={cn(
-                "relative w-full max-w-sm p-8 flex flex-col items-center text-center",
-                isDark ? "text-white" : "text-white"
-              )}
-            >
-              <div className="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mb-6 shadow-xl shadow-green-500/20">
-                <CheckCircle2 size={40} className="text-white" />
-              </div>
-              <h3 className="font-display font-bold text-3xl mb-2">Pago Exitoso</h3>
-              <p className="opacity-70 mb-8">El comprobante se ha generado correctamente.</p>
-              
-              {/* Receipt Preview */}
-              <div 
-                className="receipt-print-area bg-white text-black p-6 rounded-t-lg border-b border-dashed border-gray-300 relative shadow-2xl mb-8 mx-auto"
-                style={{
-                  width: (storeSettings.printSettings?.cashierPaperSize || storeSettings.printSettings?.paperSize) === '80mm' ? '300px' : '220px',
-                  maxWidth: '100%',
-                  paddingTop: storeSettings.printSettings?.receiptMarginTop !== undefined ? `${storeSettings.printSettings.receiptMarginTop}px` : undefined,
-                  paddingBottom: storeSettings.printSettings?.receiptMarginBottom !== undefined ? `${storeSettings.printSettings.receiptMarginBottom}px` : undefined,
-                  paddingLeft: storeSettings.printSettings?.receiptMarginLeft !== undefined ? `${storeSettings.printSettings.receiptMarginLeft}px` : undefined,
-                  paddingRight: storeSettings.printSettings?.receiptMarginRight !== undefined ? `${storeSettings.printSettings.receiptMarginRight}px` : undefined,
-                }}
-              >
-                <div className="no-print absolute -left-3 -bottom-3 w-6 h-6 bg-brand-blue-dark/95 rounded-full" />
-                <div className="no-print absolute -right-3 -bottom-3 w-6 h-6 bg-brand-blue-dark/95 rounded-full" />
-                
-                {(storeSettings.printSettings?.receiptBlocks || ['logo', 'header', 'meta', 'items', 'totals', 'tip', 'footer']).map((block) => {
-                  switch (block) {
-                    case 'logo':
-                      return <div key="logo" className="flex justify-center mb-2"><div className="w-12 h-12 bg-black/10 rounded-full flex items-center justify-center font-bold text-xs">LOGO</div></div>;
-                    case 'header':
-                      return (
-                        <div key="header" className="mb-4 text-center">
-                          <h4 className="font-black text-xl leading-tight">{storeSettings.printSettings?.receiptHeaderText || storeSettings.legalName || 'MINIMARKET'}</h4>
-                          {storeSettings.taxActivity && <p className="text-xs text-black/70 leading-tight mt-1">{storeSettings.taxActivity}</p>}
-                          {storeSettings.legalAddress && <p className="text-xs text-black/70 leading-tight">{storeSettings.legalAddress}</p>}
-                          {storeSettings.taxId && <p className="text-xs font-bold mt-1">RUT: {storeSettings.taxId}</p>}
-                        </div>
-                      );
-                    case 'meta':
-                      return (
-                        <div key="meta" className="text-xs text-gray-500 mb-6 pb-4 border-b border-gray-200">
-                          <p className="font-bold text-black uppercase mb-1">{billingType === 'factura' ? 'Factura Electrónica' : billingType === 'exenta' ? 'Documento Exento' : 'Boleta Electrónica'} #{String(ticketNumber).padStart(5, '0')}</p>
-                          <p>{new Date().toLocaleString('es-CL')}</p>
-                          {billingType === 'factura' && customerData.taxId && (
-                            <div className="mt-3 p-2 bg-gray-50 border border-gray-200 text-left rounded">
-                              <p className="font-bold text-[10px] uppercase text-gray-400 mb-1">Cliente</p>
-                              <p className="font-bold text-black leading-tight">{customerData.name}</p>
-                              <p>RUT: {customerData.taxId}</p>
-                              {customerData.activity && <p className="truncate">{customerData.activity}</p>}
-                              {customerData.address && <p className="truncate">{customerData.address}</p>}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    case 'items':
-                      return (
-                        <div key="items" className="space-y-3 mb-6">
-                          {cart.map((item, idx) => (
-                            <div key={idx} className="flex justify-between text-sm">
-                              <span className="font-medium">{item.quantity}x {item.product.name}</span>
-                              <span>${((item.product.price || 0) * item.quantity).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                            </div>
-                          ))}
-                        </div>
-                      );
-                    case 'totals':
-                      return (
-                        <div key="totals" className="mb-4">
-                          {(storeSettings.printSettings?.receiptShowTaxDetails ?? true) && (
-                            <>
-                              <div className="border-t border-gray-200 pt-4 flex justify-between text-sm">
-                                <span className="text-gray-500 font-medium">Neto</span>
-                                <span>${(cartTotal / (1 + (storeSettings.taxPercentage / 100))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                              </div>
-                              <div className="flex justify-between text-sm mb-2">
-                                <span className="text-gray-500 font-medium">IVA ({storeSettings.taxPercentage}%)</span>
-                                <span>${(cartTotal * (1 - 1 / (1 + (storeSettings.taxPercentage / 100)))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                              </div>
-                            </>
-                          )}
-                          <div className={cn("border-t border-gray-200 pt-2 flex justify-between font-bold text-lg mb-2", !(storeSettings.printSettings?.receiptShowTaxDetails ?? true) && "pt-4")}>
-                            <span>TOTAL</span>
-                            <span>${cartTotal.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                          </div>
-                          <p className="text-xs text-gray-400 capitalize">Pago: {paymentMethod === 'cash' ? 'Efectivo' : paymentMethod === 'card' ? 'Tarjeta' : paymentMethod}</p>
-                        </div>
-                      );
-                    case 'tip':
-                      if (!(storeSettings.printSettings?.receiptShowSuggestedTip ?? true)) return null;
-                      return (
-                        <div key="tip" className="mb-4 text-center border-y border-dashed border-gray-300 py-2">
-                          <p className="text-xs font-bold mb-1">Propina Sugerida (10%)</p>
-                          <p className="font-black">${(cartTotal * 0.1).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
-                        </div>
-                      );
-                    case 'footer':
-                      return <p key="footer" className="text-xs text-center italic opacity-80 mt-4">{storeSettings.printSettings?.receiptFooterText || '¡Gracias por su compra!'}</p>;
-                    default: return null;
-                  }
-                })}
-              </div>
+        {showPrintModal && (() => {
+          const receipt = lastReceiptSnapshot || {
+            items: cart,
+            total: cartTotal,
+            tipAmount,
+            billingType,
+            paymentMethod,
+            ticketNumber,
+            date: new Date().toISOString(),
+            customerData: customerData as { taxId?: string; name?: string; address?: string; activity?: string; email?: string; documentId?: string }
+          };
+          const decimals = (window as any).appCurrencyDecimals ?? 0;
+          const fmt = (n: number) => n.toLocaleString('es-CL', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+          const custTaxId = receipt.customerData?.taxId || receipt.customerData?.documentId || '';
+          const receiptWidth = (storeSettings.printSettings?.cashierPaperSize || storeSettings.printSettings?.paperSize) === '80mm' ? '300px' : '220px';
 
-              <div className="flex gap-4 w-full">
-                <button 
-                  onClick={() => {
-                    // Update stock using API or directly
-                    // Then clear cart
-                    setTicketNumber(prev => prev + 1);
-                    setCart([]);
-                    setTipAmount(0);
-                    setShowPrintModal(false);
-                  }}
-                  className="flex-1 py-4 bg-white/10 hover:bg-white/20 rounded-xl font-bold transition-all text-white backdrop-blur-sm"
-                >
-                  Cerrar
-                </button>
-                <button 
-                  onClick={() => {
-                    window.print();
-                    setTicketNumber(prev => prev + 1);
-                    setCart([]);
-                    setTipAmount(0);
-                    setShowPrintModal(false);
-                  }}
-                  className="flex-[2] py-4 bg-white text-black rounded-xl font-bold shadow-xl shadow-white/10 hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2"
-                >
-                  <Printer size={20} />
-                  Imprimir Boleta
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
+          return (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6">
+              <motion.div 
+                initial={{ opacity: 0 }} 
+                animate={{ opacity: 1 }} 
+                exit={{ opacity: 0 }}
+                onClick={() => {
+                  setShowPrintModal(false);
+                  setLastReceiptSnapshot(null);
+                }}
+                className="no-print absolute inset-0 bg-brand-blue-dark/90 backdrop-blur-md"
+              />
+              <motion.div 
+                initial={{ scale: 0.94, opacity: 0, y: 12 }}
+                animate={{ scale: 1, opacity: 1, y: 0 }}
+                exit={{ scale: 0.94, opacity: 0, y: 12 }}
+                transition={{ duration: 0.16 }}
+                className={cn(
+                  "receipt-print-modal-shell relative w-full max-w-md max-h-[92vh] rounded-3xl shadow-2xl border flex flex-col overflow-hidden",
+                  isDark ? "bg-brand-blue border-white/10 text-white" : "bg-white border-slate-200 text-slate-900"
+                )}
+              >
+                {/* Compact Pinned Header */}
+                <div className={cn(
+                  "no-print shrink-0 px-5 py-4 border-b flex items-center justify-between gap-3",
+                  isDark ? "border-white/10 bg-brand-blue-dark/50" : "border-slate-100 bg-slate-50"
+                )}>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/20">
+                      <CheckCircle2 size={22} className="text-white" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-display font-bold text-lg leading-tight truncate">Pago Exitoso</h3>
+                      <p className={cn("text-xs font-mono tabular-nums truncate", isDark ? "text-slate-300" : "text-slate-600")}>
+                        {receipt.billingType === 'factura' ? 'Factura' : receipt.billingType === 'exenta' ? 'Doc. Exento' : 'Boleta'} #{String(receipt.ticketNumber).padStart(5, '0')} · ${fmt(receipt.total)}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowPrintModal(false);
+                      setLastReceiptSnapshot(null);
+                    }}
+                    aria-label="Cerrar ventana"
+                    className={cn("p-2 rounded-full transition-colors cursor-pointer shrink-0", isDark ? "hover:bg-white/10 text-slate-300" : "hover:bg-slate-200 text-slate-600")}
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
+                
+                {/* Scrollable Receipt Area */}
+                <div className={cn(
+                  "receipt-print-scroll-wrapper flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5",
+                  isDark ? "bg-slate-950/40" : "bg-slate-100/90"
+                )}>
+                  <div 
+                    className="receipt-print-area bg-white text-black p-5 rounded-lg border border-dashed border-gray-300 shadow-lg mx-auto"
+                    style={{
+                      width: receiptWidth,
+                      maxWidth: '100%',
+                      paddingTop: storeSettings.printSettings?.receiptMarginTop !== undefined ? `${storeSettings.printSettings.receiptMarginTop}px` : undefined,
+                      paddingBottom: storeSettings.printSettings?.receiptMarginBottom !== undefined ? `${storeSettings.printSettings.receiptMarginBottom}px` : undefined,
+                      paddingLeft: storeSettings.printSettings?.receiptMarginLeft !== undefined ? `${storeSettings.printSettings.receiptMarginLeft}px` : undefined,
+                      paddingRight: storeSettings.printSettings?.receiptMarginRight !== undefined ? `${storeSettings.printSettings.receiptMarginRight}px` : undefined,
+                    }}
+                  >
+                    {(storeSettings.printSettings?.receiptBlocks || ['logo', 'header', 'meta', 'items', 'totals', 'tip', 'footer']).map((block) => {
+                      switch (block) {
+                        case 'logo':
+                          return <div key="logo" className="flex justify-center mb-2"><div className="w-12 h-12 bg-black/10 rounded-full flex items-center justify-center font-bold text-xs">LOGO</div></div>;
+                        case 'header':
+                          return (
+                            <div key="header" className="mb-4 text-center">
+                              <h4 className="font-black text-xl leading-tight">{storeSettings.printSettings?.receiptHeaderText || storeSettings.legalName || 'MINIMARKET'}</h4>
+                              {storeSettings.taxActivity && <p className="text-xs text-black/70 leading-tight mt-1">{storeSettings.taxActivity}</p>}
+                              {storeSettings.legalAddress && <p className="text-xs text-black/70 leading-tight">{storeSettings.legalAddress}</p>}
+                              {storeSettings.taxId && <p className="text-xs font-bold mt-1">RUT: {storeSettings.taxId}</p>}
+                            </div>
+                          );
+                        case 'meta':
+                          return (
+                            <div key="meta" className="text-xs text-gray-600 mb-4 pb-3 border-b border-gray-200">
+                              <p className="font-bold text-black uppercase mb-1">{receipt.billingType === 'factura' ? 'Factura Electrónica' : receipt.billingType === 'exenta' ? 'Documento Exento' : 'Boleta Electrónica'} #{String(receipt.ticketNumber).padStart(5, '0')}</p>
+                              <p>{new Date(receipt.date).toLocaleString('es-CL')}</p>
+                              {receipt.billingType === 'factura' && custTaxId && (
+                                <div className="mt-2.5 p-2 bg-gray-50 border border-gray-200 text-left rounded">
+                                  <p className="font-bold text-[10px] uppercase text-gray-500 mb-1">Cliente</p>
+                                  <p className="font-bold text-black leading-tight">{receipt.customerData.name}</p>
+                                  <p>RUT: {custTaxId}</p>
+                                  {receipt.customerData.activity && <p className="truncate">{receipt.customerData.activity}</p>}
+                                  {receipt.customerData.address && <p className="truncate">{receipt.customerData.address}</p>}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        case 'items':
+                          return (
+                            <div key="items" className="space-y-2 mb-4">
+                              {receipt.items.map((item, idx) => {
+                                const unitPrice = (item.product.price || 0) + (item.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0);
+                                const modsLabel = item.modifiers && item.modifiers.length > 0
+                                  ? ` (${item.modifiers.map(m => m.optionName).join(', ')})`
+                                  : '';
+                                return (
+                                  <div key={idx} className="flex justify-between gap-2 text-xs leading-snug text-left">
+                                    <span className="font-medium break-words">{item.quantity}x {item.product.name}{modsLabel}</span>
+                                    <span className="font-mono tabular-nums shrink-0">${fmt(unitPrice * item.quantity)}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        case 'totals':
+                          return (
+                            <div key="totals" className="mb-3">
+                              {(storeSettings.printSettings?.receiptShowTaxDetails ?? true) && (
+                                <>
+                                  <div className="border-t border-gray-200 pt-3 flex justify-between text-xs">
+                                    <span className="text-gray-600 font-medium">Neto</span>
+                                    <span className="font-mono tabular-nums">${fmt(receipt.total / (1 + (storeSettings.taxPercentage / 100)))}</span>
+                                  </div>
+                                  <div className="flex justify-between text-xs mb-2">
+                                    <span className="text-gray-600 font-medium">IVA ({storeSettings.taxPercentage}%)</span>
+                                    <span className="font-mono tabular-nums">${fmt(receipt.total * (1 - 1 / (1 + (storeSettings.taxPercentage / 100))))}</span>
+                                  </div>
+                                </>
+                              )}
+                              <div className={cn("border-t border-gray-200 pt-2 flex justify-between font-bold text-base mb-1.5", !(storeSettings.printSettings?.receiptShowTaxDetails ?? true) && "pt-3")}>
+                                <span>TOTAL</span>
+                                <span className="font-mono tabular-nums">${fmt(receipt.total)}</span>
+                              </div>
+                              <p className="text-xs text-gray-500 capitalize">Pago: {receipt.paymentMethod === 'cash' ? 'Efectivo' : receipt.paymentMethod === 'card' ? 'Tarjeta' : receipt.paymentMethod}</p>
+                            </div>
+                          );
+                        case 'tip':
+                          if (!(storeSettings.printSettings?.receiptShowSuggestedTip ?? true)) return null;
+                          return (
+                            <div key="tip" className="mb-3 text-center border-y border-dashed border-gray-300 py-2">
+                              <p className="text-xs font-bold mb-0.5">Propina Sugerida (10%)</p>
+                              <p className="font-black font-mono tabular-nums">${fmt(receipt.total * 0.1)}</p>
+                            </div>
+                          );
+                        case 'footer':
+                          return <p key="footer" className="text-xs text-center italic text-gray-600 mt-3">{storeSettings.printSettings?.receiptFooterText || '¡Gracias por su compra!'}</p>;
+                        default: return null;
+                      }
+                    })}
+                  </div>
+                </div>
+
+                {/* Pinned Footer Actions (Always Reachable) */}
+                <div className={cn(
+                  "no-print shrink-0 px-4 py-3.5 border-t flex gap-2.5",
+                  isDark ? "border-white/10 bg-brand-blue-dark/60" : "border-slate-200 bg-white"
+                )}>
+                  <button 
+                    type="button"
+                    onClick={() => {
+                      setShowPrintModal(false);
+                      setLastReceiptSnapshot(null);
+                    }}
+                    className={cn(
+                      "flex-1 py-3 px-3 rounded-xl font-bold text-sm transition-all cursor-pointer whitespace-nowrap",
+                      isDark ? "bg-white/10 hover:bg-white/15 text-white" : "bg-slate-100 hover:bg-slate-200 text-slate-800"
+                    )}
+                  >
+                    Cerrar (F2)
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={triggerBrowserReceiptPrint}
+                    className="flex-[1.7] py-3 px-4 bg-brand-gold text-brand-blue-dark rounded-xl font-bold text-sm shadow-lg shadow-brand-gold/20 hover:brightness-105 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <Printer size={18} />
+                    Imprimir Boleta (F1)
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          );
+        })()}
       </AnimatePresence>
 
       <AnimatePresence>

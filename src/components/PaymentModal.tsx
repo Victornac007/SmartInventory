@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { cn } from '../lib/utils';
 import { Customer, StoreSettings, PaymentSplit, CartItem, SubSale, CompanyAgreement } from '../types';
-import { Wallet, Briefcase, Banknote, CreditCard, X, Calculator, User, AlertCircle, Plus, SplitSquareHorizontal, CheckCircle2, ShoppingCart, Receipt, Search, UserPlus } from 'lucide-react';
+import { Wallet, Briefcase, Banknote, CreditCard, X, Calculator, User, AlertCircle, Plus, SplitSquareHorizontal, CheckCircle2, ShoppingCart, Receipt, Search, UserPlus, Printer } from 'lucide-react';
 import { appConfirm, appToast } from './AppFeedbackProvider';
 
 interface PaymentModalProps {
@@ -17,7 +17,7 @@ interface PaymentModalProps {
   onAddCustomer?: (c: Customer) => void;
   preselectedCustomerId?: string | null;
   preselectedPaymentMethod?: string | null;
-  onConfirm: (subSales: SubSale[]) => void;
+  onConfirm: (subSales: SubSale[], options?: { printReceipt?: boolean }) => void;
 }
 
 type SplitMode = 'total' | 'equal' | 'amount' | 'products';
@@ -148,26 +148,13 @@ export function PaymentModal({
   }, [splitMode, remainingTotal, currentEqualAmountToPay, validCustomAmount, selectedProductsTotal]);
 
 
-  const handlePaymentSuccess = (splits: PaymentSplit[], bType: any, cData: any, tipAmount: number, loyaltyDiscounts?: any[]) => {
+  const handlePaymentSuccess = (splits: PaymentSplit[], bType: any, cData: any, tipAmount: number, loyaltyDiscounts?: any[], printReceipt: boolean = false) => {
     let itemsForThisSubSale: CartItem[] = [];
     
     if (splitMode === 'products') {
       itemsForThisSubSale = [...selectedForPayment];
       setSelectedForPayment([]); // reset selection
     } else {
-      // For amount/equal/total, we don't strictly separate the items in the DB, 
-      // but we need to put some items in the sub-sale for the receipt.
-      // To simplify, we'll just put the whole cart in the first sale, or distribute proportionally.
-      // Actually, if we do a single sale with multiple payments, it's easier.
-      // But the architecture requires SubSale to have items. 
-      // We will just put the WHOLE cart in the SubSale if it's not products split, 
-      // AND later in App.tsx we might need to handle this.
-      // WAIT, if it's 'total', it's the whole cart.
-      // If it's 'equal' or 'amount', they are just partial payments for the SAME order.
-      // So we can pass `items: []` for partial payments and `items: cart` for the last one, 
-      // OR we just distribute them. Let's just put `cart` and let App.tsx know it's a partial payment.
-      // Better yet: App.tsx will sum up all SubSales. If multiple SubSales have the same items, 
-      // App.tsx can just group them into ONE Sale with multiple payments!
       itemsForThisSubSale = cart; 
     }
 
@@ -188,7 +175,7 @@ export function PaymentModal({
 
     if (newRemaining <= 0) {
       // Done!
-      onConfirm(updatedSubSales);
+      onConfirm(updatedSubSales, { printReceipt });
     } else {
       // Still remaining
       if (splitMode === 'equal') {
@@ -266,7 +253,7 @@ export function PaymentModal({
 
         <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
           {/* Left Side: Split Config (Depends on Mode) */}
-          <div className="w-full md:w-1/2 p-4 md:p-6 border-b md:border-b-0 md:border-r border-gray-100 dark:border-white/10 overflow-y-auto custom-scrollbar flex flex-col">
+          <div className="w-full md:w-1/2 max-h-[32vh] md:max-h-none shrink-0 md:shrink p-4 md:p-6 border-b md:border-b-0 md:border-r border-gray-100 dark:border-white/10 overflow-y-auto custom-scrollbar flex flex-col">
             
             <div className="mb-6">
               <h4 className="text-sm font-bold uppercase text-gray-500 mb-2">Resumen de Pagos</h4>
@@ -398,10 +385,11 @@ export function PaymentModal({
           </div>
 
           {/* Right Side: Payment Form */}
-          <div className="w-full md:w-1/2 bg-gray-50 dark:bg-black/20 p-4 md:p-6 overflow-y-auto custom-scrollbar flex flex-col">
+          <div className="w-full md:w-1/2 flex-1 min-h-0 bg-gray-50 dark:bg-black/20 flex flex-col overflow-hidden">
             {currentAmountToPay > 0 ? (
               <PaymentForm 
                 amountToPay={currentAmountToPay}
+                isFinalPayment={currentAmountToPay >= remainingTotal}
                 paymentMethodsList={paymentMethodsList}
                 companyAgreements={companyAgreements}
                 loyaltyCampaigns={loyaltyCampaigns}
@@ -412,7 +400,7 @@ export function PaymentModal({
                 preselectedCustomerId={preselectedCustomerId}
                 preselectedPaymentMethod={preselectedPaymentMethod}
                 onPay={handlePaymentSuccess}
-                buttonLabel={splitMode === 'total' ? 'Completar Pago' : 'Registrar Pago Parcial'}
+                buttonLabel={splitMode === 'total' ? 'Cobrar' : 'Registrar Pago Parcial'}
                 cart={splitMode === 'products' ? selectedForPayment : cart}
               />
             ) : (
@@ -439,6 +427,7 @@ interface PaymentFormProps {
   loyaltyCampaigns?: any[];
   cart: CartItem[];
   amountToPay: number;
+  isFinalPayment: boolean;
   paymentMethodsList: string[];
   companyAgreements?: CompanyAgreement[];
   isDark: boolean;
@@ -447,12 +436,12 @@ interface PaymentFormProps {
   onAddCustomer?: (c: Customer) => void;
   preselectedCustomerId?: string | null;
   preselectedPaymentMethod?: string | null;
-  onPay: (splits: PaymentSplit[], bType: 'boleta'|'factura'|'exenta', cData: any, tipAmount: number, loyaltyDiscounts?: any[]) => void;
+  onPay: (splits: PaymentSplit[], bType: 'boleta'|'factura'|'exenta', cData: any, tipAmount: number, loyaltyDiscounts?: any[], printReceipt?: boolean) => void;
   buttonLabel: string;
 }
 
 function PaymentForm({
-  cart, amountToPay, paymentMethodsList, companyAgreements = [], loyaltyCampaigns = [], isDark, storeSettings, customers, onAddCustomer, preselectedCustomerId, preselectedPaymentMethod, onPay, buttonLabel
+  cart, amountToPay, isFinalPayment, paymentMethodsList, companyAgreements = [], loyaltyCampaigns = [], isDark, storeSettings, customers, onAddCustomer, preselectedCustomerId, preselectedPaymentMethod, onPay, buttonLabel
 }: PaymentFormProps) {
   const initialMethod = (preselectedPaymentMethod && paymentMethodsList.includes(preselectedPaymentMethod))
     ? preselectedPaymentMethod
@@ -562,7 +551,7 @@ function PaymentForm({
   const totalAdded = splits.reduce((sum, s) => sum + s.amount, 0);
   const remaining = effectiveAmountToPay - totalAdded;
 
-  const handleSubmit = () => {
+  const handleSubmit = (printReceipt: boolean = false) => {
     if (Math.abs(remaining) > 1) {
       appToast("El monto total de los métodos de pago no coincide con el total a cobrar.", 'warning');
       return;
@@ -593,11 +582,12 @@ function PaymentForm({
       return s;
     });
 
-    onPay(finalSplits, billingType, customerData || { name: '', documentId: '', taxId: '' }, tipAmount, calculatedLoyaltyDiscounts);
+    onPay(finalSplits, billingType, customerData || { name: '', documentId: '', taxId: '' }, tipAmount, calculatedLoyaltyDiscounts, printReceipt);
   };
 
   return (
-    <div className="flex flex-col h-full space-y-6">
+    <div className="flex flex-col h-full min-h-0">
+      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 md:p-6 space-y-5">
       {/* Loyalty Discounts Summary */}
       {calculatedLoyaltyDiscounts.length > 0 && (
         <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
@@ -978,19 +968,53 @@ function PaymentForm({
            )}
       </div>
 
-      {/* Totals & Submit */}
-      <div className="mt-auto pt-6 border-t border-gray-200 dark:border-white/10">
-        <div className="flex justify-between items-center mb-4">
-          <span className="text-sm font-bold text-gray-500 uppercase">A Pagar Ahora</span>
-          <span className="text-3xl font-display font-bold text-brand-gold font-mono">${(amountToPay + tipAmount).toLocaleString('es-CL')}</span>
+      </div>
+
+      {/* Pinned Totals & Fast Action Submit Footer */}
+      <div className={cn(
+        "shrink-0 p-4 md:px-6 md:py-4 border-t",
+        isDark ? "border-white/10 bg-brand-blue-dark/80 backdrop-blur-sm" : "border-gray-200 bg-white"
+      )}>
+        <div className="flex justify-between items-center mb-3">
+          <span className={cn("text-xs font-bold uppercase tracking-wide", isDark ? "text-slate-300" : "text-slate-600")}>A Pagar Ahora</span>
+          <span className="text-2xl sm:text-3xl font-display font-bold text-brand-gold font-mono tabular-nums">${(amountToPay + tipAmount).toLocaleString('es-CL')}</span>
         </div>
-        <button
-          onClick={handleSubmit}
-          disabled={remaining !== 0}
-          className="w-full py-4 rounded-xl bg-brand-gold text-brand-blue-dark font-bold text-lg hover:brightness-110 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none shadow-lg shadow-brand-gold/20"
-        >
-          {buttonLabel}
-        </button>
+        {isFinalPayment ? (
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleSubmit(true)}
+              disabled={remaining !== 0}
+              className={cn(
+                "flex-1 py-3.5 px-3 rounded-xl font-bold text-sm sm:text-base transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-2 border cursor-pointer whitespace-nowrap",
+                isDark
+                  ? "bg-white/5 border-white/15 text-white hover:bg-white/10"
+                  : "bg-slate-100 border-slate-300 text-slate-900 hover:bg-slate-200"
+              )}
+            >
+              <Printer size={18} />
+              <span>Cobrar e imprimir</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSubmit(false)}
+              disabled={remaining !== 0}
+              className="flex-[1.25] py-3.5 px-4 rounded-xl bg-brand-gold text-brand-blue-dark font-bold text-sm sm:text-base hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-lg shadow-brand-gold/20 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <CheckCircle2 size={18} />
+              <span>Cobrar</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => handleSubmit(false)}
+            disabled={remaining !== 0}
+            className="w-full py-3.5 rounded-xl bg-brand-gold text-brand-blue-dark font-bold text-base hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-lg shadow-brand-gold/20 cursor-pointer"
+          >
+            {buttonLabel}
+          </button>
+        )}
       </div>
     </div>
   );
