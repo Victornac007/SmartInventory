@@ -278,8 +278,20 @@ export default function App() {
   }, [isDrawerOpen, isMobileMoreOpen]);
 
   useEffect(() => {
-    // OS theme detection removed to enforce 'light' as default unless explicitly changed
-  }, [currentUserProfile?.theme]);
+    let lastShownAt = 0;
+    const handlePermError = (ev: Event) => {
+      const nowMs = Date.now();
+      if (nowMs - lastShownAt < 4000) return;
+      lastShownAt = nowMs;
+      const detail = (ev as CustomEvent)?.detail;
+      const op = detail?.operationType;
+      if (op === 'create' || op === 'update' || op === 'delete' || op === 'write') {
+        appToast('Permisos insuficientes para guardar este cambio. Verifica el rol del usuario o recarga la app.', 'error');
+      }
+    };
+    window.addEventListener('firestore-permission-error', handlePermError);
+    return () => window.removeEventListener('firestore-permission-error', handlePermError);
+  }, []);
 
 
   useEffect(() => {
@@ -1544,7 +1556,9 @@ export default function App() {
   const updateOrderStatus = (orderId: string, status: Order['status']) => {
     const order = orders.find(o => o.id === orderId);
     if (order) {
-      updateOrder({ ...order, status, updatedAt: new Date().toISOString() });
+      void updateOrder({ ...order, status, updatedAt: new Date().toISOString() }).catch(err => {
+        console.warn('Error updating order status:', err);
+      });
     }
   };
 
@@ -3563,7 +3577,9 @@ export default function App() {
                       setCart(newCartItems);
                       setPaymentModalCustomerId(order.customerId || null);
                       setPaymentModalMethod(order.reportedPaymentMethod || null);
-                      updateOrder({ ...order, status: 'paid' });
+                      void updateOrder({ ...order, status: 'paid' }).catch(err => {
+                        console.warn('Error marking delivery order paid:', err);
+                      });
                       setShowPaymentModal(true);
                     }}
                     onTableClick={(table, order) => {
@@ -6575,7 +6591,9 @@ export default function App() {
             };
 
             if (activeTableForOrder.order) {
-              updateOrder(updatedOrder);
+              void updateOrder(updatedOrder).catch(err => {
+                console.warn('Error saving updated order:', err);
+              });
             } else {
               addOrder(updatedOrder);
             }
@@ -6788,7 +6806,9 @@ export default function App() {
             // So we just update status to 'paid' virtually when sale finishes?
             // Actually, best is: save it, then when sale ends, we delete/mark the order paid.
             if (activeTableForOrder.order) {
-              updateOrder({...order, status: 'paid'}); // optimistic paid locally maybe, or POS handles it
+              void updateOrder({...order, status: 'paid'}).catch(err => {
+                console.warn('Error marking order paid:', err);
+              });
             } else {
               addOrder({...order, status: 'paid'});
             }

@@ -90,14 +90,11 @@ service cloud.firestore {
 
     function isActiveTenantStaff() {
       return isSuperAdmin() ||
-             hasUserRole('admin') ||
-             hasUserRole('manager') ||
-             hasUserRole('editor') ||
-             hasUserRole('cashier') ||
-             hasUserRole('warehouse') ||
-             hasUserRole('waiter') ||
-             hasUserRole('kitchen') ||
-             hasUserRole('delivery');
+             getUserRole() in ['admin', 'manager', 'editor', 'cashier', 'warehouse', 'waiter', 'kitchen', 'delivery'] ||
+             getUserRolesList().hasAny(['admin', 'manager', 'editor', 'cashier', 'warehouse', 'waiter', 'kitchen', 'delivery']) ||
+             hasCustomPermission('module_mostrador') ||
+             hasCustomPermission('module_tables') ||
+             hasCustomPermission('module_pos');
     }
 
     function getUserTenantId() {

@@ -32,6 +32,7 @@ import { Table, Order, TakeawayServiceMode, UserProfile } from '../types';
 import { hasPermission, hasRole } from '../lib/permissions';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import { appToast } from './AppFeedbackProvider';
 
 export interface TakeawayOrderMeta {
   serviceMode?: TakeawayServiceMode;
@@ -915,8 +916,17 @@ export function MostradorView({
           dispatchedAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         });
-      } catch (err) {
+      } catch (err: any) {
         console.warn('Error updating order to on_the_way:', err);
+        setActionFeedback(null);
+        const msg = err instanceof Error ? err.message : String(err || '');
+        const isPerm = msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient');
+        appToast(
+          isPerm
+            ? 'No tienes permisos para actualizar este pedido. Verifica que tu usuario tenga rol Delivery en el local.'
+            : 'No se pudo actualizar el pedido a "En camino". Verifica tu conexión e intenta nuevamente.',
+          'error'
+        );
       }
     },
     [onUpdateOrder, tableMap, userProfile, silenceOrderAlerts]
@@ -962,8 +972,17 @@ export function MostradorView({
         reportedPaymentMethod: payMethod,
         updatedAt: new Date().toISOString(),
       });
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Error confirming delivered order:', err);
+      setActionFeedback(null);
+      const msg = err instanceof Error ? err.message : String(err || '');
+      const isPerm = msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient');
+      appToast(
+        isPerm
+          ? 'No tienes permisos para marcar este pedido como entregado. Verifica tu rol o recarga la app.'
+          : 'No se pudo marcar el pedido como entregado. Verifica tu conexión e intenta nuevamente.',
+        'error'
+      );
     }
   };
 
@@ -1396,7 +1415,7 @@ export function MostradorView({
               )}
 
               {/* 2. If not yet delivered -> "Marcar Entregado" (opens pre-payment modal) */}
-              {!isDelivered && (serviceMode === 'delivery' || serviceMode === 'pickup') && (
+              {!isDelivered && (serviceMode === 'delivery' || serviceMode === 'pickup' || isDeliveryRole) && (
                 <button
                   type="button"
                   onClick={e => handleOpenDeliveredModal(e, order, table)}

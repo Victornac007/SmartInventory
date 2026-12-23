@@ -1187,14 +1187,29 @@ export function useFirebaseSync() {
       catch (e) { handleFirestoreError(e, OperationType.CREATE, 'orders'); }
     },
     updateOrder: async (val: Order) => {
-      if(!user || !tenantPrefix) return;
+      if (!user || !tenantPrefix) {
+        throw new Error('Sesión o local no sincronizado. Recarga la aplicación e intenta nuevamente.');
+      }
+      const cleanVal = Object.fromEntries(
+        Object.entries(val).filter(([, v]) => v !== undefined)
+      ) as Order;
+      let previousOrder: Order | undefined;
       // Optimistic local state update so mobile delivery UI reacts immediately even on slow networks
       setOrders(prev => {
-        const exists = prev.some(o => o.id === val.id);
-        return exists ? prev.map(o => (o.id === val.id ? { ...o, ...val } : o)) : [val, ...prev];
+        previousOrder = prev.find(o => o.id === cleanVal.id);
+        const exists = Boolean(previousOrder);
+        return exists ? prev.map(o => (o.id === cleanVal.id ? { ...o, ...cleanVal } : o)) : [cleanVal, ...prev];
       });
-      try { await setDoc(doc(db, `${tenantPrefix}orders`, val.id), val as any, { merge: true }); } 
-      catch (e) { handleFirestoreError(e, OperationType.UPDATE, 'orders'); }
+      try {
+        await setDoc(doc(db, `${tenantPrefix}orders`, cleanVal.id), cleanVal as any, { merge: true });
+      } catch (e) {
+        if (previousOrder) {
+          const rollbackOrder = previousOrder;
+          setOrders(prev => prev.map(o => (o.id === rollbackOrder.id ? rollbackOrder : o)));
+        }
+        handleFirestoreError(e, OperationType.UPDATE, 'orders');
+        throw e;
+      }
     },
 
     addCashSession: async (val: CashSession) => {
