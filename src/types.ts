@@ -371,6 +371,20 @@ export interface PrintSettings {
   receiptMarginBottom?: number;
   receiptMarginLeft?: number;
   receiptMarginRight?: number;
+  receiptPreset?: 'standard' | 'compact' | 'ultra_eco' | 'detailed' | 'minimal' | 'custom';
+  receiptDensity?: 'ultra' | 'compact' | 'normal' | 'spacious';
+  receiptFontSize?: 'xs' | 'sm' | 'base';
+  receiptItemLayout?: 'single_line' | 'two_line' | 'detailed';
+  receiptHeaderLayout?: 'centered' | 'compact_inline';
+  receiptHiddenBlocks?: string[];
+  receiptShowLogo?: boolean;
+  receiptShowLegalDetails?: boolean;
+  receiptShowPaymentMethod?: boolean;
+  receiptShowTaxInline?: boolean;
+  receiptShowTipInline?: boolean;
+  receiptShowItemModifiers?: boolean;
+  receiptShowItemNotes?: boolean;
+  receiptFeedLines?: number;
   
   // Configuración de Caja
   cashierPrinterName?: string;

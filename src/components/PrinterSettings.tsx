@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import * as qz from 'qz-tray';
-import { X, Printer, Usb, Wifi, Settings as SettingsIcon, AlertCircle, CheckCircle, Save, GripVertical, MonitorSmartphone, Minus, Plus, Type } from 'lucide-react';
+import { X, Printer, Usb, Wifi, Settings as SettingsIcon, AlertCircle, CheckCircle, Save, GripVertical, MonitorSmartphone, Minus, Plus, Type, Eye, EyeOff, RotateCcw, Scissors, LayoutTemplate, ArrowUp, ArrowDown } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { cn } from '../lib/utils';
 import { StoreSettings, PrintSettings, Order, PrinterConfig, Product } from '../types';
@@ -14,6 +14,19 @@ import {
   clampKitchenFontScale,
   scaleToLegacyKitchenFontSize,
 } from '../lib/kitchenFontScale';
+import {
+  DEFAULT_RECEIPT_BLOCKS,
+  RECEIPT_BLOCK_LABELS,
+  RECEIPT_PRESETS,
+  ReceiptDensity,
+  ReceiptFontSize,
+  ReceiptHeaderLayout,
+  ReceiptItemLayout,
+  ReceiptPresetDefinition,
+  estimateReceiptLengthMm,
+  resolveReceiptConfig,
+} from '../lib/receiptLayout';
+import { ReceiptTemplateView, ReceiptViewItem } from './ReceiptTemplateView';
 
 interface PrinterSettingsProps {
   isDark: boolean;
@@ -26,9 +39,6 @@ interface PrinterSettingsProps {
   inline?: boolean;
 }
 
-const DEFAULT_KITCHEN_BLOCKS = ['header', 'meta', 'items', 'footer'];
-const DEFAULT_RECEIPT_BLOCKS = ['logo', 'header', 'meta', 'items', 'totals', 'tip', 'footer'];
-
 const availableKitchenBlocks: Record<string, string> = {
   header: 'Título / Encabezado',
   meta: 'Datos (Mesa, Fecha)',
@@ -36,19 +46,24 @@ const availableKitchenBlocks: Record<string, string> = {
   footer: 'Pie de Página'
 };
 
-const availableReceiptBlocks: Record<string, string> = {
-  logo: 'Logotipo',
-  header: 'Saludo / Encabezado',
-  meta: 'Datos (N° Boleta, Fecha)',
-  items: 'Lista de Productos',
-  totals: 'Subtotal e IVA',
-  tip: 'Propina Sugerida',
-  footer: 'Despido / Pie de Página'
-};
+const SAMPLE_SHORT_ITEMS: ReceiptViewItem[] = [
+  { quantity: 2, name: 'Hamburguesa Clásica', unitPrice: 6500, modifiers: [{ optionName: 'Queso cheddar' }] },
+  { quantity: 1, name: 'Papas Fritas Medianas', unitPrice: 2500 },
+];
+
+const SAMPLE_LONG_ITEMS: ReceiptViewItem[] = [
+  { quantity: 2, name: 'Hamburguesa Clásica', unitPrice: 6500, modifiers: [{ optionName: 'Queso cheddar' }, { optionName: 'Palta' }], notes: 'Sin cebolla' },
+  { quantity: 1, name: 'Papas Fritas Grandes', unitPrice: 3500 },
+  { quantity: 2, name: 'Bebida Lata 350cc', unitPrice: 1800, modifiers: [{ optionName: 'Helada' }] },
+  { quantity: 1, name: 'Empanada de Pino', unitPrice: 2400 },
+  { quantity: 1, name: 'Completo Italiano', unitPrice: 2900, notes: 'Poca mayo' },
+  { quantity: 1, name: 'Brownie Casero', unitPrice: 2200 },
+];
 
 export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus, storeSettings, onUpdateSettings, products = [], inline = false }: PrinterSettingsProps) {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'connection' | 'areas' | 'kitchen' | 'receipt' | 'cashier' | 'logs'>('connection');
+  const [receiptPreviewMode, setReceiptPreviewMode] = useState<'short' | 'long'>('long');
   const [showPosGuide, setShowPosGuide] = useState(true);
   const [message, setMessage] = useState('');
   const [isCloudPrintServer, setIsCloudPrintServer] = useState(() => {
@@ -68,7 +83,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
     kitchenFooterText: '-- FIN DE COMANDA --',
     kitchenFontSize: 'xl',
     kitchenFontScale: 4,
-    kitchenBlocks: DEFAULT_KITCHEN_BLOCKS,
+    kitchenBlocks: ['header', 'meta', 'items', 'footer'],
     receiptHeaderText: 'MINIMARKET',
     receiptFooterText: '¡Gracias por su compra!',
     receiptShowSuggestedTip: true,
@@ -458,15 +473,93 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
     setMessage('Plantilla guardada correctamente'); setTimeout(() => setMessage(""), 5000);
   };
 
+  const resolvedReceiptCfg = resolveReceiptConfig(printConfig, storeSettings);
+
+  const previewItems = receiptPreviewMode === 'short' ? SAMPLE_SHORT_ITEMS : SAMPLE_LONG_ITEMS;
+  const previewTotal = previewItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const estimatedLengthMm = estimateReceiptLengthMm(resolvedReceiptCfg, previewItems.length);
+  const standardPreset = RECEIPT_PRESETS.find(p => p.id === 'standard');
+  const standardCfg = resolveReceiptConfig(
+    { ...printConfig, ...(standardPreset?.settings || {}), cashierPaperSize: resolvedReceiptCfg.paperSize },
+    storeSettings
+  );
+  const baselineLengthMm = estimateReceiptLengthMm(standardCfg, previewItems.length);
+  const savingsPct = baselineLengthMm > 0 ? Math.round(((baselineLengthMm - estimatedLengthMm) / baselineLengthMm) * 100) : 0;
+
+  const updateReceiptField = (patch: Partial<PrintSettings>) => {
+    setPrintConfig(prev => ({
+      ...prev,
+      ...patch,
+      receiptPreset: 'custom',
+    }));
+  };
+
+  const applyReceiptPreset = (preset: ReceiptPresetDefinition) => {
+    setPrintConfig(prev => ({
+      ...prev,
+      ...preset.settings,
+      receiptHeaderText: prev.receiptHeaderText,
+      receiptFooterText: prev.receiptFooterText,
+      cashierPaperSize: prev.cashierPaperSize,
+      cashierPrinterName: prev.cashierPrinterName,
+      paperSize: prev.paperSize,
+      printers: prev.printers,
+    }));
+  };
+
+  const toggleReceiptBlockVisibility = (blockId: string) => {
+    setPrintConfig(prev => {
+      const cfg = resolveReceiptConfig(prev, storeSettings);
+      const isCurrentlyVisible = cfg.visibleBlocks.includes(blockId);
+      const nextHidden = isCurrentlyVisible
+        ? Array.from(new Set([...cfg.hiddenBlocks, blockId]))
+        : cfg.hiddenBlocks.filter(b => b !== blockId);
+
+      const patch: Partial<PrintSettings> = {
+        receiptBlocks: cfg.orderedBlocks,
+        receiptHiddenBlocks: nextHidden,
+        receiptPreset: 'custom',
+      };
+      if (blockId === 'logo') patch.receiptShowLogo = !isCurrentlyVisible;
+      if (blockId === 'tip') patch.receiptShowSuggestedTip = !isCurrentlyVisible;
+      return { ...prev, ...patch };
+    });
+  };
+
+  const moveReceiptBlock = (blockId: string, direction: -1 | 1) => {
+    setPrintConfig(prev => {
+      const cfg = resolveReceiptConfig(prev, storeSettings);
+      const items = [...cfg.orderedBlocks];
+      const idx = items.indexOf(blockId);
+      const target = idx + direction;
+      if (idx === -1 || target < 0 || target >= items.length) return prev;
+      const [moved] = items.splice(idx, 1);
+      items.splice(target, 0, moved);
+      return { ...prev, receiptBlocks: items, receiptPreset: 'custom' };
+    });
+  };
+
   const onDragEnd = (result: DropResult, type: 'kitchen' | 'receipt') => {
     if (!result.destination) return;
 
-    const key = type === 'kitchen' ? 'kitchenBlocks' : 'receiptBlocks';
-    const items = Array.from(printConfig[key]);
-    const [reorderedItem] = items.splice(result.source.index, 1);
-    items.splice(result.destination.index, 0, reorderedItem);
+    if (type === 'kitchen') {
+      const items = Array.from(printConfig.kitchenBlocks);
+      const [reorderedItem] = items.splice(result.source.index, 1);
+      items.splice(result.destination.index, 0, reorderedItem);
+      setPrintConfig({ ...printConfig, kitchenBlocks: items });
+      return;
+    }
 
-    setPrintConfig({ ...printConfig, [key]: items });
+    // For receipts, drag happens over visibleBlocks; keep hidden blocks intact
+    const visible = Array.from(resolvedReceiptCfg.visibleBlocks);
+    const [reorderedItem] = visible.splice(result.source.index, 1);
+    visible.splice(result.destination.index, 0, reorderedItem);
+    const hidden = resolvedReceiptCfg.orderedBlocks.filter(b => !visible.includes(b));
+    setPrintConfig({
+      ...printConfig,
+      receiptBlocks: [...visible, ...hidden],
+      receiptPreset: 'custom',
+    });
   };
 
   const renderKitchenPreview = () => {
@@ -539,62 +632,50 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   const renderReceiptPreview = () => {
     return (
       <DragDropContext onDragEnd={(res) => onDragEnd(res, 'receipt')}>
-        <Droppable droppableId="receipt-canvas">
-          {(provided) => (
-            <div {...provided.droppableProps} ref={provided.innerRef} className="space-y-4">
-              {printConfig.receiptBlocks.map((block, index) => (
-                <Draggable key={block} draggableId={block} index={index}>
-                  {(provided, snapshot) => (
-                    <div 
-                      ref={provided.innerRef}
-                      {...provided.draggableProps}
-                      className={cn("relative group transition-colors", snapshot.isDragging && "opacity-80 scale-105 z-50 bg-white shadow-xl outline outline-2 outline-brand-gold")}
-                    >
-                      <div {...provided.dragHandleProps} className="absolute -left-8 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 p-1 bg-black/10 rounded cursor-grab">
-                        <GripVertical size={16} />
-                      </div>
-                      <div className="pointer-events-none">
-                        {block === 'logo' && <div className="flex justify-center mb-0"><div className="w-12 h-12 bg-black/10 rounded-full flex items-center justify-center font-bold text-xs">LOGO</div></div>}
-                        {block === 'header' && <h2 className="text-xl leading-tight uppercase font-black text-center mb-0">{printConfig.receiptHeaderText}</h2>}
-                        {block === 'meta' && (
-                          <div className="text-center border-b border-dashed border-gray-400 pb-2 text-xs">
-                            <p>Boleta Electrónica #00042</p>
-                            <p>{new Date().toLocaleDateString()} {new Date().toLocaleTimeString()}</p>
-                          </div>
-                        )}
-                        {block === 'items' && (
-                          <div>
-                            <div className="flex justify-between text-sm mb-1 font-bold"><span>2x Hamburguesa</span><span>$15.00</span></div>
-                            <div className="flex justify-between text-sm font-bold"><span>1x Papas Fritas</span><span>$4.00</span></div>
-                          </div>
-                        )}
-                        {block === 'totals' && (
-                          <div className="border-t border-dashed border-gray-400 pt-2">
-                            {printConfig.receiptShowTaxDetails && (
-                              <>
-                                <div className="flex justify-between text-xs mb-1"><span>Neto</span><span>$15.97</span></div>
-                                <div className="flex justify-between text-xs mb-2"><span>IVA ({storeSettings.taxPercentage}%)</span><span>$3.03</span></div>
-                              </>
-                            )}
-                            <div className="flex justify-between font-black text-lg"><span>TOTAL</span><span>$19.00</span></div>
-                          </div>
-                        )}
-                        {block === 'tip' && printConfig.receiptShowSuggestedTip && (
-                          <div className="text-center border-y border-dashed border-gray-300 py-2">
-                            <p className="text-xs font-bold mb-1">Propina Sugerida (10%)</p>
-                            <p className="font-black">$1.90</p>
-                          </div>
-                        )}
-                        {block === 'footer' && <div className="text-center text-xs italic opacity-80">{printConfig.receiptFooterText}</div>}
-                      </div>
-                    </div>
-                  )}
-                </Draggable>
-              ))}
-              {provided.placeholder}
-            </div>
+        <ReceiptTemplateView
+          storeSettings={{ ...storeSettings, printSettings: printConfig }}
+          config={resolvedReceiptCfg}
+          billingType="boleta"
+          ticketNumber={42}
+          dateStr={new Date().toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}
+          items={previewItems}
+          total={previewTotal}
+          paymentMethod="card"
+          className="shadow border border-gray-200 rounded-sm shrink-0"
+          renderBlocksContainer={(children, containerClassName) => (
+            <Droppable droppableId="receipt-canvas">
+              {(provided) => (
+                <div {...provided.droppableProps} ref={provided.innerRef} className={containerClassName}>
+                  {children}
+                  {provided.placeholder}
+                </div>
+              )}
+            </Droppable>
           )}
-        </Droppable>
+          renderBlockWrapper={(block, index, content) => (
+            <Draggable key={block} draggableId={block} index={index}>
+              {(provided, snapshot) => (
+                <div
+                  ref={provided.innerRef}
+                  {...provided.draggableProps}
+                  className={cn(
+                    "relative group transition-all rounded",
+                    snapshot.isDragging && "opacity-90 scale-[1.03] z-50 bg-white shadow-xl outline outline-2 outline-brand-gold px-1"
+                  )}
+                >
+                  <div
+                    {...provided.dragHandleProps}
+                    title={`Mover ${RECEIPT_BLOCK_LABELS[block] || block}`}
+                    className="absolute -left-7 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 bg-black/15 hover:bg-brand-gold text-black rounded cursor-grab transition-opacity"
+                  >
+                    <GripVertical size={14} />
+                  </div>
+                  <div className="pointer-events-none">{content}</div>
+                </div>
+              )}
+            </Draggable>
+          )}
+        />
       </DragDropContext>
     );
   };
@@ -1431,69 +1512,432 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
           )}
 
           {activeTab === 'receipt' && (
-            <div className="grid md:grid-cols-[1fr_350px] gap-8">
+            <div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
               <div className="space-y-5">
-                <div className="p-4 rounded-xl border border-dashed border-brand-gold bg-brand-gold/5 text-sm font-bold text-brand-blue-dark dark:text-brand-gold">
-                  💡 Tip: Configura el orden arrastrando los bloques en el ticket de la derecha.
-                </div>
+                {/* 1. Plantillas rápidas */}
+                <section className={cn("p-4 rounded-2xl border", isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200")}>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <h6 className="font-bold text-sm flex items-center gap-2">
+                      <LayoutTemplate size={16} className="text-brand-gold" />
+                      Plantillas de Estructura
+                    </h6>
+                    {printConfig.receiptPreset === 'custom' && (
+                      <span className={cn("text-[11px] font-bold px-2 py-0.5 rounded-full", isDark ? "bg-white/10 text-slate-300" : "bg-slate-200 text-slate-700")}>
+                        Personalizada
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
+                    {RECEIPT_PRESETS.map(preset => {
+                      const active = printConfig.receiptPreset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => applyReceiptPreset(preset)}
+                          className={cn(
+                            "text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col gap-1",
+                            active
+                              ? "border-brand-gold bg-brand-gold/15 ring-1 ring-brand-gold/60"
+                              : isDark
+                                ? "border-white/10 bg-black/20 hover:border-white/25"
+                                : "border-slate-200 bg-white hover:border-slate-300"
+                          )}
+                        >
+                          <div className="flex items-start justify-between gap-1">
+                            <span className="font-bold text-xs leading-tight">{preset.name}</span>
+                          </div>
+                          <span className={cn("text-[10px] leading-snug line-clamp-2", isDark ? "text-slate-300" : "text-slate-600")}>
+                            {preset.shortDesc}
+                          </span>
+                          <span className={cn(
+                            "mt-auto pt-1 text-[10px] font-bold tabular-nums",
+                            preset.savingsBadge.includes('menos')
+                              ? isDark ? "text-emerald-400" : "text-emerald-700"
+                              : isDark ? "text-slate-400" : "text-slate-500"
+                          )}>
+                            {preset.savingsBadge}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <label className="flex items-center gap-2 text-sm font-bold">
-                    <input type="checkbox" checked={printConfig.receiptShowTaxDetails} onChange={e => setPrintConfig({...printConfig, receiptShowTaxDetails: e.target.checked})} className="accent-brand-gold w-4 h-4"/> Mostrar Detalles IVA
-                  </label>
-                  <label className="flex items-center gap-2 text-sm font-bold">
-                    <input type="checkbox" checked={printConfig.receiptShowSuggestedTip} onChange={e => setPrintConfig({...printConfig, receiptShowSuggestedTip: e.target.checked})} className="accent-brand-gold w-4 h-4"/> Mostrar Propina
-                  </label>
-                </div>
+                {/* 2. Papel y distribución */}
+                <section className={cn("p-4 rounded-2xl border space-y-4", isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200")}>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className={cn("block text-xs font-bold mb-1.5", isDark ? "text-slate-300" : "text-slate-600")}>Ancho de Papel</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(['58mm', '80mm'] as const).map(size => {
+                          const active = resolvedReceiptCfg.paperSize === size;
+                          return (
+                            <button
+                              key={size}
+                              type="button"
+                              onClick={() => updateReceiptField({ cashierPaperSize: size })}
+                              className={cn(
+                                "py-2 px-3 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                                active
+                                  ? "bg-brand-gold text-brand-blue-dark border-brand-gold"
+                                  : isDark ? "bg-black/20 border-white/10 text-slate-200 hover:bg-white/5" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                              )}
+                            >
+                              {size} {size === '58mm' ? '(Angosto)' : '(Estándar)'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
 
-                <div>
-                  <label className={cn("block text-xs font-bold mb-2", isDark ? "text-slate-300" : "text-slate-600")}>Saludo de Encabezado</label>
-                  <input type="text" value={printConfig.receiptHeaderText} onChange={e => setPrintConfig({...printConfig, receiptHeaderText: e.target.value})} className={cn("w-full px-4 py-2.5 rounded-lg border", isDark ? "bg-black/20 border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")} />
-                </div>
-                <div>
-                  <label className={cn("block text-xs font-bold mb-2", isDark ? "text-slate-300" : "text-slate-600")}>Despido de Pie de Página</label>
-                  <input type="text" value={printConfig.receiptFooterText} onChange={e => setPrintConfig({...printConfig, receiptFooterText: e.target.value})} className={cn("w-full px-4 py-2.5 rounded-lg border", isDark ? "bg-black/20 border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")} />
-                </div>
-                
-                <div className="pt-4 border-t border-gray-200 dark:border-white/10">
-                  <h6 className="font-bold text-sm mb-3">Márgenes de Impresión Web (Boletas)</h6>
-                  <p className={cn("text-xs mb-3", isDark ? "text-slate-300" : "text-slate-600")}>Si la boleta sale con mucho espacio blanco a los lados, ajusta estos márgenes (ej. 0 o 2).</p>
-                  <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Margen Superior (px)</label>
-                      <input type="number" value={printConfig.receiptMarginTop ?? 0} onChange={e => setPrintConfig({...printConfig, receiptMarginTop: Number(e.target.value)})} className={cn("w-full px-3 py-2 rounded-lg border", isDark ? "bg-black/20 border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")} />
-                    </div>
-                    <div>
-                      <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Margen Inferior (px)</label>
-                      <input type="number" value={printConfig.receiptMarginBottom ?? 0} onChange={e => setPrintConfig({...printConfig, receiptMarginBottom: Number(e.target.value)})} className={cn("w-full px-3 py-2 rounded-lg border", isDark ? "bg-black/20 border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")} />
-                    </div>
-                    <div>
-                      <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Margen Izquierdo (px)</label>
-                      <input type="number" value={printConfig.receiptMarginLeft ?? 0} onChange={e => setPrintConfig({...printConfig, receiptMarginLeft: Number(e.target.value)})} className={cn("w-full px-3 py-2 rounded-lg border", isDark ? "bg-black/20 border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")} />
-                    </div>
-                    <div>
-                      <label className={cn("block text-xs font-bold mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Margen Derecho (px)</label>
-                      <input type="number" value={printConfig.receiptMarginRight ?? 0} onChange={e => setPrintConfig({...printConfig, receiptMarginRight: Number(e.target.value)})} className={cn("w-full px-3 py-2 rounded-lg border", isDark ? "bg-black/20 border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")} />
+                      <label className={cn("block text-xs font-bold mb-1.5", isDark ? "text-slate-300" : "text-slate-600")}>Tamaño de Letra</label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([
+                          { id: 'xs', label: 'Pequeña' },
+                          { id: 'sm', label: 'Normal' },
+                          { id: 'base', label: 'Grande' },
+                        ] as Array<{ id: ReceiptFontSize; label: string }>).map(opt => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateReceiptField({ receiptFontSize: opt.id })}
+                            className={cn(
+                              "py-2 px-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                              resolvedReceiptCfg.fontSize === opt.id
+                                ? "bg-brand-gold text-brand-blue-dark border-brand-gold"
+                                : isDark ? "bg-black/20 border-white/10 text-slate-200 hover:bg-white/5" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
-                
-                <button onClick={handleSaveTemplate} className="w-full flex items-center justify-center gap-2 py-3 bg-brand-gold text-brand-blue-dark font-bold rounded-xl shadow-xl hover:scale-[1.02] active:scale-95"><Save size={18} /> Guardar Boleta</button>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className={cn("block text-xs font-bold mb-1.5", isDark ? "text-slate-300" : "text-slate-600")}>Densidad Vertical (Espaciado)</label>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {([
+                          { id: 'ultra', label: 'Ultra' },
+                          { id: 'compact', label: 'Compacta' },
+                          { id: 'normal', label: 'Normal' },
+                          { id: 'spacious', label: 'Amplia' },
+                        ] as Array<{ id: ReceiptDensity; label: string }>).map(opt => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateReceiptField({ receiptDensity: opt.id })}
+                            className={cn(
+                              "py-2 px-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer truncate",
+                              resolvedReceiptCfg.density === opt.id
+                                ? "bg-brand-gold text-brand-blue-dark border-brand-gold"
+                                : isDark ? "bg-black/20 border-white/10 text-slate-200 hover:bg-white/5" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={cn("block text-xs font-bold mb-1.5", isDark ? "text-slate-300" : "text-slate-600")}>Formato de Productos</label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {([
+                          { id: 'single_line', label: '1 línea' },
+                          { id: 'two_line', label: '2 líneas' },
+                          { id: 'detailed', label: 'Detallado' },
+                        ] as Array<{ id: ReceiptItemLayout; label: string }>).map(opt => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateReceiptField({ receiptItemLayout: opt.id })}
+                            className={cn(
+                              "py-2 px-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                              resolvedReceiptCfg.itemLayout === opt.id
+                                ? "bg-brand-gold text-brand-blue-dark border-brand-gold"
+                                : isDark ? "bg-black/20 border-white/10 text-slate-200 hover:bg-white/5" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className={cn("block text-xs font-bold mb-1.5", isDark ? "text-slate-300" : "text-slate-600")}>Estilo de Encabezado</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {([
+                          { id: 'centered', label: 'Centrado' },
+                          { id: 'compact_inline', label: 'Inline compacto' },
+                        ] as Array<{ id: ReceiptHeaderLayout; label: string }>).map(opt => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => updateReceiptField({ receiptHeaderLayout: opt.id })}
+                            className={cn(
+                              "py-2 px-3 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                              resolvedReceiptCfg.headerLayout === opt.id
+                                ? "bg-brand-gold text-brand-blue-dark border-brand-gold"
+                                : isDark ? "bg-black/20 border-white/10 text-slate-200 hover:bg-white/5" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={cn("flex items-center justify-between text-xs font-bold mb-1.5", isDark ? "text-slate-300" : "text-slate-600")}>
+                        <span className="flex items-center gap-1.5"><Scissors size={13} /> Avance antes de corte</span>
+                        <span className="font-mono tabular-nums text-brand-gold">{resolvedReceiptCfg.feedLines} lín.</span>
+                      </label>
+                      <div className="flex items-center gap-3 pt-1">
+                        <input
+                          type="range"
+                          min={0}
+                          max={6}
+                          step={1}
+                          value={resolvedReceiptCfg.feedLines}
+                          onChange={e => updateReceiptField({ receiptFeedLines: Number(e.target.value) })}
+                          className="flex-1 accent-brand-gold cursor-pointer"
+                        />
+                        <span className={cn("text-[11px] tabular-nums shrink-0", isDark ? "text-slate-400" : "text-slate-500")}>
+                          {resolvedReceiptCfg.feedLines <= 1 ? 'Ahorro' : resolvedReceiptCfg.feedLines <= 3 ? 'Normal' : 'Holgado'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 3. Bloques (orden y visibilidad) */}
+                <section className={cn("p-4 rounded-2xl border", isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200")}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h6 className="font-bold text-sm">Bloques de la Boleta</h6>
+                    <span className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>
+                      Oculta bloques o reordena aquí / arrastrando en la vista previa
+                    </span>
+                  </div>
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    {resolvedReceiptCfg.orderedBlocks.map((blockId, idx) => {
+                      const visible = resolvedReceiptCfg.visibleBlocks.includes(blockId);
+                      return (
+                        <div
+                          key={blockId}
+                          className={cn(
+                            "flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-colors",
+                            visible
+                              ? isDark ? "bg-black/25 border-white/15 text-white" : "bg-white border-slate-200 text-slate-900"
+                              : isDark ? "bg-black/10 border-white/5 text-slate-500 line-through" : "bg-slate-100 border-slate-200 text-slate-400 line-through"
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleReceiptBlockVisibility(blockId)}
+                            className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                          >
+                            {visible ? (
+                              <Eye size={14} className="text-emerald-500 shrink-0" />
+                            ) : (
+                              <EyeOff size={14} className="opacity-60 shrink-0" />
+                            )}
+                            <span className="truncate">{RECEIPT_BLOCK_LABELS[blockId] || blockId}</span>
+                          </button>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => moveReceiptBlock(blockId, -1)}
+                              disabled={idx === 0}
+                              aria-label="Subir bloque"
+                              className={cn("p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer")}
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveReceiptBlock(blockId, 1)}
+                              disabled={idx === resolvedReceiptCfg.orderedBlocks.length - 1}
+                              aria-label="Bajar bloque"
+                              className={cn("p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-25 cursor-pointer")}
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 4. Opciones de detalle */}
+                <section className={cn("p-4 rounded-2xl border", isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200")}>
+                  <h6 className="font-bold text-sm mb-3">Contenido y Ahorro de Líneas</h6>
+                  <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2.5">
+                    <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                      <input type="checkbox" checked={resolvedReceiptCfg.showTaxDetails} onChange={e => updateReceiptField({ receiptShowTaxDetails: e.target.checked })} className="accent-brand-gold w-4 h-4" />
+                      Mostrar desglose IVA
+                    </label>
+                    <label className={cn("flex items-center gap-2 text-xs font-bold cursor-pointer", !resolvedReceiptCfg.showTaxDetails && "opacity-45")}>
+                      <input type="checkbox" disabled={!resolvedReceiptCfg.showTaxDetails} checked={resolvedReceiptCfg.showTaxInline} onChange={e => updateReceiptField({ receiptShowTaxInline: e.target.checked })} className="accent-brand-gold w-4 h-4" />
+                      Neto e IVA en 1 línea
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={resolvedReceiptCfg.showSuggestedTip}
+                        onChange={e => {
+                          const checked = e.target.checked;
+                          const nextHidden = checked
+                            ? resolvedReceiptCfg.hiddenBlocks.filter(b => b !== 'tip')
+                            : Array.from(new Set([...resolvedReceiptCfg.hiddenBlocks, 'tip']));
+                          updateReceiptField({ receiptShowSuggestedTip: checked, receiptHiddenBlocks: nextHidden });
+                        }}
+                        className="accent-brand-gold w-4 h-4"
+                      />
+                      Mostrar propina sugerida (10%)
+                    </label>
+                    <label className={cn("flex items-center gap-2 text-xs font-bold cursor-pointer", !resolvedReceiptCfg.showSuggestedTip && "opacity-45")}>
+                      <input type="checkbox" disabled={!resolvedReceiptCfg.showSuggestedTip} checked={resolvedReceiptCfg.showTipInline} onChange={e => updateReceiptField({ receiptShowTipInline: e.target.checked })} className="accent-brand-gold w-4 h-4" />
+                      Propina en 1 línea
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                      <input type="checkbox" checked={resolvedReceiptCfg.showLegalDetails} onChange={e => updateReceiptField({ receiptShowLegalDetails: e.target.checked })} className="accent-brand-gold w-4 h-4" />
+                      Datos legales (Giro / Dirección / RUT)
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                      <input type="checkbox" checked={resolvedReceiptCfg.showPaymentMethod} onChange={e => updateReceiptField({ receiptShowPaymentMethod: e.target.checked })} className="accent-brand-gold w-4 h-4" />
+                      Mostrar método de pago
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                      <input type="checkbox" checked={resolvedReceiptCfg.showItemModifiers} onChange={e => updateReceiptField({ receiptShowItemModifiers: e.target.checked })} className="accent-brand-gold w-4 h-4" />
+                      Mostrar modificadores / agregados
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                      <input type="checkbox" checked={resolvedReceiptCfg.showItemNotes} onChange={e => updateReceiptField({ receiptShowItemNotes: e.target.checked })} className="accent-brand-gold w-4 h-4" />
+                      Mostrar notas de producto
+                    </label>
+                  </div>
+                </section>
+
+                {/* 5. Textos y márgenes */}
+                <section className={cn("p-4 rounded-2xl border space-y-4", isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200")}>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className={cn("block text-xs font-bold mb-1.5", isDark ? "text-slate-300" : "text-slate-600")}>Saludo / Nombre de Encabezado</label>
+                      <input
+                        type="text"
+                        value={printConfig.receiptHeaderText}
+                        onChange={e => setPrintConfig({ ...printConfig, receiptHeaderText: e.target.value })}
+                        className={cn("w-full px-3 py-2 rounded-lg border text-sm", isDark ? "bg-black/20 border-white/15 text-white" : "bg-white border-gray-300 text-gray-900")}
+                      />
+                    </div>
+                    <div>
+                      <label className={cn("block text-xs font-bold mb-1.5", isDark ? "text-slate-300" : "text-slate-600")}>Despedida / Pie de Página</label>
+                      <input
+                        type="text"
+                        value={printConfig.receiptFooterText}
+                        onChange={e => setPrintConfig({ ...printConfig, receiptFooterText: e.target.value })}
+                        className={cn("w-full px-3 py-2 rounded-lg border text-sm", isDark ? "bg-black/20 border-white/15 text-white" : "bg-white border-gray-300 text-gray-900")}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-gray-200 dark:border-white/10">
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <div>
+                        <h6 className="font-bold text-xs">Márgenes de Impresión Web (px)</h6>
+                        <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Reduce los márgenes si tu impresora deja mucho borde blanco.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateReceiptField({ receiptMarginTop: 0, receiptMarginBottom: 0, receiptMarginLeft: 0, receiptMarginRight: 0 })}
+                        className={cn("inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer shrink-0", isDark ? "border-white/15 hover:bg-white/10 text-slate-200" : "border-slate-300 hover:bg-slate-200 text-slate-700")}
+                      >
+                        <RotateCcw size={12} /> Poner en 0 px
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div>
+                        <label className={cn("block text-[11px] font-bold mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Superior</label>
+                        <input type="number" min={0} max={40} value={resolvedReceiptCfg.marginTop} onChange={e => updateReceiptField({ receiptMarginTop: Math.max(0, Number(e.target.value)) })} className={cn("w-full px-3 py-1.5 rounded-lg border text-sm tabular-nums", isDark ? "bg-black/20 border-white/15 text-white" : "bg-white border-gray-300 text-gray-900")} />
+                      </div>
+                      <div>
+                        <label className={cn("block text-[11px] font-bold mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Inferior</label>
+                        <input type="number" min={0} max={40} value={resolvedReceiptCfg.marginBottom} onChange={e => updateReceiptField({ receiptMarginBottom: Math.max(0, Number(e.target.value)) })} className={cn("w-full px-3 py-1.5 rounded-lg border text-sm tabular-nums", isDark ? "bg-black/20 border-white/15 text-white" : "bg-white border-gray-300 text-gray-900")} />
+                      </div>
+                      <div>
+                        <label className={cn("block text-[11px] font-bold mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Izquierdo</label>
+                        <input type="number" min={0} max={40} value={resolvedReceiptCfg.marginLeft} onChange={e => updateReceiptField({ receiptMarginLeft: Math.max(0, Number(e.target.value)) })} className={cn("w-full px-3 py-1.5 rounded-lg border text-sm tabular-nums", isDark ? "bg-black/20 border-white/15 text-white" : "bg-white border-gray-300 text-gray-900")} />
+                      </div>
+                      <div>
+                        <label className={cn("block text-[11px] font-bold mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Derecho</label>
+                        <input type="number" min={0} max={40} value={resolvedReceiptCfg.marginRight} onChange={e => updateReceiptField({ receiptMarginRight: Math.max(0, Number(e.target.value)) })} className={cn("w-full px-3 py-1.5 rounded-lg border text-sm tabular-nums", isDark ? "bg-black/20 border-white/15 text-white" : "bg-white border-gray-300 text-gray-900")} />
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <button
+                  type="button"
+                  onClick={handleSaveTemplate}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-brand-gold text-brand-blue-dark font-bold rounded-xl shadow-lg hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
+                >
+                  <Save size={18} /> Guardar Estructura de Boleta
+                </button>
               </div>
 
-              <div className="flex flex-col items-center overflow-x-auto w-full pb-4">
-                <p className={cn("text-xs font-bold uppercase mb-4 self-start", isDark ? "text-slate-300" : "text-slate-600")}>Vista Previa - Boleta</p>
-                <div 
-                  className={cn("bg-white shadow border border-gray-200 text-black font-mono px-4 py-6 shrink-0 mx-auto", (printConfig.cashierPaperSize || printConfig.paperSize) === '80mm' ? "w-[300px] sm:text-sm text-xs" : "w-[220px] text-xs")}
-                  style={{
-                    paddingTop: printConfig.receiptMarginTop !== undefined ? `${printConfig.receiptMarginTop}px` : undefined,
-                    paddingBottom: printConfig.receiptMarginBottom !== undefined ? `${printConfig.receiptMarginBottom}px` : undefined,
-                    paddingLeft: printConfig.receiptMarginLeft !== undefined ? `${printConfig.receiptMarginLeft}px` : undefined,
-                    paddingRight: printConfig.receiptMarginRight !== undefined ? `${printConfig.receiptMarginRight}px` : undefined,
-                  }}
-                >
+              {/* Sticky Live Preview */}
+              <div className={cn("lg:sticky lg:top-4 rounded-2xl border p-4 flex flex-col items-center gap-3", isDark ? "bg-slate-950/50 border-white/10" : "bg-slate-100 border-slate-200")}>
+                <div className="w-full flex items-center justify-between gap-2">
+                  <p className={cn("text-xs font-bold uppercase tracking-wide", isDark ? "text-slate-300" : "text-slate-600")}>Vista Previa</p>
+                  <div className={cn("inline-flex rounded-lg p-0.5 border text-[11px] font-bold", isDark ? "bg-black/30 border-white/10" : "bg-white border-slate-200")}>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptPreviewMode('short')}
+                      className={cn("px-2.5 py-1 rounded-md cursor-pointer transition-colors", receiptPreviewMode === 'short' ? "bg-brand-gold text-brand-blue-dark" : isDark ? "text-slate-300" : "text-slate-600")}
+                    >
+                      Corta (2)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptPreviewMode('long')}
+                      className={cn("px-2.5 py-1 rounded-md cursor-pointer transition-colors", receiptPreviewMode === 'long' ? "bg-brand-gold text-brand-blue-dark" : isDark ? "text-slate-300" : "text-slate-600")}
+                    >
+                      Larga (6)
+                    </button>
+                  </div>
+                </div>
+
+                {/* Paper Length Estimate Bar */}
+                <div className={cn("w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-mono tabular-nums", isDark ? "bg-white/[0.04] border-white/10 text-slate-200" : "bg-white border-slate-200 text-slate-800")}>
+                  <span>{resolvedReceiptCfg.paperSize} · ~{estimatedLengthMm} mm</span>
+                  <span className={cn(
+                    "font-sans font-bold text-[11px] px-2 py-0.5 rounded-full",
+                    savingsPct > 0
+                      ? isDark ? "bg-emerald-500/20 text-emerald-300" : "bg-emerald-100 text-emerald-800"
+                      : savingsPct < 0
+                        ? isDark ? "bg-amber-500/20 text-amber-300" : "bg-amber-100 text-amber-800"
+                        : isDark ? "bg-white/10 text-slate-300" : "bg-slate-100 text-slate-600"
+                  )}>
+                    {savingsPct > 0 ? `-${savingsPct}% papel` : savingsPct < 0 ? `+${Math.abs(savingsPct)}% papel` : 'Base Clásica'}
+                  </span>
+                </div>
+
+                <div className="w-full overflow-x-auto py-2 px-6 flex justify-center">
                   {renderReceiptPreview()}
                 </div>
+
+                <p className={cn("text-[11px] text-center leading-tight", isDark ? "text-slate-400" : "text-slate-500")}>
+                  Pasa el cursor sobre cualquier bloque para arrastrarlo y cambiar su orden. Se aplica igual a vista web e impresora térmica.
+                </p>
               </div>
             </div>
           )}

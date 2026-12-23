@@ -91,6 +91,8 @@ import { AuthGuard } from './components/AuthGuard';
 import { BrandLogo } from './components/BrandLogo';
 import { ModuleLoadingSkeleton, FullScreenSkeleton } from './components/LoadingSkeleton';
 import { EmptyState } from './components/EmptyState';
+import { buildEscPosReceiptData } from './lib/receiptLayout';
+import { ReceiptTemplateView } from './components/ReceiptTemplateView';
 const TablesView = lazy(() => import('./components/TablesView').then(m => ({ default: m.TablesView })));
 const MostradorView = lazy(() => import('./components/MostradorView').then(m => ({ default: m.MostradorView })));
 const MonitorView = lazy(() => import('./components/MonitorView').then(m => ({ default: m.MonitorView })));
@@ -720,79 +722,35 @@ export default function App() {
       const footer = storeSettings?.printSettings?.kitchenFooterText || '-- FIN DE COMANDA --';
       data.push('\x1B\x61\x01', footer + '\n', '\n\n\n\n\n', '\x1D\x56\x00');
     } else if (job.type === 'receipt') {
-      const headerTitle = storeSettings?.printSettings?.receiptHeaderText || storeSettings?.legalName || 'PRECUENTA';
       const orderNumStr = order.orderNumber ? `#${order.orderNumber}` : `#${String(order.id).slice(-4).toUpperCase()}`;
-      const modeLabel = order.serviceMode === 'delivery' ? 'DELIVERY' : order.serviceMode === 'pickup' ? 'PARA RETIRAR' : '';
-
-      data = [
-        '\x1B\x40', // Init
-        '\x1B\x61\x01', // Center
-        headerTitle + '\n',
-      ];
-
-      if (storeSettings?.taxActivity) data.push(`${storeSettings.taxActivity}\n`);
-      if (storeSettings?.legalAddress) data.push(`${storeSettings.legalAddress}\n`);
-      if (storeSettings?.taxId) data.push(`RUT: ${storeSettings.taxId}\n`);
-
-      data.push(
-        '----------------\n',
-        `MESA: ${tableName}\n`,
-        `PEDIDO: ${orderNumStr}\n`,
-        ...(modeLabel ? [`MODALIDAD: ${modeLabel}\n`] : []),
-        ...(order.scheduledTime ? [`HORA ENTREGA: ${order.scheduledTime}\n`] : []),
-        ...(order.deliveryAddress ? [`DIR: ${order.deliveryAddress}\n`] : []),
-        ...(order.contactPhone ? [`TEL: ${order.contactPhone}\n`] : []),
-        `${new Date().toLocaleString()}\n`,
-        '----------------\n\n',
-        '\x1B\x61\x00' // Left aligned
-      );
-
-      let cartTotal = 0;
+      const modeLabel = order.serviceMode === 'delivery' ? 'DELIVERY' : order.serviceMode === 'pickup' ? 'PARA RETIRAR' : undefined;
       const itemsToPrint = payload.items && payload.items.length > 0 ? payload.items : order.items;
-      itemsToPrint.forEach((item: any) => {
-        const itemModifiersPrice = item.modifiers?.reduce((s: number, m: any) => s + (m.priceModifier || 0), 0) || 0;
-        const itemUnitPrice = (item.price || 0) + itemModifiersPrice;
-        const itemTotalPrice = itemUnitPrice * item.quantity;
-        cartTotal += itemTotalPrice;
-
-        data.push(`${item.quantity}x ${item.name}\n`);
-        data.push(`  $${itemUnitPrice.toLocaleString('es-CL')} c/u -> $${itemTotalPrice.toLocaleString('es-CL')}\n`);
-        if (item.modifiers) {
-          item.modifiers.forEach((m: any) => data.push(`    + ${m.optionName}\n`));
-        }
-        if (item.notes) {
-          data.push(`    Nota: ${item.notes}\n`);
-        }
-        data.push('\n');
+      const mappedItems = itemsToPrint.map((item: any) => {
+        const modsPrice = item.modifiers?.reduce((s: number, m: any) => s + (m.priceModifier || 0), 0) || 0;
+        return {
+          quantity: item.quantity,
+          name: item.name,
+          unitPrice: (item.price || 0) + modsPrice,
+          modifiers: item.modifiers,
+          notes: item.notes,
+        };
       });
+      const cartTotal = mappedItems.reduce((sum: number, item: any) => sum + item.unitPrice * item.quantity, 0);
 
-      data.push(
-        '\x1B\x61\x01', // Center
-        '----------------\n'
-      );
-
-      if (storeSettings?.printSettings?.receiptShowTaxDetails !== false) {
-        const taxPercentage = storeSettings?.taxPercentage || 19;
-        const netAmount = cartTotal / (1 + (taxPercentage / 100));
-        const taxAmount = cartTotal * (1 - 1 / (1 + (taxPercentage / 100)));
-        data.push(`Neto: $${Math.round(netAmount).toLocaleString('es-CL')}\n`);
-        data.push(`IVA (${taxPercentage}%): $${Math.round(taxAmount).toLocaleString('es-CL')}\n`);
-      }
-
-      data.push(
-        `TOTAL: $${cartTotal.toLocaleString('es-CL')}\n`,
-        '----------------\n'
-      );
-
-      if (storeSettings?.printSettings?.receiptShowSuggestedTip !== false) {
-        const tip = cartTotal * 0.1;
-        data.push(`Propina Sugerida (10%): $${Math.round(tip).toLocaleString('es-CL')}\n`);
-        data.push(`Total con Propina: $${Math.round(cartTotal + tip).toLocaleString('es-CL')}\n`);
-        data.push('----------------\n');
-      }
-
-      const footer = storeSettings?.printSettings?.receiptFooterText || '¡Gracias por su visita!';
-      data.push(footer + '\n', '\n\n\n\n\n', '\x1D\x56\x00');
+      data = buildEscPosReceiptData({
+        printSettings: storeSettings?.printSettings,
+        storeSettings,
+        title: storeSettings?.printSettings?.receiptHeaderText || storeSettings?.legalName || 'PRECUENTA',
+        ticketLabel: `PEDIDO ${orderNumStr}`,
+        dateStr: new Date().toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }),
+        tableName: tableName || undefined,
+        serviceModeLabel: modeLabel,
+        scheduledTime: order.scheduledTime,
+        deliveryAddress: order.deliveryAddress,
+        contactPhone: order.contactPhone,
+        items: mappedItems,
+        total: cartTotal,
+      });
     }
 
     return data;
@@ -7235,8 +7193,13 @@ export default function App() {
           };
           const decimals = (window as any).appCurrencyDecimals ?? 0;
           const fmt = (n: number) => n.toLocaleString('es-CL', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-          const custTaxId = receipt.customerData?.taxId || receipt.customerData?.documentId || '';
-          const receiptWidth = (storeSettings.printSettings?.cashierPaperSize || storeSettings.printSettings?.paperSize) === '80mm' ? '300px' : '220px';
+          const receiptViewItems = receipt.items.map((item) => ({
+            quantity: item.quantity,
+            name: item.product.name,
+            unitPrice: (item.product.price || 0) + (item.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0),
+            modifiers: item.modifiers,
+            notes: item.notes,
+          }));
 
           return (
             <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6">
@@ -7294,99 +7257,17 @@ export default function App() {
                   "receipt-print-scroll-wrapper flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5",
                   isDark ? "bg-slate-950/40" : "bg-slate-100/90"
                 )}>
-                  <div 
-                    className="receipt-print-area bg-white text-black p-5 rounded-lg border border-dashed border-gray-300 shadow-lg mx-auto"
-                    style={{
-                      width: receiptWidth,
-                      maxWidth: '100%',
-                      paddingTop: storeSettings.printSettings?.receiptMarginTop !== undefined ? `${storeSettings.printSettings.receiptMarginTop}px` : undefined,
-                      paddingBottom: storeSettings.printSettings?.receiptMarginBottom !== undefined ? `${storeSettings.printSettings.receiptMarginBottom}px` : undefined,
-                      paddingLeft: storeSettings.printSettings?.receiptMarginLeft !== undefined ? `${storeSettings.printSettings.receiptMarginLeft}px` : undefined,
-                      paddingRight: storeSettings.printSettings?.receiptMarginRight !== undefined ? `${storeSettings.printSettings.receiptMarginRight}px` : undefined,
-                    }}
-                  >
-                    {(storeSettings.printSettings?.receiptBlocks || ['logo', 'header', 'meta', 'items', 'totals', 'tip', 'footer']).map((block) => {
-                      switch (block) {
-                        case 'logo':
-                          return <div key="logo" className="flex justify-center mb-2"><div className="w-12 h-12 bg-black/10 rounded-full flex items-center justify-center font-bold text-xs">LOGO</div></div>;
-                        case 'header':
-                          return (
-                            <div key="header" className="mb-4 text-center">
-                              <h4 className="font-black text-xl leading-tight">{storeSettings.printSettings?.receiptHeaderText || storeSettings.legalName || 'MINIMARKET'}</h4>
-                              {storeSettings.taxActivity && <p className="text-xs text-black/70 leading-tight mt-1">{storeSettings.taxActivity}</p>}
-                              {storeSettings.legalAddress && <p className="text-xs text-black/70 leading-tight">{storeSettings.legalAddress}</p>}
-                              {storeSettings.taxId && <p className="text-xs font-bold mt-1">RUT: {storeSettings.taxId}</p>}
-                            </div>
-                          );
-                        case 'meta':
-                          return (
-                            <div key="meta" className="text-xs text-gray-600 mb-4 pb-3 border-b border-gray-200">
-                              <p className="font-bold text-black uppercase mb-1">{receipt.billingType === 'factura' ? 'Factura Electrónica' : receipt.billingType === 'exenta' ? 'Documento Exento' : 'Boleta Electrónica'} #{String(receipt.ticketNumber).padStart(5, '0')}</p>
-                              <p>{new Date(receipt.date).toLocaleString('es-CL')}</p>
-                              {receipt.billingType === 'factura' && custTaxId && (
-                                <div className="mt-2.5 p-2 bg-gray-50 border border-gray-200 text-left rounded">
-                                  <p className="font-bold text-[10px] uppercase text-gray-500 mb-1">Cliente</p>
-                                  <p className="font-bold text-black leading-tight">{receipt.customerData.name}</p>
-                                  <p>RUT: {custTaxId}</p>
-                                  {receipt.customerData.activity && <p className="truncate">{receipt.customerData.activity}</p>}
-                                  {receipt.customerData.address && <p className="truncate">{receipt.customerData.address}</p>}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        case 'items':
-                          return (
-                            <div key="items" className="space-y-2 mb-4">
-                              {receipt.items.map((item, idx) => {
-                                const unitPrice = (item.product.price || 0) + (item.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0);
-                                const modsLabel = item.modifiers && item.modifiers.length > 0
-                                  ? ` (${item.modifiers.map(m => m.optionName).join(', ')})`
-                                  : '';
-                                return (
-                                  <div key={idx} className="flex justify-between gap-2 text-xs leading-snug text-left">
-                                    <span className="font-medium break-words">{item.quantity}x {item.product.name}{modsLabel}</span>
-                                    <span className="font-mono tabular-nums shrink-0">${fmt(unitPrice * item.quantity)}</span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          );
-                        case 'totals':
-                          return (
-                            <div key="totals" className="mb-3">
-                              {(storeSettings.printSettings?.receiptShowTaxDetails ?? true) && (
-                                <>
-                                  <div className="border-t border-gray-200 pt-3 flex justify-between text-xs">
-                                    <span className="text-gray-600 font-medium">Neto</span>
-                                    <span className="font-mono tabular-nums">${fmt(receipt.total / (1 + (storeSettings.taxPercentage / 100)))}</span>
-                                  </div>
-                                  <div className="flex justify-between text-xs mb-2">
-                                    <span className="text-gray-600 font-medium">IVA ({storeSettings.taxPercentage}%)</span>
-                                    <span className="font-mono tabular-nums">${fmt(receipt.total * (1 - 1 / (1 + (storeSettings.taxPercentage / 100))))}</span>
-                                  </div>
-                                </>
-                              )}
-                              <div className={cn("border-t border-gray-200 pt-2 flex justify-between font-bold text-base mb-1.5", !(storeSettings.printSettings?.receiptShowTaxDetails ?? true) && "pt-3")}>
-                                <span>TOTAL</span>
-                                <span className="font-mono tabular-nums">${fmt(receipt.total)}</span>
-                              </div>
-                              <p className="text-xs text-gray-500 capitalize">Pago: {receipt.paymentMethod === 'cash' ? 'Efectivo' : receipt.paymentMethod === 'card' ? 'Tarjeta' : receipt.paymentMethod}</p>
-                            </div>
-                          );
-                        case 'tip':
-                          if (!(storeSettings.printSettings?.receiptShowSuggestedTip ?? true)) return null;
-                          return (
-                            <div key="tip" className="mb-3 text-center border-y border-dashed border-gray-300 py-2">
-                              <p className="text-xs font-bold mb-0.5">Propina Sugerida (10%)</p>
-                              <p className="font-black font-mono tabular-nums">${fmt(receipt.total * 0.1)}</p>
-                            </div>
-                          );
-                        case 'footer':
-                          return <p key="footer" className="text-xs text-center italic text-gray-600 mt-3">{storeSettings.printSettings?.receiptFooterText || '¡Gracias por su compra!'}</p>;
-                        default: return null;
-                      }
-                    })}
-                  </div>
+                  <ReceiptTemplateView
+                    storeSettings={storeSettings}
+                    billingType={receipt.billingType}
+                    ticketNumber={receipt.ticketNumber}
+                    dateStr={new Date(receipt.date).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}
+                    items={receiptViewItems}
+                    total={receipt.total}
+                    paymentMethod={receipt.paymentMethod}
+                    customerData={receipt.customerData}
+                    className="receipt-print-area rounded-lg border border-dashed border-gray-300 shadow-lg"
+                  />
                 </div>
 
                 {/* Pinned Footer Actions (Always Reachable) */}
