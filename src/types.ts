@@ -228,6 +228,10 @@ export interface CartItem {
   quantity: number;
   notes?: string;
   modifiers?: OrderItemModifier[];
+  lineKey?: string;
+  printedQty?: number;
+  routingArea?: string;
+  routingArea2?: string;
 }
 
 export type Theme = 'dark' | 'light';

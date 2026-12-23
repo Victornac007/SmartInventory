@@ -65,7 +65,10 @@ import {
   Maximize,
   Minimize,
   MonitorSmartphone,
-  MonitorPlay
+  MonitorPlay,
+  Send,
+  MessageSquare,
+  SlidersHorizontal
 } from 'lucide-react';
 const LandingPage = lazy(() => import('./components/LandingPage').then(m => ({ default: m.LandingPage })));
 import { 
@@ -93,6 +96,24 @@ import { ModuleLoadingSkeleton, FullScreenSkeleton } from './components/LoadingS
 import { EmptyState } from './components/EmptyState';
 import { buildEscPosReceiptData } from './lib/receiptLayout';
 import { ReceiptTemplateView } from './components/ReceiptTemplateView';
+import { PosItemOptionsModal } from './components/PosItemOptionsModal';
+import { PosSendOrderModal } from './components/PosSendOrderModal';
+import { PosPendingOrdersModal } from './components/PosPendingOrdersModal';
+import {
+  buildCartLineKey,
+  calculateOrderDispatchDelta,
+  cartItemsToOrderItems,
+  countUnsentCartUnits,
+  formatElapsedSince,
+  getCartItemKey,
+  getCartItemUnitPrice,
+  getModifiersSignature,
+  mergeCartItem,
+  orderItemsToCartItems,
+  productHasVariants,
+  resolveProductRoutingAreas,
+  stripUndefinedFields,
+} from './lib/posCartHelpers';
 const TablesView = lazy(() => import('./components/TablesView').then(m => ({ default: m.TablesView })));
 const MostradorView = lazy(() => import('./components/MostradorView').then(m => ({ default: m.MostradorView })));
 const MonitorView = lazy(() => import('./components/MonitorView').then(m => ({ default: m.MonitorView })));
@@ -445,6 +466,67 @@ export default function App() {
   const [activeTableForOrder, setActiveTableForOrder] = useState<{table: Table, order?: Order} | null>(null);
 
   const [pendingMergedOrders, setPendingMergedOrders] = useState<Order[]>([]);
+
+  // POS Variant/Notes & Send-to-Preparation State
+  const [activePosOrder, setActivePosOrder] = useState<{ order: Order; table?: Table } | null>(null);
+  const [posOptionsModal, setPosOptionsModal] = useState<{
+    isOpen: boolean;
+    product: Product | null;
+    mode: 'add' | 'edit';
+    editingLineKey?: string;
+    initialQuantity?: number;
+    initialModifiers?: CartItem['modifiers'];
+    initialNotes?: string;
+  }>({ isOpen: false, product: null, mode: 'add' });
+  const [showPosSendOrderModal, setShowPosSendOrderModal] = useState(false);
+  const [showPosPendingOrdersModal, setShowPosPendingOrdersModal] = useState(false);
+
+  const openPosOrdersCount = useMemo(
+    () => orders.filter(o => o.status !== 'paid' && o.items && o.items.length > 0).length,
+    [orders]
+  );
+
+  const posOrderItemsPreview = useMemo(
+    () => cartItemsToOrderItems(cart, products),
+    [cart, products]
+  );
+
+  const posDeltaItemsToSend = useMemo(() => {
+    if (!activePosOrder) return posOrderItemsPreview;
+    return calculateOrderDispatchDelta(posOrderItemsPreview, activePosOrder.order.items);
+  }, [activePosOrder, posOrderItemsPreview]);
+
+  const posUnsentUnitsCount = useMemo(
+    () => countUnsentCartUnits(cart),
+    [cart]
+  );
+
+  const handlePosProductSelect = useCallback((product: Product, forceOptions = false) => {
+    if (forceOptions || productHasVariants(product)) {
+      setPosOptionsModal({
+        isOpen: true,
+        product,
+        mode: 'add',
+        initialQuantity: 1,
+        initialModifiers: [],
+        initialNotes: '',
+      });
+      return;
+    }
+    setCart(prev => mergeCartItem(prev, { product, quantity: 1 }));
+  }, []);
+
+  const handlePosEditCartLine = useCallback((item: CartItem) => {
+    setPosOptionsModal({
+      isOpen: true,
+      product: item.product,
+      mode: 'edit',
+      editingLineKey: getCartItemKey(item),
+      initialQuantity: item.quantity,
+      initialModifiers: item.modifiers || [],
+      initialNotes: item.notes || '',
+    });
+  }, []);
 
   const handleMergeAndPay = (tablesToMerge: Table[], ordersToMerge: Order[]) => {
     // Combine items for cart without prematurely marking orders as paid before payment confirms
@@ -968,6 +1050,247 @@ export default function App() {
     processJobs();
   }, [isCloudPrintServer, printerStatus, printJobs, storeSettings?.printSettings]);
 
+  const dispatchKitchenTicketsForOrder = (
+    updatedOrder: Order,
+    tableNameSnapshot: string,
+    itemsToPrint: OrderItem[],
+    targetAreaFilter?: string
+  ) => {
+    if (itemsToPrint.length === 0) {
+      showToast("Pedido guardado.", "info");
+      return;
+    }
+
+    const fingerprint = `${updatedOrder.id}|${targetAreaFilter || 'all'}|${itemsToPrint
+      .map(it => `${it.productId}:${it.quantity}:${it.notes || ''}:${resolveProductRoutingAreas(it.productId, products, it.routingArea, it.routingArea2).join('+')}`)
+      .sort()
+      .join(';')}`;
+    const nowMs = Date.now();
+    if (
+      lastPrintDispatchRef.current &&
+      lastPrintDispatchRef.current.fingerprint === fingerprint &&
+      nowMs - lastPrintDispatchRef.current.at < 4000
+    ) {
+      recordPrinterLog('Duplicado Bloqueado', 'Sistema', true, 'Envío repetido bloqueado automáticamente (< 4s)', {
+        orderNumber: updatedOrder.orderNumber,
+        tableName: tableNameSnapshot,
+        itemCount: itemsToPrint.length,
+        blockedDuplicate: true
+      });
+      showToast("Pedido guardado (envío duplicado prevenido).", "info");
+      return;
+    }
+    lastPrintDispatchRef.current = { fingerprint, at: nowMs };
+
+    const jobsMap = new Map<string, { printerName: string | undefined; area: string; items: OrderItem[] }>();
+    const configuredPrinters = storeSettings.printSettings?.printers || [];
+
+    itemsToPrint.forEach(item => {
+      const allItemAreas = resolveProductRoutingAreas(item.productId, products, item.routingArea, item.routingArea2);
+      const effectiveAreas = targetAreaFilter
+        ? allItemAreas.filter(a => a === targetAreaFilter)
+        : allItemAreas;
+
+      effectiveAreas.forEach(itemArea => {
+        let matchedPrinter = configuredPrinters.find(p => p.name?.trim() && p.areas?.includes(itemArea));
+
+        if (!matchedPrinter && configuredPrinters.length > 0) {
+          matchedPrinter =
+            configuredPrinters.find(p => p.name?.trim() && (p.areas?.includes('general') || p.areas?.includes('kitchen'))) ||
+            configuredPrinters.find(p => p.name?.trim());
+        }
+
+        const targetPrinterName =
+          matchedPrinter?.name?.trim() ||
+          storeSettings.printSettings?.printerMapping?.kitchen?.trim() ||
+          storeSettings.printSettings?.kitchenPrinterIp?.trim() ||
+          storeSettings.printSettings?.cashierPrinterName?.trim() ||
+          storeSettings.printSettings?.printerMapping?.cashier?.trim();
+
+        const key = itemArea;
+        if (!jobsMap.has(key)) {
+          jobsMap.set(key, {
+            printerName: targetPrinterName,
+            area: itemArea,
+            items: []
+          });
+        }
+
+        const job = jobsMap.get(key)!;
+        const alreadyAdded = job.items.some(existing =>
+          existing.productId === item.productId &&
+          existing.notes === item.notes &&
+          JSON.stringify(existing.modifiers) === JSON.stringify(item.modifiers)
+        );
+        if (!alreadyAdded) {
+          job.items.push(item);
+        }
+      });
+    });
+
+    const createdJobs: { job: PrintJob; jobVal: { printerName: string | undefined; area: string; items: OrderItem[] } }[] = [];
+
+    jobsMap.forEach((jobVal) => {
+      const job: PrintJob = {
+        id: `pj_${Date.now()}_${jobVal.area}_${Math.random().toString(36).substring(2, 7)}`,
+        type: 'kitchen_ticket',
+        printers: jobVal.printerName ? [jobVal.printerName] : [],
+        dispatchKey: fingerprint,
+        payload: {
+          order: updatedOrder,
+          tableName: tableNameSnapshot,
+          area: jobVal.area,
+          printerName: jobVal.printerName || '',
+          items: jobVal.items
+        },
+        status: 'pending',
+        createdAt: new Date().toISOString()
+      };
+      processedPrintJobIdsRef.current.add(job.id);
+      createdJobs.push({ job, jobVal });
+    });
+
+    const sectionNames = createdJobs.map(c => getAreaDisplayNameForTicket(c.jobVal.area)).join(' + ');
+    showToast(`Comanda enviada a ${sectionNames || 'preparación'}`, "success");
+
+    (async () => {
+      const isLocalPrintHost = isCloudPrintServer || printerStatus === 'connected' || isQzActive();
+      if (!isLocalPrintHost) {
+        createdJobs.forEach(({ job }) => addPrintJob(job));
+        return;
+      }
+
+      const allBatchJobs = createdJobs.map(c => c.job);
+      const printedIds = await printJobsBatchSilently(allBatchJobs);
+      const unprinted = createdJobs.filter(c => !printedIds.has(c.job.id));
+
+      if (unprinted.length > 0) {
+        const combinedJobId = unprinted.map(u => u.job.id).join('_');
+        setKitchenOrdersToPrint(prev => {
+          if (prev.some(p => (p as any).printJobId === combinedJobId)) return prev;
+          return [...prev, {
+            order: updatedOrder,
+            tableName: tableNameSnapshot,
+            area: unprinted.map(u => u.jobVal.area).join(' + '),
+            printerName: unprinted[0].jobVal.printerName,
+            items: unprinted.flatMap(u => u.jobVal.items),
+            sections: unprinted.map(u => u.jobVal),
+            printJobId: combinedJobId,
+            printJobIds: unprinted.map(u => u.job.id)
+          } as any];
+        });
+      }
+    })();
+  };
+
+  const handlePosConfirmSendToPrep = (payload: {
+    label: string;
+    serviceMode: 'counter' | 'pickup' | 'delivery';
+    scheduledTime?: string;
+    deliveryAddress?: string;
+    contactPhone?: string;
+    forceReprintAll?: boolean;
+  }) => {
+    if (cart.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const rawOrderItems = cartItemsToOrderItems(cart, products);
+    const previousItems = activePosOrder?.order.items || [];
+    const itemsToPrint = payload.forceReprintAll
+      ? rawOrderItems.map(i => ({ ...i }))
+      : activePosOrder
+        ? calculateOrderDispatchDelta(rawOrderItems, previousItems)
+        : rawOrderItems.map(i => ({ ...i }));
+
+    const printedItems: OrderItem[] = rawOrderItems.map(item => ({
+      ...item,
+      printedQty: item.quantity,
+    }));
+
+    const isUpdating = Boolean(activePosOrder?.order);
+    let tableId = activePosOrder?.order.tableId || activePosOrder?.table?.id || '';
+    let tableNameSnapshot = payload.label;
+    let tableObjToSave: Table | null = null;
+
+    if (!isUpdating) {
+      tableId = `takeaway_pos_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      tableObjToSave = stripUndefinedFields<Table>({
+        id: tableId,
+        name: payload.label,
+        isTakeaway: true,
+        x: 0,
+        y: 0,
+        serviceMode: payload.serviceMode,
+        scheduledTime: payload.scheduledTime,
+        deliveryAddress: payload.deliveryAddress,
+        contactPhone: payload.contactPhone,
+      });
+    } else if (activePosOrder?.table) {
+      tableObjToSave = stripUndefinedFields<Table>({
+        ...activePosOrder.table,
+        name: payload.label,
+        serviceMode: payload.serviceMode,
+        scheduledTime: payload.scheduledTime,
+        deliveryAddress: payload.deliveryAddress,
+        contactPhone: payload.contactPhone,
+      });
+    }
+
+    const existingNumbers = orders.map(o => o.orderNumber || 0).filter(n => n > 0);
+    const nextOrderNumber = activePosOrder?.order.orderNumber || (existingNumbers.length > 0 ? Math.max(...existingNumbers) + 1 : 1);
+
+    const orderToPersist: Order = stripUndefinedFields<Order>({
+      ...(activePosOrder?.order || {}),
+      id: activePosOrder?.order.id || `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      tableId,
+      waiterId: activePosOrder?.order.waiterId || currentUserProfile?.id || 'caja',
+      customerId: paymentModalCustomerId || activePosOrder?.order.customerId,
+      items: printedItems,
+      status: activePosOrder?.order.status === 'preparing' || activePosOrder?.order.status === 'delivered'
+        ? activePosOrder.order.status
+        : 'pending',
+      createdAt: activePosOrder?.order.createdAt || nowIso,
+      updatedAt: nowIso,
+      orderNumber: nextOrderNumber,
+      serviceMode: payload.serviceMode,
+      scheduledTime: payload.scheduledTime,
+      deliveryAddress: payload.deliveryAddress,
+      contactPhone: payload.contactPhone,
+    });
+
+    // Clear POS immediately so cashier can serve the next customer without waiting
+    setShowPosSendOrderModal(false);
+    setCart([]);
+    setActivePosOrder(null);
+    setPaymentModalCustomerId(null);
+    setPaymentModalMethod(null);
+    setTipAmount(0);
+
+    // Persist table + order and dispatch routed tickets in the background
+    if (tableObjToSave) {
+      if (isUpdating) {
+        void updateTable(tableObjToSave);
+      } else {
+        void addTable(tableObjToSave);
+      }
+    }
+
+    if (isUpdating) {
+      void updateOrder(orderToPersist).catch(err => {
+        console.warn('Error updating POS order:', err);
+        appToast('No se pudo actualizar la orden en el servidor.', 'error');
+      });
+    } else {
+      void addOrder(orderToPersist);
+    }
+
+    if (itemsToPrint.length > 0) {
+      dispatchKitchenTicketsForOrder(orderToPersist, tableNameSnapshot, itemsToPrint);
+    } else {
+      appToast(`Orden #${nextOrderNumber} actualizada`, 'success');
+    }
+  };
+
   // Auto-connect to QZ Tray on startup when printers module is enabled (dynamically loaded)
   useEffect(() => {
     if (!storeSettingsLoaded || !isModuleEnabled('printers')) return;
@@ -1165,13 +1488,7 @@ export default function App() {
     const product = products.find(p => p.barcode === barcode || p.id === barcode);
     if (activeModule === 'pos') {
       if (product) {
-        setCart(prev => {
-          const exists = prev.find(item => item.product.id === product.id);
-          if (exists) {
-            return prev.map(item => item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
-          }
-          return [...prev, { product, quantity: 1 }];
-        });
+        handlePosProductSelect(product);
       } else {
         setDialogState({
           isOpen: true,
@@ -1845,6 +2162,26 @@ export default function App() {
   const currentSession = useMemo(() => {
     return cashSessions.find(s => s.status === 'open');
   }, [cashSessions]);
+
+  const handleLoadOrderIntoPos = useCallback((order: Order, table?: Table, openPayment = false) => {
+    const loadedCart = orderItemsToCartItems(order, products);
+    setCart(loadedCart);
+    setActivePosOrder({ order, table });
+    setPaymentModalCustomerId(order.customerId || null);
+    setPaymentModalMethod(order.reportedPaymentMethod || null);
+    setShowPosPendingOrdersModal(false);
+    if (openPayment) {
+      if (!currentSession) {
+        appToast("Debe abrir el turno o caja de negocio antes de registrar ventas.", 'warning');
+        setShowPOSCashRegisterModal(true);
+        return;
+      }
+      setTipAmount(0);
+      setShowPaymentModal(true);
+    } else {
+      appToast(`Orden ${order.orderNumber ? `#${order.orderNumber}` : table?.name || ''} cargada en Caja`, 'info');
+    }
+  }, [products, currentSession]);
   
   const isReadOnly = !canEditInventory && !isSuperAdmin; // Default readonly state for inventory
 
@@ -1940,6 +2277,9 @@ export default function App() {
           e.preventDefault();
           setActiveTableForOrder(null);
         } else if (activeModule === 'pos') {
+          if (posOptionsModal.isOpen || showPosSendOrderModal || showPosPendingOrdersModal) {
+            return;
+          }
           e.preventDefault();
           if (searchTerm) {
             setSearchTerm('');
@@ -1950,7 +2290,10 @@ export default function App() {
               confirmLabel: 'Limpiar carrito',
               variant: 'warning',
             }).then(confirmed => {
-              if (confirmed) setCart([]);
+              if (confirmed) {
+                setCart([]);
+                setActivePosOrder(null);
+              }
             });
           }
         }
@@ -1959,7 +2302,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeModule, isModuleEnabled, cart.length, canUsePOS, canViewTables, canViewMostrador, tables, addTable, setActiveTableForOrder, currentTenant?.type, currentSession, setCart, setSearchTerm, showPrintModal, setTicketNumber, setTipAmount, setShowPrintModal, showPaymentModal, showPOSCashRegisterModal, activeTableForOrder, searchTerm]);
+  }, [activeModule, isModuleEnabled, cart.length, canUsePOS, canViewTables, canViewMostrador, tables, addTable, setActiveTableForOrder, currentTenant?.type, currentSession, setCart, setSearchTerm, showPrintModal, setTicketNumber, setTipAmount, setShowPrintModal, showPaymentModal, showPOSCashRegisterModal, activeTableForOrder, searchTerm, posOptionsModal.isOpen, showPosSendOrderModal, showPosPendingOrdersModal]);
 
   // --- Global Sidebar/Mobile Custom Module Reordering definitions ---
   const defaultModulesOrder = useMemo(() => [
@@ -3617,7 +3960,28 @@ export default function App() {
                          <ShoppingCart size={20} className="text-brand-gold" />
                          Punto de Venta
                       </h3>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setShowPosPendingOrdersModal(true)}
+                          className={cn(
+                            "px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all hover:scale-[1.02] active:scale-95 shadow-sm shrink-0 cursor-pointer",
+                            openPosOrdersCount > 0
+                              ? (isDark ? "bg-amber-500/15 border-amber-400/40 text-amber-300 hover:bg-amber-500/25" : "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100")
+                              : (isDark ? "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10" : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100")
+                          )}
+                        >
+                          <ClipboardList size={15} />
+                          <span>Por cobrar</span>
+                          <span className={cn(
+                            "min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-black tabular-nums inline-flex items-center justify-center",
+                            openPosOrdersCount > 0
+                              ? "bg-brand-gold text-brand-blue-dark"
+                              : (isDark ? "bg-white/10 text-slate-300" : "bg-slate-200 text-slate-600")
+                          )}>
+                            {openPosOrdersCount}
+                          </span>
+                        </button>
                         <button
                           onClick={toggleFullscreen}
                           title={isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
@@ -3654,13 +4018,7 @@ export default function App() {
                         onClick={() => {
                            const product = products.find(p => p.barcode === searchTerm || p.id === searchTerm);
                            if (product) {
-                             setCart(prev => {
-                               const exists = prev.find(item => item.product.id === product.id);
-                               if (exists) {
-                                 return prev.map(item => item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
-                               }
-                               return [...prev, { product, quantity: 1 }];
-                             });
+                             handlePosProductSelect(product);
                              setSearchTerm('');
                            }
                         }}
@@ -3675,18 +4033,12 @@ export default function App() {
                   </div>
                   <div className="p-4 md:p-6 flex-1 overflow-y-auto custom-scrollbar">
                     <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                      {posFilteredProducts.map(product => (
+                      {posFilteredProducts.map(product => {
+                        const hasOpts = productHasVariants(product);
+                        return (
                         <div 
                           key={product.id}
-                          onClick={() => {
-                             setCart(prev => {
-                               const exists = prev.find(item => item.product.id === product.id);
-                               if (exists) {
-                                 return prev.map(item => item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
-                               }
-                               return [...prev, { product, quantity: 1 }];
-                             });
-                          }}
+                          onClick={() => handlePosProductSelect(product)}
                           className={cn(
                             "p-4 rounded-2xl border cursor-pointer transition-all hover:scale-[1.02] active:scale-95 flex flex-col justify-between min-h-[130px] h-full relative overflow-hidden group",
                             isDark ? "bg-white/5 border-white/10 hover:border-brand-gold/50" : "bg-slate-50 border-slate-200 hover:border-brand-gold hover:shadow-md"
@@ -3698,9 +4050,15 @@ export default function App() {
                             </div>
                           )}
                           <div>
-                            <div className={cn("text-[10px] font-bold uppercase flex justify-between items-center mb-1", isDark ? "text-slate-300" : "text-slate-600")}>
+                            <div className={cn("text-[10px] font-bold uppercase flex justify-between items-center mb-1 gap-1", isDark ? "text-slate-300" : "text-slate-600")}>
                                <span>Stock: {product.currentStock}</span>
-                               <Package size={12} />
+                               {hasOpts ? (
+                                 <span className={cn("inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wide", isDark ? "bg-brand-gold/20 text-brand-gold" : "bg-amber-100 text-amber-800")}>
+                                   <SlidersHorizontal size={10} /> Opciones
+                                 </span>
+                               ) : (
+                                 <Package size={12} />
+                               )}
                             </div>
                             <h4 className="font-bold text-sm leading-snug break-words flex-1 group-hover:line-clamp-none transition-all">{product.name}</h4>
                             {currentTenant?.type === 'pharmacy' && product.activeIngredient && (
@@ -3709,7 +4067,8 @@ export default function App() {
                           </div>
                           <p className="font-bold text-lg text-brand-gold tabular-nums mt-2">${product.price?.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 }) || '0.00'}</p>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                     {posFilteredProducts.length === 0 && (
                       <EmptyState
@@ -3736,48 +4095,113 @@ export default function App() {
 
                 {/* Cart & Checkout */}
                 <div className={cn("w-full md:w-96 shrink-0 rounded-3xl border flex flex-col h-[50vh] md:h-full md:max-h-full", isDark ? "bg-brand-blue border-white/10" : "bg-white border-gray-200")}>
-                  <div className="p-6 pb-4 border-b border-gray-200 dark:border-white/10 shrink-0">
+                  <div className="p-5 pb-3 border-b border-gray-200 dark:border-white/10 shrink-0 space-y-2.5">
                     <h3 className="font-display font-bold text-lg flex items-center justify-between">
                        <div className="flex items-center gap-2">
                          <Receipt size={20} className="text-brand-gold" />
-                         Boleta Activa 
+                         {activePosOrder ? 'Orden Abierta' : 'Boleta Activa'}
                        </div>
-                       <span className={cn("font-mono text-sm", isDark ? "text-slate-300" : "text-slate-600")}>#{String(ticketNumber).padStart(5, '0')}</span>
+                       <span className={cn("font-mono text-sm tabular-nums", isDark ? "text-slate-300" : "text-slate-600")}>
+                         {activePosOrder?.order.orderNumber
+                           ? `Ord #${activePosOrder.order.orderNumber}`
+                           : `#${String(ticketNumber).padStart(5, '0')}`}
+                       </span>
                     </h3>
+                    {activePosOrder && (
+                      <div className={cn(
+                        "flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs",
+                        isDark ? "bg-sky-500/15 border-sky-400/30 text-sky-200" : "bg-sky-50 border-sky-200 text-sky-800"
+                      )}>
+                        <div className="min-w-0">
+                          <p className="font-bold truncate">
+                            {activePosOrder.table?.name || `Orden #${activePosOrder.order.orderNumber || ''}`}
+                          </p>
+                          <p className="text-[11px] opacity-80">
+                            Enviada {formatElapsedSince(activePosOrder.order.createdAt)}
+                            {posUnsentUnitsCount > 0 ? ` · ${posUnsentUnitsCount} sin enviar` : ' · Al día'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActivePosOrder(null);
+                            setCart([]);
+                            setPaymentModalCustomerId(null);
+                            setPaymentModalMethod(null);
+                          }}
+                          title="Cerrar orden abierta sin borrarla"
+                          aria-label="Cerrar orden abierta"
+                          className="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    )}
                   </div>
                   
-                  <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-3 custom-scrollbar">
+                  <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-2.5 custom-scrollbar">
                     {cart.map((item, idx) => {
-                      const itemModifiersPrice = item.modifiers?.reduce((s, m) => s + (m.priceModifier || 0), 0) || 0;
-                      const itemUnitPrice = (item.product.price || 0) + itemModifiersPrice;
+                      const lineKey = getCartItemKey(item);
+                      const itemUnitPrice = getCartItemUnitPrice(item);
                       const itemTotalPrice = itemUnitPrice * item.quantity;
+                      const printedQty = item.printedQty || 0;
+                      const unsentQty = Math.max(0, item.quantity - printedQty);
                       return (
-                        <div key={idx} className={cn("flex gap-3 justify-between items-start group p-3 rounded-xl border", isDark ? "bg-white/5 border-white/5" : "bg-gray-50 border-gray-100")}>
-                          <div className="flex-1">
-                             <p className="font-bold text-sm leading-tight mb-1">
-                               {item.product.name}
-                               {currentTenant?.type === 'pharmacy' && item.product.requiresPrescription && (
-                                 <span className="ml-2 text-[8px] bg-red-500/10 text-red-500 px-1.5 py-0.5 rounded uppercase align-middle">⚕️ Receta</span>
+                        <div key={`${lineKey}_${idx}`} className={cn("flex gap-3 justify-between items-start group p-3 rounded-xl border", isDark ? "bg-white/5 border-white/5" : "bg-gray-50 border-gray-100")}>
+                          <div className="flex-1 min-w-0">
+                             <div className="flex items-start gap-1.5 flex-wrap mb-0.5">
+                               <p className="font-bold text-sm leading-tight break-words">
+                                 {item.product.name}
+                                 {currentTenant?.type === 'pharmacy' && item.product.requiresPrescription && (
+                                   <span className="ml-2 text-[8px] bg-red-500/10 text-red-500 px-1.5 py-0.5 rounded uppercase align-middle">⚕️ Receta</span>
+                                 )}
+                               </p>
+                               {activePosOrder && (
+                                 <span className={cn(
+                                   "text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full shrink-0",
+                                   unsentQty > 0
+                                     ? (isDark ? "bg-amber-500/20 text-amber-300" : "bg-amber-100 text-amber-800")
+                                     : (isDark ? "bg-emerald-500/20 text-emerald-300" : "bg-emerald-100 text-emerald-800")
+                                 )}>
+                                   {unsentQty > 0 ? (printedQty > 0 ? `+${unsentQty} nuevo` : 'Nuevo') : 'Enviado'}
+                                 </span>
                                )}
-                             </p>
-                             <p className="text-[10px] font-bold uppercase tracking-widest text-[#d94600]">${itemUnitPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })} c/u</p>
+                             </div>
+                             <p className="text-[10px] font-bold uppercase tracking-widest text-[#d94600] font-mono tabular-nums">${itemUnitPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })} c/u</p>
                              {item.modifiers && item.modifiers.length > 0 && (
-                               <div className="mt-1 text-xs text-gray-400 space-y-0.5 font-mono">
+                               <div className={cn("mt-1 text-xs space-y-0.5 font-mono", isDark ? "text-slate-300" : "text-slate-600")}>
                                  {item.modifiers.map((m, i) => (
                                    <div key={i}>• {m.optionName} {m.priceModifier ? `(+$${m.priceModifier.toLocaleString('es-CL')})` : ''}</div>
                                  ))}
                                </div>
                              )}
+                             {item.notes && (
+                               <p className={cn("mt-1 text-[11px] italic flex items-start gap-1 break-words", isDark ? "text-amber-300" : "text-amber-700")}>
+                                 <MessageSquare size={11} className="shrink-0 mt-0.5" />
+                                 <span>{item.notes}</span>
+                               </p>
+                             )}
+                             <button
+                               type="button"
+                               onClick={() => handlePosEditCartLine(item)}
+                               className={cn(
+                                 "mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold hover:underline cursor-pointer",
+                                 isDark ? "text-slate-300 hover:text-brand-gold" : "text-slate-600 hover:text-amber-700"
+                               )}
+                             >
+                               <Edit2 size={11} />
+                               {productHasVariants(item.product) ? 'Variantes / nota' : (item.notes ? 'Editar nota' : 'Agregar nota')}
+                             </button>
                           </div>
                           <div className="flex flex-col items-end gap-2 shrink-0">
-                             <p className="font-black min-w-[60px] text-right font-mono">${itemTotalPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
-                              <div className="flex items-center gap-2 font-sans">
+                             <p className="font-black min-w-[60px] text-right font-mono tabular-nums">${itemTotalPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
+                              <div className="flex items-center gap-1.5 font-sans">
                                 <div className="flex items-center bg-black/5 dark:bg-white/10 rounded-lg p-0.5">
-                                  <button type="button" aria-label={`Reducir cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => i.product.id === item.product.id ? { ...i, quantity: Math.max(1, i.quantity - 1) } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-sm cursor-pointer">-</button>
+                                  <button type="button" aria-label={`Reducir cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: Math.max(1, i.quantity - 1) } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-sm cursor-pointer">-</button>
                                   <span className="w-7 text-center text-xs font-bold tabular-nums">{item.quantity}</span>
-                                  <button type="button" aria-label={`Aumentar cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => i.product.id === item.product.id ? { ...i, quantity: i.quantity + 1 } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-sm cursor-pointer">+</button>
+                                  <button type="button" aria-label={`Aumentar cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: i.quantity + 1 } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-sm cursor-pointer">+</button>
                                 </div>
-                                <button type="button" aria-label={`Quitar ${item.product.name} del carrito`} onClick={() => setCart(prev => prev.filter(i => i.product.id !== item.product.id))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 p-1.5 rounded-lg transition-colors cursor-pointer">
+                                <button type="button" aria-label={`Quitar ${item.product.name} del carrito`} onClick={() => setCart(prev => prev.filter(i => getCartItemKey(i) !== lineKey))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 p-1.5 rounded-lg transition-colors cursor-pointer">
                                    <Trash2 size={15} />
                                 </button>
                               </div>
@@ -3791,53 +4215,72 @@ export default function App() {
                          isDark={isDark}
                          icon={<ShoppingCart size={22} />}
                          title="Carrito vacío"
-                         description="Selecciona o escanea un producto para empezar a cobrar."
+                         description="Selecciona un producto para cobrar o enviarlo a preparación."
                        />
                      )}
                    </div>
 
-                  <div className={cn("p-6 shrink-0 border-t", isDark ? "border-white/10 bg-black/20" : "border-gray-200 bg-gray-50 rounded-b-3xl")}>
-                     <div className="space-y-2 mb-6">
-                       <div className="flex justify-between text-sm">
+                  <div className={cn("p-5 shrink-0 border-t", isDark ? "border-white/10 bg-black/20" : "border-gray-200 bg-gray-50 rounded-b-3xl")}>
+                     <div className="space-y-1.5 mb-4">
+                       <div className="flex justify-between text-xs">
                          <span className={cn("font-medium", isDark ? "text-slate-300" : "text-slate-600")}>Neto</span>
-                         <span className="font-bold font-mono">${(cartTotal / (1 + (storeSettings.taxPercentage / 100))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
+                         <span className="font-bold font-mono tabular-nums">${(cartTotal / (1 + (storeSettings.taxPercentage / 100))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
                        </div>
-                       <div className="flex justify-between text-sm">
+                       <div className="flex justify-between text-xs">
                          <span className={cn("font-medium", isDark ? "text-slate-300" : "text-slate-600")}>IVA ({storeSettings.taxPercentage}%)</span>
-                         <span className="font-bold font-mono">${(cartTotal * (1 - 1 / (1 + (storeSettings.taxPercentage / 100)))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
+                         <span className="font-bold font-mono tabular-nums">${(cartTotal * (1 - 1 / (1 + (storeSettings.taxPercentage / 100)))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
                        </div>
-                       <div className="pt-4 mt-2 border-t border-dashed border-gray-300 dark:border-white/20 flex justify-between items-end">
-                         <span className="font-display font-black text-lg">Total</span>
-                         <span className="font-display font-black text-3xl text-brand-gold leading-none font-mono">${cartTotal.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
+                       <div className="pt-3 mt-1.5 border-t border-dashed border-gray-300 dark:border-white/20 flex justify-between items-end">
+                         <span className="font-display font-black text-base">Total</span>
+                         <span className="font-display font-black text-2xl sm:text-3xl text-brand-gold leading-none font-mono tabular-nums">${cartTotal.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
                        </div>
                      </div>
 
-                     <button 
-                       disabled={cart.length === 0}
-                       onClick={async () => {
-                          if (!currentSession) {
-                            appToast("Debe abrir el turno o caja de negocio antes de registrar ventas.", 'warning');
-                            setShowPOSCashRegisterModal(true);
-                            return;
-                          }
-                          const requiresPrescriptionItems = cart.filter(item => item.product.requiresPrescription);
-                          if (currentTenant?.type === 'pharmacy' && requiresPrescriptionItems.length > 0) {
-                            const confirmed = await appConfirm({
-                              title: 'Medicamentos con receta retenida',
-                              message: `Asegúrese de haber recibido y retenido la receta para los siguientes productos:\n${requiresPrescriptionItems.map(i => '- ' + i.product.name).join('\n')}\n\n¿Desea continuar con el cobro?`,
-                              confirmLabel: 'Continuar con el cobro',
-                              variant: 'warning',
-                            });
-                            if (!confirmed) return;
-                          }
-                          setTipAmount(0);
-                          setShowPaymentModal(true);
-                       }}
-                       className="w-full py-4 bg-brand-gold text-brand-blue-dark rounded-xl font-bold text-lg shadow-xl shadow-brand-gold/20 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-50 disabled:hover:scale-100 disabled:shadow-none flex items-center justify-center gap-2"
-                     >
-                       <CreditCard size={20} />
-                       Procesar Pago <span className="opacity-60 text-xs ml-1 border border-current rounded px-1.5 py-0.5 min-w-[24px]">F2</span>
-                     </button>
+                     <div className="space-y-2">
+                       <button
+                         type="button"
+                         disabled={cart.length === 0}
+                         onClick={() => setShowPosSendOrderModal(true)}
+                         className={cn(
+                           "w-full py-2.5 px-3 rounded-xl font-bold text-sm border transition-all active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer",
+                           activePosOrder && posUnsentUnitsCount > 0
+                             ? (isDark ? "bg-sky-500/20 border-sky-400/50 text-sky-200 hover:bg-sky-500/30" : "bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100")
+                             : (isDark ? "bg-white/10 border-white/15 text-white hover:bg-white/15" : "bg-white border-slate-300 text-slate-800 hover:bg-slate-100")
+                         )}
+                       >
+                         <Send size={16} />
+                         {activePosOrder
+                           ? (posUnsentUnitsCount > 0 ? `Enviar cambios (+${posUnsentUnitsCount})` : 'Reenviar / Actualizar comanda')
+                           : 'Enviar a preparación'}
+                       </button>
+                       <button 
+                         type="button"
+                         disabled={cart.length === 0}
+                         onClick={async () => {
+                            if (!currentSession) {
+                              appToast("Debe abrir el turno o caja de negocio antes de registrar ventas.", 'warning');
+                              setShowPOSCashRegisterModal(true);
+                              return;
+                            }
+                            const requiresPrescriptionItems = cart.filter(item => item.product.requiresPrescription);
+                            if (currentTenant?.type === 'pharmacy' && requiresPrescriptionItems.length > 0) {
+                              const confirmed = await appConfirm({
+                                title: 'Medicamentos con receta retenida',
+                                message: `Asegúrese de haber recibido y retenido la receta para los siguientes productos:\n${requiresPrescriptionItems.map(i => '- ' + i.product.name).join('\n')}\n\n¿Desea continuar con el cobro?`,
+                                confirmLabel: 'Continuar con el cobro',
+                                variant: 'warning',
+                              });
+                              if (!confirmed) return;
+                            }
+                            setTipAmount(0);
+                            setShowPaymentModal(true);
+                         }}
+                         className="w-full py-3.5 bg-brand-gold text-brand-blue-dark rounded-xl font-bold text-base sm:text-lg shadow-xl shadow-brand-gold/20 hover:brightness-105 active:scale-[0.99] transition-all disabled:opacity-50 disabled:shadow-none flex items-center justify-center gap-2 cursor-pointer"
+                       >
+                         <CreditCard size={19} />
+                         {activePosOrder ? 'Cobrar orden' : 'Procesar Pago'} <span className="opacity-60 text-xs ml-1 border border-current rounded px-1.5 py-0.5 min-w-[24px]">F2</span>
+                       </button>
+                     </div>
                   </div>
                 </div>
               </motion.div>
@@ -6559,137 +7002,7 @@ export default function App() {
             // Cerrar el modal de inmediato para máxima fluidez visual
             setActiveTableForOrder(null);
 
-            if (itemsToPrint.length > 0) {
-              // Evitar doble disparo accidental (ej. doble clic rápido) dentro de 4 segundos
-              const fingerprint = `${updatedOrder.id}|${targetAreaFilter || 'all'}|${itemsToPrint
-                .map(it => `${it.productId}:${it.quantity}:${it.notes || ''}:${resolveItemAreas(it).join('+')}`)
-                .sort()
-                .join(';')}`;
-              const nowMs = Date.now();
-              if (
-                lastPrintDispatchRef.current &&
-                lastPrintDispatchRef.current.fingerprint === fingerprint &&
-                nowMs - lastPrintDispatchRef.current.at < 4000
-              ) {
-                recordPrinterLog('Duplicado Bloqueado', 'Sistema', true, 'Envío repetido bloqueado automáticamente (< 4s)', {
-                  orderNumber: updatedOrder.orderNumber,
-                  tableName: tableNameSnapshot,
-                  itemCount: itemsToPrint.length,
-                  blockedDuplicate: true
-                });
-                showToast("Pedido guardado (envío duplicado prevenido).", "info");
-                return;
-              }
-              lastPrintDispatchRef.current = { fingerprint, at: nowMs };
-
-              // Agrupar ítems por sección de cocina (Cocina, Plancha, Bar, etc.)
-              const jobsMap = new Map<string, { printerName: string | undefined; area: string; items: OrderItem[] }>();
-              const configuredPrinters = storeSettings.printSettings?.printers || [];
-
-              itemsToPrint.forEach(item => {
-                const allItemAreas = resolveItemAreas(item);
-                const effectiveAreas = targetAreaFilter
-                  ? allItemAreas.filter(a => a === targetAreaFilter)
-                  : allItemAreas;
-
-                effectiveAreas.forEach(itemArea => {
-                  let matchedPrinter = configuredPrinters.find(p => p.name?.trim() && p.areas?.includes(itemArea));
-
-                  if (!matchedPrinter && configuredPrinters.length > 0) {
-                    matchedPrinter =
-                      configuredPrinters.find(p => p.name?.trim() && (p.areas?.includes('general') || p.areas?.includes('kitchen'))) ||
-                      configuredPrinters.find(p => p.name?.trim());
-                  }
-
-                  const targetPrinterName =
-                    matchedPrinter?.name?.trim() ||
-                    storeSettings.printSettings?.printerMapping?.kitchen?.trim() ||
-                    storeSettings.printSettings?.kitchenPrinterIp?.trim() ||
-                    storeSettings.printSettings?.cashierPrinterName?.trim() ||
-                    storeSettings.printSettings?.printerMapping?.cashier?.trim();
-
-                  const key = itemArea;
-
-                  if (!jobsMap.has(key)) {
-                    jobsMap.set(key, {
-                      printerName: targetPrinterName,
-                      area: itemArea,
-                      items: []
-                    });
-                  }
-
-                  const job = jobsMap.get(key)!;
-                  const alreadyAdded = job.items.some(existing =>
-                    existing.productId === item.productId &&
-                    existing.notes === item.notes &&
-                    JSON.stringify(existing.modifiers) === JSON.stringify(item.modifiers)
-                  );
-                  if (!alreadyAdded) {
-                    job.items.push(item);
-                  }
-                });
-              });
-
-              const createdJobs: { job: PrintJob; jobVal: { printerName: string | undefined; area: string; items: OrderItem[] } }[] = [];
-
-              jobsMap.forEach((jobVal) => {
-                const job: PrintJob = {
-                  id: `pj_${Date.now()}_${jobVal.area}_${Math.random().toString(36).substring(2, 7)}`,
-                  type: 'kitchen_ticket',
-                  printers: jobVal.printerName ? [jobVal.printerName] : [],
-                  dispatchKey: fingerprint,
-                  payload: {
-                    order: updatedOrder,
-                    tableName: tableNameSnapshot,
-                    area: jobVal.area,
-                    printerName: jobVal.printerName || '',
-                    items: jobVal.items
-                  },
-                  status: 'pending',
-                  createdAt: new Date().toISOString()
-                };
-                processedPrintJobIdsRef.current.add(job.id);
-                createdJobs.push({ job, jobVal });
-              });
-
-              const sectionNames = createdJobs.map(c => getAreaDisplayNameForTicket(c.jobVal.area)).join(' + ');
-              showToast(`¡Enviando comanda (${sectionNames}) a QZ Tray!`, "success");
-
-              // Imprimir todas las secciones en un solo lote atómico (Cocina + Plancha juntas con corte individual)
-              (async () => {
-                const isLocalPrintHost = isCloudPrintServer || printerStatus === 'connected' || isQzActive();
-
-                // Si este dispositivo NO tiene QZ Tray conectado (ej. tablet/celular), enviar directo a la nube para que lo imprima la Caja Central una sola vez
-                if (!isLocalPrintHost) {
-                  createdJobs.forEach(({ job }) => addPrintJob(job));
-                  return;
-                }
-
-                const allBatchJobs = createdJobs.map(c => c.job);
-                const printedIds = await printJobsBatchSilently(allBatchJobs);
-                const unprinted = createdJobs.filter(c => !printedIds.has(c.job.id));
-
-                // Respaldo mutuamente excluyente: si QZ Tray falló localmente en este equipo, abrir el modal local sin subirlo también a Firestore para evitar doble impresión
-                if (unprinted.length > 0) {
-                  const combinedJobId = unprinted.map(u => u.job.id).join('_');
-                  setKitchenOrdersToPrint(prev => {
-                    if (prev.some(p => (p as any).printJobId === combinedJobId)) return prev;
-                    return [...prev, {
-                      order: updatedOrder,
-                      tableName: tableNameSnapshot,
-                      area: unprinted.map(u => u.jobVal.area).join(' + '),
-                      printerName: unprinted[0].jobVal.printerName,
-                      items: unprinted.flatMap(u => u.jobVal.items),
-                      sections: unprinted.map(u => u.jobVal),
-                      printJobId: combinedJobId,
-                      printJobIds: unprinted.map(u => u.job.id)
-                    } as any];
-                  });
-                }
-              })();
-            } else {
-              showToast("Pedido guardado.", "info");
-            }
+            dispatchKitchenTicketsForOrder(updatedOrder, tableNameSnapshot, itemsToPrint, targetAreaFilter);
           }}
           onPrintReceipt={(order) => {
             const tableNameSnapshot = activeTableForOrder.table.name;
@@ -6776,6 +7089,87 @@ export default function App() {
           onClose={() => setActiveTableForOrder(null)}
         />
       )}
+
+      {/* POS Modals: Variants/Notes, Send to Prep & Pending Orders */}
+      <PosItemOptionsModal
+        isOpen={posOptionsModal.isOpen}
+        isDark={isDark}
+        product={posOptionsModal.product}
+        mode={posOptionsModal.mode}
+        initialQuantity={posOptionsModal.initialQuantity}
+        initialModifiers={posOptionsModal.initialModifiers}
+        initialNotes={posOptionsModal.initialNotes}
+        onClose={() => setPosOptionsModal({ isOpen: false, product: null, mode: 'add' })}
+        onConfirm={({ quantity, modifiers, notes }) => {
+          const prod = posOptionsModal.product;
+          if (!prod) return;
+          if (posOptionsModal.mode === 'edit' && posOptionsModal.editingLineKey) {
+            const oldKey = posOptionsModal.editingLineKey;
+            const nextKey = buildCartLineKey(prod.id, modifiers, notes);
+            setCart(prev => {
+              const targetIdx = prev.findIndex(i => getCartItemKey(i) === oldKey);
+              if (targetIdx === -1) return prev;
+              const existing = prev[targetIdx];
+              const modsOrNotesChanged =
+                (existing.notes || '').trim() !== notes.trim() ||
+                getModifiersSignature(existing.modifiers) !== getModifiersSignature(modifiers);
+              const updatedItem: CartItem = {
+                ...existing,
+                quantity,
+                modifiers: modifiers.length > 0 ? modifiers : undefined,
+                notes: notes.trim() || undefined,
+                lineKey: nextKey,
+                printedQty: modsOrNotesChanged ? 0 : (existing.printedQty ?? 0),
+              };
+              const withoutOld = prev.filter((_, idx) => idx !== targetIdx);
+              if (nextKey !== oldKey) {
+                return mergeCartItem(withoutOld, updatedItem);
+              }
+              const next = [...prev];
+              next[targetIdx] = updatedItem;
+              return next;
+            });
+          } else {
+            setCart(prev =>
+              mergeCartItem(prev, {
+                product: prod,
+                quantity,
+                modifiers: modifiers.length > 0 ? modifiers : undefined,
+                notes: notes.trim() || undefined,
+              })
+            );
+          }
+          setPosOptionsModal({ isOpen: false, product: null, mode: 'add' });
+        }}
+      />
+
+      <PosSendOrderModal
+        isOpen={showPosSendOrderModal}
+        isDark={isDark}
+        defaultLabel={activePosOrder?.table?.name || `Caja #${String(ticketNumber).padStart(3, '0')}`}
+        isUpdatingExisting={Boolean(activePosOrder)}
+        existingOrderNumber={activePosOrder?.order.orderNumber}
+        initialMode={activePosOrder?.order.serviceMode || activePosOrder?.table?.serviceMode || 'counter'}
+        initialScheduledTime={activePosOrder?.order.scheduledTime || activePosOrder?.table?.scheduledTime || ''}
+        initialDeliveryAddress={activePosOrder?.order.deliveryAddress || activePosOrder?.table?.deliveryAddress || ''}
+        initialContactPhone={activePosOrder?.order.contactPhone || activePosOrder?.table?.contactPhone || ''}
+        itemsToSend={posDeltaItemsToSend}
+        totalCartAmount={cartTotal}
+        getAreaLabel={getAreaDisplayNameForTicket}
+        onClose={() => setShowPosSendOrderModal(false)}
+        onConfirm={handlePosConfirmSendToPrep}
+      />
+
+      <PosPendingOrdersModal
+        isOpen={showPosPendingOrdersModal}
+        isDark={isDark}
+        orders={orders}
+        tables={tables}
+        activeOrderId={activePosOrder?.order.id || null}
+        onClose={() => setShowPosPendingOrdersModal(false)}
+        onLoadOrder={(order, table) => handleLoadOrderIntoPos(order, table, false)}
+        onChargeOrder={(order, table) => handleLoadOrderIntoPos(order, table, true)}
+      />
 
       {/* Kitchen Printer Trigger Modal */}
       {kitchenOrdersToPrint.length > 0 && (
@@ -6873,7 +7267,13 @@ export default function App() {
              }));
              const productsSnapshot = products;
              const customersSnapshot = customers;
-             const pendingOrdersSnapshot = [...pendingMergedOrders];
+             const pendingOrdersSnapshot = (() => {
+               const combined = [...pendingMergedOrders];
+               if (activePosOrder?.order && !combined.some(o => o.id === activePosOrder.order.id)) {
+                 combined.push(activePosOrder.order);
+               }
+               return combined;
+             })();
              const userProfileSnapshot = currentUserProfile;
              const saleDateIso = new Date().toISOString();
 
@@ -6968,6 +7368,7 @@ export default function App() {
              setPaymentModalMethod(null);
              setPaymentModalCustomerId(null);
              setCart([]);
+             setActivePosOrder(null);
              setTipAmount(0);
              if (pendingOrdersSnapshot.length > 0) {
                setPendingMergedOrders([]);
