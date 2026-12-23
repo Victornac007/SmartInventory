@@ -3,6 +3,7 @@ import { Customer } from '../types';
 import { Plus, Search, Edit2, Wallet, Trash2, X, DollarSign, UserCheck } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
+import { appToast } from './AppFeedbackProvider';
 
 interface CustomersViewProps {
   customers: Customer[];
@@ -58,7 +59,7 @@ export function CustomersView({
     
     const maxPayable = editingCustomer.creditBalance; // They owe positive value (debt)
     if (payAmount > maxPayable) {
-      alert("El abono no puede superar la deuda actual.");
+      appToast("El abono no puede superar la deuda actual.", 'warning');
       return;
     }
 

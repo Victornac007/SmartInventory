@@ -3,13 +3,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --app-brand-gold: #f59e0b; /* Vibrant amber-gold for UI elements and buttons */
-  --app-brand-gold-text: #b45309; /* Deep amber with >5.4:1 contrast on white/gray surfaces */
+  --app-brand-gold: #f59e0b; /* Vibrant amber-gold for UI elements and primary actions */
+  --app-brand-gold-text: #92400e; /* Deep amber with >6.7:1 contrast on light surfaces */
+  --app-surface: #ffffff;
+  --app-surface-muted: #f8fafc;
+  --app-border: #e2e8f0;
+  --app-text: #0f172a;
+  --app-text-muted: #475569;
   color-scheme: light;
 }
 .dark {
   --app-brand-gold: #FFB800; /* Luminous gold for dark mode */
   --app-brand-gold-text: #FFB800;
+  --app-surface: #0f172a;
+  --app-surface-muted: #1e293b;
+  --app-border: rgba(255, 255, 255, 0.1);
+  --app-text: #f8fafc;
+  --app-text-muted: #cbd5e1;
   color-scheme: dark;
 }
 
@@ -30,30 +40,36 @@
   :root:not(.dark) input:not([type="checkbox"]):not([type="radio"]),
   :root:not(.dark) select,
   :root:not(.dark) textarea {
-    color: #111827;
+    color: #0f172a;
   }
 
   .dark input:not([type="checkbox"]):not([type="radio"]),
   .dark select,
   .dark textarea {
-    color: #f9fafb;
+    color: #f8fafc;
+  }
+
+  /* Clear keyboard focus rings without visual noise for mouse clicks */
+  :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--app-brand-gold);
+    outline-offset: 2px;
   }
 
   /* Ensure native dropdown options have proper contrast across all operating systems */
   select option {
     background-color: #ffffff;
-    color: #111827;
+    color: #0f172a;
   }
 
   .dark select option {
-    background-color: #0A1128;
-    color: #f9fafb;
+    background-color: #0f172a;
+    color: #f8fafc;
   }
 }
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Montserrat", sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-brand-gold: var(--app-brand-gold);
@@ -64,10 +80,14 @@
 
 @layer base {
   body {
-    @apply font-sans antialiased transition-colors duration-300;
+    @apply font-sans antialiased transition-colors duration-200;
   }
 
-  /* Custom scrollbar for that premium feel */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Custom subtle scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -76,24 +96,33 @@
     @apply bg-transparent;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-brand-gold/20 rounded-full hover:bg-brand-gold/40 transition-colors;
+    @apply bg-slate-400/30 rounded-full hover:bg-slate-400/50 transition-colors;
   }
 }
 
+/* Single-elevation flat surfaces with subtle hairline borders */
 .glass-card {
-  @apply bg-white/10 backdrop-blur-md border border-white/10 shadow-xl rounded-2xl;
+  @apply bg-[#0f172a] border border-white/10 rounded-2xl;
 }
 
 .glass-card-light {
-  @apply bg-white/80 backdrop-blur-sm border border-gray-200 shadow-lg rounded-2xl;
+  @apply bg-white border border-slate-200 shadow-xs rounded-2xl;
 }
 
 .active-nav-item {
-  @apply bg-brand-gold text-brand-blue-dark shadow-[0_0_15px_rgba(255,184,0,0.3)];
+  @apply bg-brand-gold text-brand-blue-dark shadow-sm;
 }
 
 .mode-transition {
-  transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease, box-shadow 0.5s ease;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @supports (padding-bottom: env(safe-area-inset-bottom)) {

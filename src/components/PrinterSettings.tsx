@@ -5,6 +5,7 @@ import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea
 import { cn } from '../lib/utils';
 import { StoreSettings, PrintSettings, Order, PrinterConfig, Product } from '../types';
 import { KitchenTicketModal } from './KitchenTicketModal';
+import { appConfirm, appPrompt } from './AppFeedbackProvider';
 import {
   KitchenFontScale,
   KITCHEN_FONT_LEVEL_LIST,
@@ -1192,8 +1193,14 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                         {/* Inline edit */}
                         <button
                           type="button"
-                          onClick={() => {
-                            const newName = prompt(`Editar nombre de área para "${area.name}":`, area.name);
+                          onClick={async () => {
+                            const newName = await appPrompt({
+                              title: 'Renombrar área de cocina',
+                              message: `Editar nombre de área para "${area.name}":`,
+                              defaultValue: area.name,
+                              confirmLabel: 'Guardar',
+                              required: true,
+                            });
                             if (newName && newName.trim() && newName.trim() !== area.name) {
                               const updated = currentAreas.map(a => a.id === area.id ? { ...a, name: newName.trim() } : a);
                               onUpdateSettings({ kitchenAreas: updated });
@@ -1206,8 +1213,14 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                         
                         <button 
                           type="button"
-                          onClick={() => {
-                            if (confirm(`¿Estás seguro de que deseas eliminar el área "${area.name}"? Los productos de esta área usarán "General" como predeterminado.`)) {
+                          onClick={async () => {
+                            const confirmed = await appConfirm({
+                              title: 'Eliminar área',
+                              message: `¿Estás seguro de que deseas eliminar el área "${area.name}"? Los productos de esta área usarán "General" como predeterminado.`,
+                              confirmLabel: 'Eliminar',
+                              variant: 'warning',
+                            });
+                            if (confirmed) {
                               const updated = currentAreas.filter(a => a.id !== area.id);
                               onUpdateSettings({ kitchenAreas: updated });
                             }

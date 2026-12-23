@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { cn } from '../lib/utils';
 import { Customer, StoreSettings, PaymentSplit, CartItem, SubSale, CompanyAgreement } from '../types';
 import { Wallet, Briefcase, Banknote, CreditCard, X, Calculator, User, AlertCircle, Plus, SplitSquareHorizontal, CheckCircle2, ShoppingCart, Receipt, Search, UserPlus } from 'lucide-react';
+import { appConfirm, appToast } from './AppFeedbackProvider';
 
 interface PaymentModalProps {
   isOpen: boolean;
@@ -230,10 +231,15 @@ export function PaymentModal({
               ].map(tab => (
                 <button
                   key={tab.id}
-                  onClick={() => {
+                  onClick={async () => {
                     if (subSales.length > 0) {
-                      const confirm = window.confirm("Cambiar el modo de división reiniciará los pagos parciales ya registrados. ¿Continuar?");
-                      if (!confirm) return;
+                      const confirmed = await appConfirm({
+                        title: 'Reiniciar pagos parciales',
+                        message: 'Cambiar el modo de división reiniciará los pagos parciales ya registrados. ¿Continuar?',
+                        confirmLabel: 'Sí, continuar',
+                        variant: 'warning',
+                      });
+                      if (!confirmed) return;
                       setSubSales([]);
                       setPendingCart(cart.map(item => ({
         ...item,
@@ -558,17 +564,17 @@ function PaymentForm({
 
   const handleSubmit = () => {
     if (Math.abs(remaining) > 1) {
-      alert("El monto total de los métodos de pago no coincide con el total a cobrar.");
+      appToast("El monto total de los métodos de pago no coincide con el total a cobrar.", 'warning');
       return;
     }
 
     if (isCustomerRequired && !selectedCustomerId) {
-      alert("Debes seleccionar o crear un cliente para emitir Factura o pagar con Crédito Cliente.");
+      appToast("Debes seleccionar o crear un cliente para emitir Factura o pagar con Crédito Cliente.", 'warning');
       return;
     }
     
     if (splits.some(s => s.method.toLowerCase().includes('convenio') && !s.companyAgreementId)) {
-      alert("Debes seleccionar la Empresa en Convenio para los pagos con este método.");
+      appToast("Debes seleccionar la Empresa en Convenio para los pagos con este método.", 'warning');
       return;
     }
     

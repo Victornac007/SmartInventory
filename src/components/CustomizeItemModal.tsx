@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Product, OrderItemModifier } from '../types';
 import { X, Plus, Minus } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { appToast } from './AppFeedbackProvider';
 
 interface CustomizeItemModalProps {
   product: Product;
@@ -62,7 +63,7 @@ export function CustomizeItemModal({ product, isDark, onClose, onAdd }: Customiz
 
   const handleAdd = () => {
     if (!isValid) {
-      alert('Por favor selecciona las opciones requeridas.');
+      appToast('Por favor selecciona las opciones requeridas.', 'warning');
       return;
     }
 

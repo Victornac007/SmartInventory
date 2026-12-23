@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Shield, X, Save, RefreshCw, Briefcase } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { UserProfile, Permission, DEFAULT_ROLE_PERMISSIONS, UserRole } from '../types';
+import { appToast } from './AppFeedbackProvider';
 
 interface UserPermissionsModalProps {
   isOpen: boolean;
@@ -92,7 +93,7 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
       onClose();
     } catch (e) {
       console.error(e);
-      alert('Error al guardar roles y permisos');
+      appToast('Error al guardar roles y permisos', 'error');
     } finally {
       setIsSaving(false);
     }

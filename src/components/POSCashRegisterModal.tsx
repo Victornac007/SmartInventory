@@ -3,6 +3,7 @@ import { X, HandCoins, AlertCircle, History, Info, TrendingUp, ArrowDownLeft, Ar
 import { CashSession, CashTransaction, Sale, StoreSettings, UserProfile, Order } from '../types';
 import { hasRole } from '../lib/permissions';
 import { cn } from '../lib/utils';
+import { appToast } from './AppFeedbackProvider';
 const ManagerCashCloseSheet = lazy(() => import('./ManagerCashCloseSheet').then(m => ({ default: m.ManagerCashCloseSheet })));
 
 interface POSCashRegisterModalProps {
@@ -705,7 +706,7 @@ export function POSCashRegisterModal({
                                 type="button"
                                 onClick={() => {
                                   // Mock print functionality for Retiro/Ingreso
-                                  alert(`Imprimiendo vale de ${tx.type === 'income' ? 'Ingreso' : 'Retiro'}: ${tx.reason} - ${formatPrice(tx.amount)}`);
+                                  appToast(`Imprimiendo vale de ${tx.type === 'income' ? 'Ingreso' : 'Retiro'}: ${tx.reason} - ${formatPrice(tx.amount)}`, 'info');
                                 }}
                                 className="p-1 hover:bg-black/10 dark:hover:bg-white/10 rounded transition-colors text-brand-gold"
                                 title="Imprimir Vale"
@@ -950,7 +951,7 @@ export function POSCashRegisterModal({
                                   );
                                 })()}
                                 <button 
-                                  onClick={() => alert(`Imprimiendo Reporte Cierre Z para la caja ${session.id}...`)}
+                                  onClick={() => appToast(`Imprimiendo Reporte Cierre Z para la caja ${session.id}...`, 'info')}
                                   className={cn("p-1.5 rounded transition-all text-[10px] uppercase font-bold flex items-center justify-center border", isDark ? "border-brand-gold/20 text-brand-gold hover:bg-brand-gold/10" : "border-brand-blue/20 text-brand-blue hover:bg-brand-blue/10")}
                                   title="Imprimir Reporte Z"
                                 >

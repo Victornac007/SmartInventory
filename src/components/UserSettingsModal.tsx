@@ -9,6 +9,7 @@ import {
 import { cn } from '../lib/utils';
 import { Theme, StoreSettings, BusinessType, SubscriptionPlan, Tenant } from '../types';
 import { defaultPlans } from '../lib/plans';
+import { appPrompt, appToast } from './AppFeedbackProvider';
 
 interface UserSettingsModalProps {
   isOpen: boolean;
@@ -1261,13 +1262,19 @@ export function UserSettingsModal({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    const pass = window.prompt("Escriba la palabra 'CONFIRMAR' (en mayúsculas) para eliminar todo el historial de ventas permanentemente.");
+                  onClick={async () => {
+                    const pass = await appPrompt({
+                      title: 'Reiniciar historial de ventas',
+                      message: "Escriba la palabra 'CONFIRMAR' (en mayúsculas) para eliminar todo el historial de ventas permanentemente.",
+                      placeholder: 'CONFIRMAR',
+                      confirmLabel: 'Eliminar todo',
+                      variant: 'danger',
+                    });
                     if (pass === 'CONFIRMAR') {
                       onResetSales();
-                      alert("¡Reinicio de ventas completado exitosamente!");
+                      appToast('¡Reinicio de ventas completado exitosamente!', 'success');
                     } else if (pass !== null) {
-                      alert("Palabra incorrecta. No se borró nada.");
+                      appToast('Palabra incorrecta. No se borró nada.', 'warning');
                     }
                   }}
                   className="w-full py-3.5 px-4 rounded-xl font-bold bg-red-600 text-white hover:bg-red-700 transition-all text-xs border border-red-700 shadow-lg cursor-pointer flex items-center justify-center gap-2"

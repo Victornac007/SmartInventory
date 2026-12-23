@@ -4,6 +4,7 @@ import { X, Search, Plus, Minus, Send, Tag, CreditCard, Edit2, Sliders, Sparkles
 import { cn } from '../lib/utils';
 import { hasPermission } from '../lib/permissions';
 import { CustomizeItemModal } from './CustomizeItemModal';
+import { appToast } from './AppFeedbackProvider';
 
 interface OrderModalProps {
   table: Table;
@@ -341,7 +342,7 @@ export function OrderModal({
     if (!isCustomized) {
       const existing = items.find(i => i.productId === product.id && (!i.notes || i.notes.trim() === '') && (!i.modifiers || i.modifiers.length === 0));
       if (existing && existing.quantity + 1 > availableQty) {
-        alert('Stock insuficiente para añadir más unidades');
+        appToast('Stock insuficiente para añadir más unidades', 'warning');
         return;
       }
     }
@@ -377,7 +378,7 @@ export function OrderModal({
     if (!isCustomized) {
       const existing = items.find(i => i.productId === product.id && (!i.notes || i.notes.trim() === '') && (!i.modifiers || i.modifiers.length === 0));
       if (existing && existing.quantity + quantity > availableQty) {
-        alert('Stock insuficiente para añadir más unidades');
+        appToast('Stock insuficiente para añadir más unidades', 'warning');
         return;
       }
     }
@@ -414,7 +415,7 @@ export function OrderModal({
     if (delta > 0) {
       const p = products.find(prod => prod.id === existingItem.productId);
       if (p && newQuantity > getAvailableQtyForProduct(p)) {
-        alert('Stock insuficiente para añadir más unidades');
+        appToast('Stock insuficiente para añadir más unidades', 'warning');
         return;
       }
     }
@@ -425,7 +426,7 @@ export function OrderModal({
       if (savedQuantity > 0 && newQuantity < existingItem.quantity) {
         const canDelete = hasPermission(userProfile, 'action_order_delete');
         if (!canDelete) {
-          alert('No tienes permisos para eliminar o reducir productos que ya han sido comandados y enviados a cocina.');
+          appToast('No tienes permisos para eliminar o reducir productos que ya han sido comandados y enviados a cocina.', 'warning');
           return;
         }
       }
@@ -856,7 +857,7 @@ export function OrderModal({
                     disabled={isOutOfStock}
                     onClick={() => {
                         if (isOutOfStock) {
-                           alert('Producto agotado');
+                           appToast('Producto agotado', 'warning');
                            return;
                         }
                         if (hasVariants) {
@@ -1159,7 +1160,7 @@ export function OrderModal({
                         type="button"
                         onClick={() => {
                           if (!newCustomer.documentId || !newCustomer.name) {
-                            alert('RUT y Nombre son requeridos');
+                            appToast('RUT y Nombre son requeridos', 'warning');
                             return;
                           }
                           const c: Customer = {

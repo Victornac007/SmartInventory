@@ -3,6 +3,7 @@ import { LoyaltyCampaign, Product } from '../types';
 import { Plus, Edit2, Trash2, Gift, Search, Tag, AlertCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
+import { appConfirm } from './AppFeedbackProvider';
 
 interface LoyaltyCampaignsViewProps {
   campaigns: LoyaltyCampaign[];
@@ -94,7 +95,7 @@ export function LoyaltyCampaignsView({ campaigns, products, onAdd, onUpdate, onD
                 <button onClick={() => { setCurrentCampaign(camp); setIsEditing(true); }} className={cn("p-1.5 hover:text-brand-gold transition-colors", isDark ? "text-slate-300" : "text-slate-600")}>
                   <Edit2 size={16} />
                 </button>
-                <button onClick={() => { if(confirm('¿Eliminar campaña?')) onDelete(camp.id); }} className={cn("p-1.5 hover:text-red-500 transition-colors", isDark ? "text-slate-300" : "text-slate-600")}>
+                <button onClick={async () => { const confirmed = await appConfirm({ title: 'Eliminar campaña', message: '¿Eliminar campaña?', confirmLabel: 'Eliminar', variant: 'danger' }); if (confirmed) onDelete(camp.id); }} className={cn("p-1.5 hover:text-red-500 transition-colors", isDark ? "text-slate-300" : "text-slate-600")}>
                   <Trash2 size={16} />
                 </button>
               </div>

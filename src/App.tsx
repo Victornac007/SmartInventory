@@ -4,13 +4,14 @@
  */
 
 import React, { useState, useMemo, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
+import { appToast, appConfirm, appPrompt } from './components/AppFeedbackProvider';
 import { 
   LayoutDashboard, Briefcase, Gift, 
   Package, 
   Truck, 
   Plus, 
   Search, 
-  Bell, 
+  MoreHorizontal, 
   Settings, ShieldAlert, 
   Sun, 
   Moon, 
@@ -88,6 +89,7 @@ import { Product, Category, Supplier, StockMovement, ProductType, Theme, Movemen
 import { SearchBar } from './components/Inventory/SearchBar';
 import { AuthGuard } from './components/AuthGuard';
 import { BrandLogo } from './components/BrandLogo';
+import { ModuleLoadingSkeleton, FullScreenSkeleton } from './components/LoadingSkeleton';
 const TablesView = lazy(() => import('./components/TablesView').then(m => ({ default: m.TablesView })));
 const MostradorView = lazy(() => import('./components/MostradorView').then(m => ({ default: m.MostradorView })));
 const MonitorView = lazy(() => import('./components/MonitorView').then(m => ({ default: m.MonitorView })));
@@ -126,14 +128,7 @@ const AuditLogsView = lazy(() => import('./components/AuditLogsView').then(m => 
 import { PaginationWrapper } from './components/PaginationWrapper';
 
 function ModuleLoadingFallback({ isDark }: { isDark?: boolean }) {
-  return (
-    <div className="flex flex-col items-center justify-center py-24 gap-3">
-      <div className="w-8 h-8 border-3 border-brand-gold border-t-transparent rounded-full animate-spin" />
-      <p className={cn("text-xs font-bold uppercase tracking-widest", isDark ? "text-gray-400" : "text-gray-500")}>
-        Cargando módulo...
-      </p>
-    </div>
-  );
+  return <ModuleLoadingSkeleton isDark={isDark} />;
 }
 
 export default function App() {
@@ -266,7 +261,20 @@ export default function App() {
 
   const [showUserSettingsModal, setShowUserSettingsModal] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
   const [selectedUserPermissions, setSelectedUserPermissions] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isDrawerOpen && !isMobileMoreOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isMobileMoreOpen) setIsMobileMoreOpen(false);
+        if (isDrawerOpen) setIsDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isDrawerOpen, isMobileMoreOpen]);
 
   useEffect(() => {
     // OS theme detection removed to enforce 'light' as default unless explicitly changed
@@ -1380,7 +1388,7 @@ export default function App() {
         setEditingProduct(null);
       }
     } catch(err: any) {
-      alert(err.message);
+      appToast(err.message, 'error');
     } finally {
       setIsSaving(false);
     }
@@ -1889,14 +1897,23 @@ export default function App() {
         e.preventDefault();
         if (activeModule === 'pos' && isModuleEnabled('pos') && cart.length > 0) {
            if (!currentSession) {
-             alert("Debe abrir el turno o caja de negocio antes de registrar ventas.");
+             appToast("Debe abrir el turno o caja de negocio antes de registrar ventas.", 'warning');
              setShowPOSCashRegisterModal(true);
              return;
            }
            const requiresPrescriptionItems = cart.filter(item => item.product.requiresPrescription);
            if (currentTenant?.type === 'pharmacy' && requiresPrescriptionItems.length > 0) {
-             const confirm = window.confirm(`¡Atención! Venta de medicamentos con RECEPTA RETENIDA.\n\nAsegúrese de haber recibido y retenido la receta para los siguientes productos:\n${requiresPrescriptionItems.map(i => '- ' + i.product.name).join('\n')}\n\n¿Desea continuar con el cobro?`);
-             if (!confirm) return;
+             void appConfirm({
+               title: 'Medicamentos con receta retenida',
+               message: `Asegúrese de haber recibido y retenido la receta para los siguientes productos:\n${requiresPrescriptionItems.map(i => '- ' + i.product.name).join('\n')}\n\n¿Desea continuar con el cobro?`,
+               confirmLabel: 'Continuar con el cobro',
+               variant: 'warning',
+             }).then(confirmed => {
+               if (!confirmed) return;
+               setTipAmount(0);
+               setShowPaymentModal(true);
+             });
+             return;
            }
            setTipAmount(0);
            setShowPaymentModal(true);
@@ -1941,9 +1958,14 @@ export default function App() {
           if (searchTerm) {
             setSearchTerm('');
           } else if (cart.length > 0) {
-            if (window.confirm("¿Desea limpiar el carrito actual?")) {
-              setCart([]);
-            }
+            void appConfirm({
+              title: 'Limpiar carrito',
+              message: '¿Desea limpiar el carrito actual?',
+              confirmLabel: 'Limpiar carrito',
+              variant: 'warning',
+            }).then(confirmed => {
+              if (confirmed) setCart([]);
+            });
           }
         }
       }
@@ -2203,10 +2225,12 @@ export default function App() {
           </div>
           {isDrawerSetting && (
             <button 
+              type="button"
+              aria-label="Cerrar menú"
               onClick={() => setIsDrawerOpen(false)}
               className={cn(
-                "p-1.5 rounded-full transition-colors cursor-pointer",
-                isDark ? "hover:bg-white/10 text-gray-400 hover:text-white" : "hover:bg-gray-100 text-gray-500 hover:text-gray-900"
+                "min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl transition-colors cursor-pointer",
+                isDark ? "hover:bg-white/10 text-gray-300 hover:text-white" : "hover:bg-gray-100 text-gray-600 hover:text-gray-900"
               )}
             >
               <X size={18} />
@@ -2214,7 +2238,7 @@ export default function App() {
           )}
         </div>
 
-        <nav className="flex-1 px-4 py-4 space-y-2 overflow-y-auto custom-scrollbar">
+        <nav aria-label="Navegación principal" className="flex-1 px-4 py-4 space-y-2 overflow-y-auto custom-scrollbar">
           {orderedSidebarModules
             .filter(m => m.visible)
             .map(m => (
@@ -2239,20 +2263,13 @@ export default function App() {
           />
         </nav>
 
-        <div className="mt-auto p-4 space-y-4 shrink-0">
-          <div className={cn(
-            "p-4 rounded-xl border flex items-center gap-3",
-            isDark ? "bg-white/5 border-white/10" : "bg-blue-50 border-blue-100"
-          )}>
-            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.5)]" />
-            <span className="text-xs font-semibold">Operación: Activa</span>
-          </div>
-
+        <div className="mt-auto p-4 space-y-2.5 shrink-0 border-t border-slate-200/70 dark:border-white/10">
           <button 
+            type="button"
             onClick={toggleTheme}
             className={cn(
-              "w-full flex items-center justify-center gap-2 py-3 rounded-xl border transition-all duration-300 cursor-pointer",
-              isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-100 border-gray-200 hover:bg-gray-200"
+              "w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl border transition-colors cursor-pointer",
+              isDark ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-slate-100 border-slate-200 hover:bg-slate-200"
             )}
           >
             {isDark ? <Sun size={18} /> : <Moon size={18} />}
@@ -2260,12 +2277,14 @@ export default function App() {
           </button>
 
           <button 
+            type="button"
             onClick={() => auth.signOut()}
             className={cn(
-              "w-full flex items-center justify-center gap-2 py-3 rounded-xl border transition-all duration-300 cursor-pointer",
-              isDark ? "bg-red-500/10 border-red-500/20 text-red-500 hover:bg-red-500/20" : "bg-red-50 border-red-200 text-red-600 hover:bg-red-100"
+              "w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 rounded-xl border transition-colors cursor-pointer",
+              isDark ? "bg-red-500/10 border-red-500/25 text-red-300 hover:bg-red-500/20" : "bg-red-50 border-red-200 text-red-700 hover:bg-red-100"
             )}
           >
+            <LogOut size={16} />
             <span className="text-sm font-semibold">Cerrar Sesión</span>
           </button>
         </div>
@@ -2290,10 +2309,7 @@ export default function App() {
     } else if (displayScreens.length === 0) {
       return (
         <AuthGuard user={user} loading={loading} authError={authError}>
-          <div className="min-h-screen flex flex-col items-center justify-center bg-[#0f172a] text-white">
-            <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-brand-gold mb-4"></div>
-            <p className="font-bold opacity-70">Cargando Pantalla...</p>
-          </div>
+          <FullScreenSkeleton label="Cargando pantalla..." />
         </AuthGuard>
       );
     } else {
@@ -2410,7 +2426,7 @@ export default function App() {
                         try {
                           await createTenant(tenantNameInput.trim(), tenantTypeInput);
                         } catch(e: any) {
-                          alert(`Error: ${e.message}`);
+                          appToast(`Error: ${e.message}`, 'error');
                         }
                         setIsCreatingTenant(false);
                       }
@@ -2432,10 +2448,16 @@ export default function App() {
                 Crear Mi Negocio
               </button>
               <button 
-                onClick={() => {
-                  const code = prompt('Ingresa el código / ID de Negocio provisto por tu Administrador:');
+                onClick={async () => {
+                  const code = await appPrompt({
+                    title: 'Unirse a un negocio',
+                    message: 'Ingresa el código / ID de Negocio provisto por tu Administrador:',
+                    placeholder: 'Ej. neg_123456',
+                    confirmLabel: 'Unirme',
+                    required: true,
+                  });
                   if (code && code.trim()) {
-                    Promise.resolve(joinTenant(code.trim())).catch(err => alert(err.message));
+                    Promise.resolve(joinTenant(code.trim())).catch(err => appToast(err.message, 'error'));
                   }
                 }}
                 className="w-full mb-4 px-4 py-3 border border-brand-gold/40 text-brand-gold text-sm font-bold rounded-xl hover:bg-brand-gold/10 transition-colors"
@@ -2988,6 +3010,12 @@ export default function App() {
         isDark ? "bg-brand-blue-dark text-white" : "bg-gray-50 text-gray-900",
         scannerFlash ? "ring-4 ring-inset ring-green-500 shadow-[inset_0_0_20px_rgba(34,197,94,0.5)] transition-all duration-75" : "duration-500"
       )}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[10001] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-brand-gold focus:text-brand-blue-dark focus:font-bold focus:shadow-lg"
+      >
+        Saltar al contenido principal
+      </a>
       {/* Drawer Overlay for Collapsible Menu (All Screen Sizes) */}
       <AnimatePresence>
         {navigationStyle === 'collapsible' && isDrawerOpen && (
@@ -3027,10 +3055,14 @@ export default function App() {
       </aside>
 
       {/* Main Content */}
-      <main className={cn(
-        "flex-1 flex flex-col h-full min-h-0 relative",
-        (typeof window !== 'undefined' && window.self !== window.top) ? "max-h-full overflow-y-auto" : "overflow-hidden"
-      )}>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className={cn(
+          "flex-1 flex flex-col h-full min-h-0 relative outline-none",
+          (typeof window !== 'undefined' && window.self !== window.top) ? "max-h-full overflow-y-auto" : "overflow-hidden"
+        )}
+      >
         {/* Top Header */}
         <header className={cn(
           "h-16 md:h-20 border-b flex items-center justify-between px-4 md:px-8 mode-transition shrink-0",
@@ -3039,9 +3071,11 @@ export default function App() {
           <div className="flex items-center gap-2 md:gap-4 truncate mr-2">
             {navigationStyle === 'collapsible' ? (
               <button 
+                type="button"
+                aria-label="Abrir menú de navegación"
                 onClick={() => setIsDrawerOpen(true)}
                 className={cn(
-                  "p-2.5 rounded-xl border transition-all cursor-pointer mr-2 flex items-center justify-center shrink-0",
+                  "min-h-[44px] min-w-[44px] md:min-h-[40px] md:min-w-[40px] rounded-xl border transition-colors cursor-pointer mr-1 flex items-center justify-center shrink-0",
                   isDark 
                     ? "border-white/10 bg-white/5 text-brand-gold hover:bg-white/10 hover:text-yellow-400" 
                     : "border-slate-300 bg-white text-brand-blue hover:bg-slate-50 hover:border-slate-400 shadow-sm"
@@ -3071,42 +3105,23 @@ export default function App() {
               {activeModule === 'users' && 'Configuración de Usuarios'}
               {activeModule === 'printers' && 'Configuración de Impresoras'}
             </h2>
-            <div className={cn(
-              "hidden sm:block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter shrink-0",
-              isDark ? "bg-brand-gold/10 text-brand-gold border border-brand-gold/20" : "bg-brand-gold text-brand-blue-dark"
-            )}>
-              SI360 v2.4
-            </div>
-
-            {/* Indicador de Conexión En Línea / Offline */}
-            <div className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter shrink-0 border transition-all duration-300",
-              isOffline 
-                ? "bg-amber-500/15 text-amber-800 border-amber-500/40 dark:text-amber-300 dark:bg-amber-500/15" 
-                : "bg-emerald-500/15 text-emerald-800 border-emerald-500/40 dark:text-emerald-300 dark:bg-emerald-500/15"
-            )}
-            title={isOffline 
-              ? "Modo Sin Conexión Activo: Los datos se guardan de forma segura localmente en este dispositivo y se sincronizarán de forma automática con el servidor al recuperar el acceso a internet." 
-              : "Conectado al Servidor (Tiempo Real y Sincronizado)"
-            }>
-              <span className="relative flex h-2 w-2">
-                {isOffline ? (
-                  <>
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                  </>
-                ) : (
-                  <>
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                  </>
-                )}
-              </span>
-              <span className="flex items-center gap-1">
-                {isOffline ? <WifiOff size={10} className="stroke-[2.5px]" /> : <Wifi size={10} className="stroke-[2.5px]" />}
-                <span className="hidden xs:inline">{isOffline ? 'MODO OFFLINE' : 'SINC. ACTIVA'}</span>
-                <span className="xs:hidden">{isOffline ? 'OFFLINE' : 'ONLINE'}</span>
-              </span>
+            {/* Indicador real de conexión Firestore (En línea / Sin conexión) */}
+            <div
+              role="status"
+              aria-live="polite"
+              className={cn(
+                "flex items-center gap-1.5 text-xs font-semibold shrink-0 whitespace-nowrap",
+                isOffline
+                  ? "text-amber-800 dark:text-amber-300"
+                  : "text-emerald-800 dark:text-emerald-300"
+              )}
+              title={isOffline 
+                ? "Modo Sin Conexión Activo: Los datos se guardan de forma segura localmente en este dispositivo y se sincronizarán de forma automática con el servidor al recuperar el acceso a internet." 
+                : "Conectado al Servidor (Tiempo Real y Sincronizado)"
+              }
+            >
+              {isOffline ? <WifiOff size={14} className="shrink-0" /> : <Wifi size={14} className="shrink-0" />}
+              <span className="hidden sm:inline">{isOffline ? 'Sin conexión' : 'En línea'}</span>
             </div>
 
             {/* Printer Status Indicator for Restaurants */}
@@ -3241,41 +3256,38 @@ export default function App() {
                 </button>
               )}
 
-            <div className={cn(
-              "w-10 h-10 rounded-xl flex items-center justify-center border",
-              isDark ? "bg-white/10 border-white/15 text-slate-200" : "bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
-            )}>
-              <Bell size={20} />
-            </div>
-
             <button 
+              type="button"
               onClick={() => setShowUserSettingsModal(true)}
+              aria-label="Ajustes de usuario y preferencias"
               title="Ajustes de Usuario y Preferencias"
               className={cn(
-                "w-10 h-10 rounded-xl flex items-center justify-center border transition-all duration-300 cursor-pointer",
+                "min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center border transition-colors cursor-pointer shrink-0",
                 isDark ? "bg-white/10 border-white/15 text-slate-200 hover:text-white hover:bg-white/15" : "bg-slate-100 border-slate-300 text-slate-700 hover:text-slate-950 hover:bg-slate-200"
               )}
             >
-              <Settings size={20} />
+              <Settings size={18} />
             </button>
 
-            <div 
+            <button
+              type="button"
               onClick={() => setShowUserSettingsModal(true)}
-              className="flex items-center gap-2 md:gap-3 ml-2 border-l border-slate-300 dark:border-white/10 pl-2 md:pl-4 cursor-pointer hover:opacity-80 transition-all duration-300"
+              aria-label="Abrir perfil y preferencias"
+              className="flex items-center gap-2 md:gap-3 ml-1 border-l border-slate-300 dark:border-white/10 pl-2 md:pl-4 cursor-pointer hover:opacity-80 transition-opacity rounded-lg py-1 shrink-0"
               title="Ajustes de Usuario y Preferencias"
             >
               <div className="text-right hidden sm:block">
-                <p className="text-sm font-bold">{currentUserProfile?.displayName || user?.displayName || 'Admin SI360'}</p>
-                <p className={cn("text-[10px] font-medium", isDark ? "text-slate-300" : "text-slate-600")}>{currentUserProfile?.email || user?.email}</p>
+                <p className="text-sm font-semibold leading-tight">{currentUserProfile?.displayName || user?.displayName || 'Admin SI360'}</p>
+                <p className={cn("text-xs font-medium leading-tight", isDark ? "text-slate-300" : "text-slate-600")}>{currentUserProfile?.email || user?.email}</p>
               </div>
               {currentUserProfile?.photoURL || user?.photoURL ? (
-                <img src={currentUserProfile?.photoURL || user?.photoURL} alt="Avatar" className="w-8 h-8 md:w-10 md:h-10 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />
+                <img src={currentUserProfile?.photoURL || user?.photoURL} alt="Foto de perfil" className="w-8 h-8 md:w-10 md:h-10 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />
               ) : (
                 <div className="w-8 h-8 md:w-10 md:h-10 shrink-0 rounded-full bg-gradient-to-tr from-brand-gold to-orange-400 flex items-center justify-center font-bold text-sm text-brand-blue-dark">
                   {(currentUserProfile?.displayName || 'A').charAt(0).toUpperCase()}
                 </div>
               )}
-            </div>
+            </button>
           </div>
         </header>
 
@@ -3794,16 +3806,21 @@ export default function App() {
 
                      <button 
                        disabled={cart.length === 0}
-                       onClick={() => {
+                       onClick={async () => {
                           if (!currentSession) {
-                            alert("Debe abrir el turno o caja de negocio antes de registrar ventas.");
+                            appToast("Debe abrir el turno o caja de negocio antes de registrar ventas.", 'warning');
                             setShowPOSCashRegisterModal(true);
                             return;
                           }
                           const requiresPrescriptionItems = cart.filter(item => item.product.requiresPrescription);
                           if (currentTenant?.type === 'pharmacy' && requiresPrescriptionItems.length > 0) {
-                            const confirm = window.confirm(`¡Atención! Venta de medicamentos con RECEPTA RETENIDA.\n\nAsegúrese de haber recibido y retenido la receta para los siguientes productos:\n${requiresPrescriptionItems.map(i => '- ' + i.product.name).join('\n')}\n\n¿Desea continuar con el cobro?`);
-                            if (!confirm) return;
+                            const confirmed = await appConfirm({
+                              title: 'Medicamentos con receta retenida',
+                              message: `Asegúrese de haber recibido y retenido la receta para los siguientes productos:\n${requiresPrescriptionItems.map(i => '- ' + i.product.name).join('\n')}\n\n¿Desea continuar con el cobro?`,
+                              confirmLabel: 'Continuar con el cobro',
+                              variant: 'warning',
+                            });
+                            if (!confirmed) return;
                           }
                           setTipAmount(0);
                           setShowPaymentModal(true);
@@ -4422,8 +4439,14 @@ export default function App() {
                     </div>
                     {isSuperAdmin && (
                       <button 
-                        onClick={() => {
-                          const name = prompt('Nombre del nuevo negocio:');
+                        onClick={async () => {
+                          const name = await appPrompt({
+                            title: 'Crear nuevo negocio',
+                            message: 'Ingresa el nombre del nuevo negocio:',
+                            placeholder: 'Nombre comercial',
+                            confirmLabel: 'Crear',
+                            required: true,
+                          });
                           if (name && name.trim()) {
                             createTenant(name.trim());
                           }
@@ -4508,8 +4531,14 @@ export default function App() {
                                   </button>
                                   {u.id !== currentUserProfile?.id && (
                                     <button
-                                      onClick={() => {
-                                        if (confirm(`¿Estás SEGURO de eliminar al colaborador ${u.displayName || u.email} del sistema? Esta acción es irreversible.`)) {
+                                      onClick={async () => {
+                                        const confirmed = await appConfirm({
+                                          title: 'Eliminar colaborador',
+                                          message: `¿Estás seguro de eliminar al colaborador ${u.displayName || u.email} del sistema? Esta acción es irreversible.`,
+                                          confirmLabel: 'Eliminar',
+                                          variant: 'danger',
+                                        });
+                                        if (confirmed) {
                                           deleteUser(u.id);
                                         }
                                       }}
@@ -4552,8 +4581,14 @@ export default function App() {
 
                             {u.id !== currentUserProfile?.id && (
                               <button
-                                onClick={() => {
-                                  if (confirm(`¿Estás SEGURO de eliminar al colaborador ${u.displayName || u.email} del sistema? Esta acción es irreversible.`)) {
+                                onClick={async () => {
+                                  const confirmed = await appConfirm({
+                                    title: 'Eliminar colaborador',
+                                    message: `¿Estás seguro de eliminar al colaborador ${u.displayName || u.email} del sistema? Esta acción es irreversible.`,
+                                    confirmLabel: 'Eliminar',
+                                    variant: 'danger',
+                                  });
+                                  if (confirmed) {
                                     deleteUser(u.id);
                                   }
                                 }}
@@ -5334,16 +5369,16 @@ export default function App() {
                                 const qty = parseFloat(qtyEl?.value || '0');
 
                                 if (!ingId) {
-                                  alert('Por favor selecciona un insumo.');
+                                  appToast('Por favor selecciona un insumo.', 'warning');
                                   return;
                                 }
                                 if (qty <= 0 || isNaN(qty)) {
-                                  alert('Por favor ingresa una cantidad válida mayor a 0.');
+                                  appToast('Por favor ingresa una cantidad válida mayor a 0.', 'warning');
                                   return;
                                 }
 
                                 if (selectedRecipeItems.some(ri => ri.productId === ingId)) {
-                                  alert('Este insumo ya está agregado. Elimínalo primero de la lista para modificarlo.');
+                                  appToast('Este insumo ya está agregado. Elimínalo primero de la lista para modificarlo.', 'warning');
                                   return;
                                 }
 
@@ -7173,8 +7208,9 @@ export default function App() {
       {/* Toast Notification Banner */}
       <AnimatePresence>
         {toast.show && (
-          <div className="fixed top-6 right-6 z-[120] pointer-events-none max-w-sm w-full">
+          <div className="fixed top-6 right-6 z-[120] pointer-events-none max-w-sm w-full" aria-live="polite">
             <motion.div
+              role={toast.type === 'error' ? 'alert' : 'status'}
               initial={{ opacity: 0, y: -20, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -20, scale: 0.95 }}
@@ -7196,35 +7232,238 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Mobile Bottom Navigation (Only visible when navigationStyle is fixed) */}
-      {navigationStyle === 'fixed' && (
-        <nav className={cn(
-          "md:hidden fixed bottom-0 left-0 right-0 z-40 flex items-center overflow-x-auto custom-scrollbar px-4 py-3 border-t pb-safe gap-6 hide-scrollbar shadow-[0_-4px_20px_rgba(0,0,0,0.05)]",
-          isDark ? "bg-brand-blue-dark/95 backdrop-blur-xl border-white/10" : "bg-white/95 backdrop-blur-xl border-gray-200"
-        )}>
-          {orderedSidebarModules
-            .filter(m => m.visible)
-            .map(m => (
-              <button 
-                key={m.id}
-                onClick={() => setActiveModule(m.id as any)}
-                className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px]", activeModule === m.id ? (isDark ? "text-brand-gold" : "text-brand-blue-dark") : (isDark ? "text-slate-300" : "text-slate-600"))}
+      {/* Mobile Bottom Navigation (4 primary tabs + "Más" bottom sheet) */}
+      {navigationStyle === 'fixed' && (() => {
+        const visibleModules = orderedSidebarModules.filter(m => m.visible);
+        const primaryModules = visibleModules.slice(0, 4);
+        const secondaryModules = visibleModules.slice(4);
+        const isActiveInSecondary = secondaryModules.some(m => m.id === activeModule);
+        const tabCount = primaryModules.length + 1;
+
+        return (
+          <>
+            <nav
+              aria-label="Navegación móvil"
+              className={cn(
+                "md:hidden fixed bottom-0 left-0 right-0 z-40 grid items-stretch border-t pb-safe backdrop-blur-xl",
+                tabCount === 5
+                  ? "grid-cols-5"
+                  : tabCount === 4
+                    ? "grid-cols-4"
+                    : tabCount === 3
+                      ? "grid-cols-3"
+                      : "grid-cols-2",
+                isDark
+                  ? "bg-brand-blue-dark/95 border-white/10"
+                  : "bg-white/95 border-slate-200"
+              )}
+            >
+              {primaryModules.map(m => {
+                const isActive = activeModule === m.id && !isMobileMoreOpen;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-current={activeModule === m.id ? 'page' : undefined}
+                    onClick={() => {
+                      setActiveModule(m.id as any);
+                      setIsMobileMoreOpen(false);
+                    }}
+                    className={cn(
+                      "relative flex flex-col items-center justify-center gap-1 min-h-[60px] px-1 py-2 transition-colors cursor-pointer",
+                      isActive
+                        ? isDark
+                          ? "text-brand-gold"
+                          : "text-brand-blue-dark"
+                        : isDark
+                          ? "text-slate-300"
+                          : "text-slate-600"
+                    )}
+                  >
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-b-full",
+                          isDark ? "bg-brand-gold" : "bg-brand-blue-dark"
+                        )}
+                      />
+                    )}
+                    <span className="shrink-0">{m.mobileIcon}</span>
+                    <span className="text-[11px] font-semibold leading-none truncate max-w-full">
+                      {m.mobileLabel}
+                    </span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                aria-expanded={isMobileMoreOpen}
+                aria-haspopup="dialog"
+                aria-label="Abrir más módulos y opciones"
+                onClick={() => setIsMobileMoreOpen(prev => !prev)}
+                className={cn(
+                  "relative flex flex-col items-center justify-center gap-1 min-h-[60px] px-1 py-2 transition-colors cursor-pointer",
+                  isMobileMoreOpen || isActiveInSecondary
+                    ? isDark
+                      ? "text-brand-gold"
+                      : "text-brand-blue-dark"
+                    : isDark
+                      ? "text-slate-300"
+                      : "text-slate-600"
+                )}
               >
-                <span className={cn("transition-colors", activeModule === m.id ? (isDark ? "text-brand-gold" : "text-brand-blue") : (isDark ? "text-slate-300" : "text-slate-600"))}>
-                  {m.mobileIcon}
-                </span>
-                <span className="text-[10px] font-bold">{m.mobileLabel}</span>
+                {(isMobileMoreOpen || isActiveInSecondary) && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-b-full",
+                      isDark ? "bg-brand-gold" : "bg-brand-blue-dark"
+                    )}
+                  />
+                )}
+                <MoreHorizontal size={22} />
+                <span className="text-[11px] font-semibold leading-none">Más</span>
               </button>
-            ))}
-          <button 
-            onClick={toggleTheme}
-            className={cn("flex flex-col items-center gap-1.5 p-2 shrink-0 min-w-[60px] cursor-pointer", isDark ? "text-slate-300" : "text-slate-600")}
-          >
-            {isDark ? <Sun size={22} /> : <Moon size={22} />}
-            <span className="text-[10px] font-bold">Tema</span>
-          </button>
-        </nav>
-      )}
+            </nav>
+
+            <AnimatePresence>
+              {isMobileMoreOpen && (
+                <div
+                  className="md:hidden fixed inset-0 z-50 flex flex-col justify-end no-print"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="mobile-more-sheet-title"
+                >
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    onClick={() => setIsMobileMoreOpen(false)}
+                    className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px]"
+                  />
+                  <motion.div
+                    initial={{ y: '100%' }}
+                    animate={{ y: 0 }}
+                    exit={{ y: '100%' }}
+                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    className={cn(
+                      "relative z-10 w-full max-h-[82vh] rounded-t-3xl border-t flex flex-col overflow-hidden pb-safe shadow-2xl",
+                      isDark
+                        ? "bg-slate-900 border-white/15 text-slate-100"
+                        : "bg-white border-slate-200 text-slate-900"
+                    )}
+                  >
+                    <div className="pt-3 pb-2 px-5 flex flex-col items-center shrink-0">
+                      <div className={cn("w-10 h-1.5 rounded-full mb-3", isDark ? "bg-white/20" : "bg-slate-300")} />
+                      <div className="w-full flex items-center justify-between">
+                        <h3 id="mobile-more-sheet-title" className="text-base font-bold">
+                          Más módulos y ajustes
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setIsMobileMoreOpen(false)}
+                          aria-label="Cerrar menú"
+                          className={cn(
+                            "min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl transition-colors cursor-pointer",
+                            isDark ? "hover:bg-white/10 text-slate-300" : "hover:bg-slate-100 text-slate-600"
+                          )}
+                        >
+                          <X size={20} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="overflow-y-auto px-4 pb-5 space-y-4 custom-scrollbar">
+                      {secondaryModules.length > 0 && (
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {secondaryModules.map(m => {
+                            const isActive = activeModule === m.id;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                aria-current={isActive ? 'page' : undefined}
+                                onClick={() => {
+                                  setActiveModule(m.id as any);
+                                  setIsMobileMoreOpen(false);
+                                }}
+                                className={cn(
+                                  "min-h-[56px] p-3 rounded-2xl border flex items-center gap-3 text-left transition-colors cursor-pointer",
+                                  isActive
+                                    ? "bg-brand-gold text-brand-blue-dark border-brand-gold font-bold"
+                                    : isDark
+                                      ? "bg-white/5 border-white/10 text-slate-100 hover:bg-white/10 font-semibold"
+                                      : "bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100 font-semibold"
+                                )}
+                              >
+                                <span className="shrink-0">{m.mobileIcon}</span>
+                                <span className="text-sm leading-tight truncate">{m.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className={cn("pt-3 border-t space-y-2", isDark ? "border-white/10" : "border-slate-200")}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMobileMoreOpen(false);
+                            setShowUserSettingsModal(true);
+                          }}
+                          className={cn(
+                            "w-full min-h-[48px] px-4 rounded-xl border flex items-center gap-3 text-sm font-semibold transition-colors cursor-pointer",
+                            isDark
+                              ? "bg-white/5 border-white/10 hover:bg-white/10"
+                              : "bg-slate-50 border-slate-200 hover:bg-slate-100"
+                          )}
+                        >
+                          <Settings size={18} />
+                          Opciones de usuario
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleTheme()}
+                          className={cn(
+                            "w-full min-h-[48px] px-4 rounded-xl border flex items-center gap-3 text-sm font-semibold transition-colors cursor-pointer",
+                            isDark
+                              ? "bg-white/5 border-white/10 hover:bg-white/10"
+                              : "bg-slate-50 border-slate-200 hover:bg-slate-100"
+                          )}
+                        >
+                          {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                          {isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsMobileMoreOpen(false);
+                            auth.signOut();
+                          }}
+                          className={cn(
+                            "w-full min-h-[48px] px-4 rounded-xl border flex items-center gap-3 text-sm font-semibold transition-colors cursor-pointer",
+                            isDark
+                              ? "bg-red-500/10 border-red-500/25 text-red-300 hover:bg-red-500/20"
+                              : "bg-red-50 border-red-200 text-red-700 hover:bg-red-100"
+                          )}
+                        >
+                          <LogOut size={18} />
+                          Cerrar sesión
+                        </button>
+                      </div>
+                    </div>
+                  </motion.div>
+                </div>
+              )}
+            </AnimatePresence>
+          </>
+        );
+      })()}
 
       <AnimatePresence>
         {activeModule === 'inventory' && isModuleEnabled('inventory') && !showProductModal && !showHistoryModal && (
@@ -7303,24 +7542,20 @@ export default function App() {
 function NavItem({ icon, label, active, onClick, isDark }: { icon: React.ReactNode, label: string, active: boolean, onClick: () => void, isDark: boolean }) {
   return (
     <button 
+      type="button"
+      aria-current={active ? 'page' : undefined}
       onClick={onClick}
       className={cn(
-        "w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all duration-300",
+        "w-full min-h-[44px] flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-colors duration-200 cursor-pointer",
         active 
           ? "active-nav-item" 
-          : cn("hover:translate-x-1 outline-none", isDark ? "text-slate-300 hover:text-white hover:bg-white/10" : "text-slate-700 hover:text-slate-950 hover:bg-slate-100")
+          : cn(isDark ? "text-slate-300 hover:text-white hover:bg-white/10" : "text-slate-700 hover:text-slate-950 hover:bg-slate-100")
       )}
     >
-      <span className={cn("transition-colors", active ? "text-brand-blue-dark" : "text-current")}>
+      <span className={cn("transition-colors shrink-0", active ? "text-brand-blue-dark" : "text-current")}>
         {icon}
       </span>
-      <span className="text-sm tracking-tight">{label}</span>
-      {active && (
-        <motion.div 
-          layoutId="active-indicator" 
-          className="ml-auto w-1.5 h-1.5 rounded-full bg-brand-blue-dark"
-        />
-      )}
+      <span className="text-sm tracking-tight truncate">{label}</span>
     </button>
   );
 }
@@ -7328,27 +7563,27 @@ function NavItem({ icon, label, active, onClick, isDark }: { icon: React.ReactNo
 function StatCard({ icon, title, value, trend, trendColor = 'green', isDark }: { icon: React.ReactNode, title: string, value: string, trend?: string, trendColor?: 'green' | 'red', isDark: boolean }) {
   return (
     <div className={cn(
-      "p-6 rounded-2xl border flex flex-col justify-between h-32 transition-all duration-500 hover:shadow-xl",
+      "p-5 rounded-2xl border flex flex-col justify-between min-h-[7.75rem] transition-colors duration-200",
       isDark 
-        ? "bg-brand-blue border-white/10 hover:border-brand-gold/30" 
-        : "bg-white border-gray-200 shadow-sm hover:shadow-gray-200/50"
+        ? "bg-brand-blue border-white/10 hover:border-brand-gold/40" 
+        : "bg-white border-slate-200 hover:border-slate-300"
     )}>
-      <div className="flex items-center justify-between">
-        <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center border", isDark ? "bg-brand-blue-dark border-white/10" : "bg-slate-100 border-slate-200")}>
+      <div className="flex items-center justify-between gap-3">
+        <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center border shrink-0", isDark ? "bg-brand-blue-dark border-white/10" : "bg-slate-100 border-slate-200")}>
           {icon}
         </div>
         {trend && (
-          <div className={cn(
-            "text-[10px] font-black px-2 py-0.5 rounded-full border",
-            trendColor === 'green' ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30" : "bg-red-500/15 text-red-800 dark:text-red-300 border-red-500/30"
+          <span className={cn(
+            "text-xs font-semibold tabular-nums",
+            trendColor === 'green' ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"
           )}>
             {trend}
-          </div>
+          </span>
         )}
       </div>
-      <div className="mt-2">
-        <p className={cn("text-[10px] font-black uppercase tracking-widest", isDark ? "text-slate-300" : "text-slate-600")}>{title}</p>
-        <p className="text-2xl font-display font-extrabold tracking-tighter">{value}</p>
+      <div className="mt-3">
+        <p className={cn("text-xs font-medium leading-snug", isDark ? "text-slate-300" : "text-slate-600")}>{title}</p>
+        <p className="text-2xl font-display font-bold tracking-tight tabular-nums mt-0.5">{value}</p>
       </div>
     </div>
   );

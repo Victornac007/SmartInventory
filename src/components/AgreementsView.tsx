@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { appConfirm } from './AppFeedbackProvider';
 import {
   Briefcase,
   Search,
@@ -1495,8 +1496,14 @@ export default function AgreementsView({
                                 {!isLegacy && (
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      if (confirm('¿Eliminar este registro del historial del convenio?')) {
+                                    onClick={async () => {
+                                      const confirmed = await appConfirm({
+                                        title: 'Eliminar registro',
+                                        message: '¿Eliminar este registro del historial del convenio?',
+                                        confirmLabel: 'Eliminar',
+                                        variant: 'danger',
+                                      });
+                                      if (confirmed) {
                                         onDeleteTransaction(tx.id);
                                       }
                                     }}
@@ -1762,8 +1769,14 @@ export default function AgreementsView({
                 {editingAgreement && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (confirm('¿Eliminar esta empresa? Se conservará el historial de ventas previo.')) {
+                    onClick={async () => {
+                      const confirmed = await appConfirm({
+                        title: 'Eliminar empresa',
+                        message: '¿Eliminar esta empresa? Se conservará el historial de ventas previo.',
+                        confirmLabel: 'Eliminar',
+                        variant: 'danger',
+                      });
+                      if (confirmed) {
                         onDeleteAgreement(editingAgreement.id);
                         setShowCompanyModal(false);
                         if (selectedAgreementId === editingAgreement.id) setSelectedAgreementId(null);

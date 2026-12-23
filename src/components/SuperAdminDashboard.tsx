@@ -14,6 +14,7 @@ const LandingPage = lazy(() => import('./LandingPage').then(m => ({ default: m.L
 import { BrandLogo } from './BrandLogo';
 
 import { defaultPlans } from '../lib/plans';
+import { appConfirm, appPrompt, appToast } from './AppFeedbackProvider';
 
 interface SuperAdminDashboardProps {
   isDark: boolean;
@@ -644,8 +645,14 @@ export function SuperAdminDashboard({
               </button>
               {activeTab === 'tenants' && (
                 <button 
-                  onClick={() => {
-                    const name = prompt('Nombre del nuevo negocio:');
+                  onClick={async () => {
+                    const name = await appPrompt({
+                      title: 'Crear nuevo negocio',
+                      message: 'Ingresa el nombre del nuevo negocio:',
+                      placeholder: 'Nombre comercial',
+                      confirmLabel: 'Crear',
+                      required: true,
+                    });
                     if (name && name.trim()) {
                       onCreateTenant(name.trim());
                     }
@@ -713,7 +720,7 @@ export function SuperAdminDashboard({
                   <button 
                     disabled={!announcement.trim()}
                     onClick={() => {
-                       alert('Notificación global enviada a todos los clientes (Simulado).');
+                       appToast('Notificación global enviada a todos los clientes (Simulado).', 'info');
                        setAnnouncement('');
                     }}
                     className="w-full py-4 bg-brand-gold text-brand-blue-dark font-bold rounded-xl hover:bg-yellow-500 disabled:opacity-50 transition-colors"
@@ -1042,7 +1049,7 @@ export function SuperAdminDashboard({
                               <select 
                                 value={u.tenantId || ''}
                                 onChange={(e) => {
-                                  Promise.resolve(onAssignUserToTenant(u.id, e.target.value)).catch((err: any) => alert(err.message));
+                                  Promise.resolve(onAssignUserToTenant(u.id, e.target.value)).catch((err: any) => appToast(err.message, 'error'));
                                 }}
                                 className={cn(
                                   "px-3 py-1.5 rounded-lg border text-xs font-bold focus:outline-none cursor-pointer",
@@ -1169,7 +1176,7 @@ export function SuperAdminDashboard({
                             <select 
                               value={u.tenantId || ''}
                               onChange={(e) => {
-                                Promise.resolve(onAssignUserToTenant(u.id, e.target.value)).catch((err: any) => alert(err.message));
+                                Promise.resolve(onAssignUserToTenant(u.id, e.target.value)).catch((err: any) => appToast(err.message, 'error'));
                               }}
                               className={cn(
                                 "w-full px-3 py-2 rounded-lg border text-xs font-bold focus:outline-none cursor-pointer",
@@ -2064,7 +2071,7 @@ export function SuperAdminDashboard({
                             setNewWhProdCode('');
                             setNewWhProdStock('10');
                             setNewWhProdPrice('15000');
-                            alert('Producto agregado exitosamente a la simulación.');
+                            appToast('Producto agregado exitosamente a la simulación.', 'success');
                           }}
                           className="w-full py-2.5 bg-brand-gold font-bold text-brand-blue-dark rounded-xl text-xs hover:bg-yellow-500 disabled:opacity-50 transition-colors"
                         >
@@ -2210,7 +2217,7 @@ export function SuperAdminDashboard({
                               });
                             });
                             setWarehouseCart([]);
-                            alert('¡Venta completada con éxito! Se descontaron los stocks y se emitió boleta electrónica (simulación).');
+                            appToast('¡Venta completada con éxito! Se descontaron los stocks y se emitió boleta electrónica (simulación).', 'success');
                           }}
                           className="w-full mt-4 py-3 bg-emerald-500 hover:bg-emerald-600 text-[#0f172a] font-bold text-center rounded-xl text-xs transition-colors flex items-center justify-center gap-2 text-white font-bold"
                         >
@@ -2773,7 +2780,7 @@ export function SuperAdminDashboard({
                 <div className="p-4 border-t border-gray-200 dark:border-white/10 space-y-4">
                   {/* Advanced features button */}
                   <button 
-                    onClick={() => alert('¡Sincronización avanzada con comandas de Android y balanzas de cocina habilitada!')}
+                    onClick={() => appToast('¡Sincronización avanzada con comandas de Android y balanzas de cocina habilitada!', 'success')}
                     className={cn(
                       "w-full border border-blue-500/30 hover:bg-blue-500/5 text-blue-700 dark:text-blue-400 text-xs font-extrabold rounded-xl flex items-center justify-center transition-all duration-300 ease-in-out shrink-0 overflow-hidden",
                       isEffectiveCollapsed ? "py-2.5 gap-0" : "py-2 gap-1.5"
@@ -2808,7 +2815,7 @@ export function SuperAdminDashboard({
 
                     {/* Exit button */}
                     <button 
-                      onClick={() => alert('Cerrando sesión de terminal de venta...')}
+                      onClick={() => appToast('Cerrando sesión de terminal de venta...', 'info')}
                       className="p-1.5 text-gray-600 dark:text-gray-300 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all shrink-0"
                       title="Salir"
                     >
@@ -2885,7 +2892,7 @@ export function SuperAdminDashboard({
                           { id: 'tk2', table: 'Mesa 13', area: 'Cocina', items: '3x Sopa de Mariscos (Platos Calientes con cilantro separado)', time: 'Hace 12 min', status: 'preparing' },
                           { id: 'tk3', table: 'Mesa 2', area: 'Bar', items: '2x Pisco Sour Tradicional (Pocas gotas de amargo)', time: 'Hace 3 min', status: 'completed' }
                         ]);
-                        alert('Sistema restaurado y sincronizado de forma prolija.');
+                        appToast('Sistema restaurado y sincronizado de forma prolija.', 'success');
                       }}
                       className="p-2 rounded-xl text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/5 transition-all"
                       title="Sincronizar todo"
@@ -3150,7 +3157,7 @@ export function SuperAdminDashboard({
                                   status: 'available',
                                   items: []
                                 }]);
-                                alert(`Mesa ${nextNum} añadida en la zona: ${restaurantZoneFilter === 'all' ? 'salón 1' : restaurantZoneFilter.replace('_', ' ')}.`);
+                                appToast(`Mesa ${nextNum} añadida en la zona: ${restaurantZoneFilter === 'all' ? 'salón 1' : restaurantZoneFilter.replace('_', ' ')}.`, 'success');
                               }}
                               className="px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 transition-all shadow-md shadow-orange-600/10"
                             >
@@ -3159,7 +3166,7 @@ export function SuperAdminDashboard({
                             <button
                               onClick={() => {
                                 setRestaurantTables(prev => prev.slice(0, -1));
-                                alert('Última mesa removida para ajustar layout de salón.');
+                                appToast('Última mesa removida para ajustar layout de salón.', 'info');
                               }}
                               className="px-4 py-2.5 bg-gray-100 dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:bg-red-500/10 hover:text-red-500 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
                             >
@@ -3567,7 +3574,7 @@ export function SuperAdminDashboard({
                                               step: 'review'
                                             });
 
-                                            alert('¡Comanda confirmada con éxito! Se ha generado la comanda de producción de barra/cocina.');
+                                            appToast('¡Comanda confirmada con éxito! Se ha generado la comanda de producción de barra/cocina.', 'success');
                                           }}
                                           className="py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase tracking-wider rounded-lg transition-colors disabled:opacity-50 flex items-center justify-center gap-1"
                                         >
@@ -3578,7 +3585,7 @@ export function SuperAdminDashboard({
                                           disabled={selectedTable.items.length === 0}
                                           onClick={() => {
                                             if (posState.tempCart.length > 0) {
-                                              alert('Por favor, confirme primero la comanda pendiente en cocina antes de proceder al cobro de caja.');
+                                              appToast('Por favor, confirme primero la comanda pendiente en cocina antes de proceder al cobro de caja.', 'warning');
                                               return;
                                             }
                                             updateTablePOSState(selectedTable.id, { step: 'payment' });
@@ -3740,7 +3747,7 @@ export function SuperAdminDashboard({
                                                           setReceivedCashAmount(String(individualShare));
                                                         } else {
                                                           // Digital: trigger permissions check instantly as mandated
-                                                          alert('Permisos de Dispositivo: No se encontró señal GPS. Localización desactivada. Por favor, active la geolocalización de su terminal para procesar pasarelas seguras.');
+                                                          appToast('Permisos de Dispositivo: No se encontró señal GPS. Localización desactivada. Por favor, active la geolocalización de su terminal para procesar pasarelas seguras.', 'warning');
                                                         }
                                                       }}
                                                       className={cn(
@@ -3863,7 +3870,7 @@ Siga participando del módulo DTE.
                                                         tempCart: []
                                                       });
 
-                                                      alert(`¡Pago de $${(isSplitActive ? individualShare : calculatedGrandTotal).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })} registrado con éxito en Caja! Mesa ${selectedTable.name} liberada.`);
+                                                      appToast(`¡Pago de $${(isSplitActive ? individualShare : calculatedGrandTotal).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })} registrado con éxito en Caja! Mesa ${selectedTable.name} liberada.`, 'success');
                                                     }}
                                                     className="w-full mt-3 py-3 bg-[#d94600] hover:bg-orange-600 disabled:opacity-50 text-white font-extrabold text-[11px] uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5"
                                                   >
@@ -4039,7 +4046,7 @@ Siga participando del módulo DTE.
                               { id: 'tk2', table: 'Mesa 13', area: 'Cocina', items: '3x Sopa de Mariscos (Platos Calientes con cilantro separado)', time: 'Hace 12 min', status: 'preparing' },
                               { id: 'tk3', table: 'Mesa 2', area: 'Bar', items: '2x Pisco Sour Tradicional (Pocas gotas de amargo)', time: 'Hace 3 min', status: 'completed' }
                             ]);
-                            alert('Cola de comandas de cocina reestablecida.');
+                            appToast('Cola de comandas de cocina reestablecida.', 'success');
                           }}
                           className="px-3 py-1.5 flex items-center gap-1 bg-white dark:bg-[#1a2333] border border-gray-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/5 rounded-xl text-[10px] font-bold text-gray-700 dark:text-gray-200 transition-colors"
                         >
@@ -4265,7 +4272,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                         <button
                           onClick={() => {
                             setRestaurantInventoryItems(prev => prev.map(item => ({ ...item, stock: item.minStock + 10 })));
-                            alert('Todos los niveles de inventario fueron reabastecidos con éxito.');
+                            appToast('Todos los niveles de inventario fueron reabastecidos con éxito.', 'success');
                           }}
                           className="px-3.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-[10px] rounded-lg transition-all self-start sm:self-auto shadow-sm"
                         >
@@ -4407,10 +4414,10 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                                   <button
                                     onClick={() => {
                                       if(!printer.isConnected) {
-                                        alert(`Error de Conectividad host temporal: No se obtuvo respuesta TCP de la ticketera en ${printer.ip}.`);
+                                        appToast(`Error de Conectividad host temporal: No se obtuvo respuesta TCP de la ticketera en ${printer.ip}.`, 'error');
                                         return;
                                       }
-                                      alert(`Prueba de Impresión enviada a ${printer.name} [IP: ${printer.ip}]: OK (Se imprimieron 5cm de alineación).`);
+                                      appToast(`Prueba de Impresión enviada a ${printer.name} [IP: ${printer.ip}]: OK (Se imprimieron 5cm de alineación).`, 'success');
                                     }}
                                     className="p-1 px-2 border border-gray-300 dark:border-white/15 rounded hover:bg-gray-100 dark:bg-white/5 dark:hover:bg-white/10 text-gray-800 dark:text-gray-200 text-[9px] font-bold font-mono"
                                   >
@@ -4483,7 +4490,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
 
                             <button
                               onClick={() => {
-                                alert(`Certificado Fiscal SII actualizado. Próximas ventas partirán con folio #${taxFolioCurrent}.`);
+                                appToast(`Certificado Fiscal SII actualizado. Próximas ventas partirán con folio #${taxFolioCurrent}.`, 'success');
                               }}
                               className="w-full py-2.5 bg-orange-600 hover:bg-[#d94600] text-white font-extrabold rounded-xl transition-all shadow-md shadow-orange-600/15 text-center block"
                             >
@@ -4532,7 +4539,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                     <div className="mt-4 pt-2 flex gap-2">
                       <button
                         onClick={() => {
-                          alert('Conexión con impresora local reestablecida. Alertas impresas físicamente.');
+                          appToast('Conexión con impresora local reestablecida. Alertas impresas físicamente.', 'success');
                           setPrintPreviewText(null);
                         }}
                         className="flex-1 py-2 text-center text-xs font-black bg-[#d94600] hover:bg-orange-700 text-white rounded-xl shadow transition-colors"
@@ -4735,7 +4742,12 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
               {editingPlan.id && (
                 <button
                   onClick={async () => {
-                    const ok = window.confirm('¿Seguro que deseas eliminar este plan?');
+                    const ok = await appConfirm({
+                      title: 'Eliminar plan',
+                      message: '¿Seguro que deseas eliminar este plan?',
+                      confirmLabel: 'Eliminar',
+                      variant: 'danger',
+                    });
                     if (ok && editingPlan.id) {
                       await onDeletePlan(editingPlan.id);
                       setIsPlanModalOpen(false);
@@ -4784,7 +4796,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                     }
                     setIsPlanModalOpen(false);
                   } catch (e: any) {
-                    alert('Error: ' + e.message);
+                    appToast('Error: ' + e.message, 'error');
                   }
                 }}
                 className="w-full py-4 rounded-xl font-bold bg-brand-gold text-brand-blue-dark hover:bg-yellow-500 transition-colors shadow-lg"
@@ -4892,7 +4904,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                     await confirmModal.onConfirm();
                     setConfirmModal(null);
                   } catch (e: any) {
-                    alert(`Error: ${e.message}`);
+                    appToast(`Error: ${e.message}`, 'error');
                     setConfirmModal(null);
                   }
                 }}

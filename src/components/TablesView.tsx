@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, Users, Coffee, Grid, Map as MapIcon, Settings, X, 
 import { cn } from '../lib/utils';
 import { hasPermission, hasRole } from '../lib/permissions';
 import { motion, PanInfo } from 'motion/react';
+import { appConfirm } from './AppFeedbackProvider';
 
 interface TablesViewProps {
   hideTakeaway?: boolean;
@@ -762,14 +763,18 @@ export function TablesView({
                         
                         <button
                           type="button"
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.stopPropagation();
                             if (!onUpdateStoreSettings || !tableAreas) return;
                             const hasAssociatedTables = tables.some(t => !t.isTakeaway && t.areaId === area.id);
                             if (hasAssociatedTables) {
-                              if (!window.confirm("Hay mesas asociadas a este sector. Al eliminar el sector, estas mesas volverán al sector principal. ¿Deseas continuar?")) {
-                                return;
-                              }
+                              const confirmed = await appConfirm({
+                                title: 'Eliminar sector con mesas',
+                                message: 'Hay mesas asociadas a este sector. Al eliminar el sector, estas mesas volverán al sector principal. ¿Deseas continuar?',
+                                confirmLabel: 'Eliminar sector',
+                                variant: 'warning',
+                              });
+                              if (!confirmed) return;
                             }
                             
                             const updated = tableAreas.filter(a => a.id !== area.id);

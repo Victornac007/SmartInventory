@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { DisplayScreen, Product, DisplayItem } from '../types';
 import { cn } from '../lib/utils';
 import { MonitorPlay, Plus, Settings, Image as ImageIcon, Trash2, Save, Edit3, Monitor, Copy, Link, LayoutGrid, X } from 'lucide-react';
+import { appConfirm } from './AppFeedbackProvider';
 
 interface DigitalSignageAdminProps {
   screens: DisplayScreen[];
@@ -362,8 +363,14 @@ export function DigitalSignageAdmin({
                   <Edit3 size={16} />
                 </button>
                 <button
-                  onClick={() => {
-                    if(window.confirm('¿Seguro que deseas eliminar esta pantalla?')) {
+                  onClick={async () => {
+                    const confirmed = await appConfirm({
+                      title: 'Eliminar pantalla',
+                      message: '¿Seguro que deseas eliminar esta pantalla?',
+                      confirmLabel: 'Eliminar',
+                      variant: 'danger',
+                    });
+                    if (confirmed) {
                       onDeleteScreen(screen.id);
                     }
                   }}
