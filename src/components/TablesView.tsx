@@ -5,6 +5,7 @@ import { cn } from '../lib/utils';
 import { hasPermission, hasRole } from '../lib/permissions';
 import { motion, PanInfo } from 'motion/react';
 import { appConfirm } from './AppFeedbackProvider';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface TablesViewProps {
   hideTakeaway?: boolean;
@@ -89,6 +90,9 @@ export function TablesView({
   const [editingTable, setEditingTable] = useState<TableType | null>(null);
   const [tempTableName, setTempTableName] = useState('');
   const [deletingTableId, setDeletingTableId] = useState<string | null>(null);
+  useModalAccessibility(Boolean(editingTable), () => setEditingTable(null));
+  useModalAccessibility(Boolean(deletingTableId), () => setDeletingTableId(null));
+  useModalAccessibility(isManagingAreas, () => setIsManagingAreas(false));
 
   // Sync tempTableAreaId when editingTable changes
   useEffect(() => {
@@ -260,7 +264,17 @@ export function TablesView({
             return (
               <div 
                 key={table.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`${table.name}: ${isOccupied ? 'Ocupada' : 'Disponible'}${isSelectedForMerge ? ', seleccionada' : ''}`}
                 onClick={() => handleTableClick(table, activeOrder)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleTableClick(table, activeOrder);
+                  }
+                }}
                 className={cn(
                   "relative group cursor-pointer border rounded-2xl p-4 flex flex-col items-center justify-center aspect-square transition-all hover:scale-105",
                   isSelectedForMerge ? "ring-4 ring-brand-gold bg-brand-gold/10 border-brand-gold" : 
@@ -275,11 +289,11 @@ export function TablesView({
                     ? (isNewOrder ? "bg-orange-500/20 text-orange-700 dark:text-orange-400 animate-pulse" : "bg-red-500/20 text-red-700 dark:text-red-400")
                     : (isDark ? "bg-white/10 text-slate-200" : "bg-slate-100 text-slate-700")
                 )}>
-                  <Users size={24} />
+                  <Users size={24} aria-hidden="true" />
                 </div>
                 <h4 className={cn("font-bold text-lg text-center truncate w-full", isDark ? "text-white" : "text-gray-900")}>{table.name}</h4>
                 <span className={cn(
-                  "text-[10px] font-bold uppercase tracking-wider mt-1 px-2 py-0.5 rounded-full transition-all duration-700",
+                  "text-[11px] font-bold uppercase tracking-wider mt-1 px-2 py-0.5 rounded-full transition-all duration-700",
                   isOccupied
                     ? (isNewOrder ? "bg-orange-600 text-white animate-pulse" : "bg-red-600 text-white")
                     : (isDark ? "bg-white/15 text-slate-200" : "bg-slate-200 text-slate-800")
@@ -446,7 +460,17 @@ export function TablesView({
               return (
                 <div 
                   key={table.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${table.name}: ${isOccupied ? 'Pedido activo' : 'Disponible'}${isSelectedForMerge ? ', seleccionada' : ''}`}
                   onClick={() => handleTableClick(table, activeOrder)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleTableClick(table, activeOrder);
+                    }
+                  }}
                   className={cn(
                     "relative group cursor-pointer border rounded-2xl p-4 flex flex-col items-center justify-center aspect-square transition-all hover:scale-105",
                     isSelectedForMerge ? "ring-4 ring-brand-gold bg-brand-gold/10 border-brand-gold" : 
@@ -459,11 +483,11 @@ export function TablesView({
                     "mb-2 p-3 rounded-full",
                     isOccupied ? "bg-brand-gold/20 text-brand-gold" : (isDark ? "bg-white/10 text-slate-200" : "bg-slate-200 text-slate-700")
                   )}>
-                    <Coffee size={24} />
+                    <Coffee size={24} aria-hidden="true" />
                   </div>
                   <h4 className="font-bold text-lg text-center truncate w-full">{table.name}</h4>
                   <span className={cn(
-                    "text-[10px] font-bold uppercase tracking-wider mt-1 px-2 py-0.5 rounded-full",
+                    "text-[11px] font-bold uppercase tracking-wider mt-1 px-2 py-0.5 rounded-full",
                     isOccupied ? "bg-brand-gold text-brand-blue-dark" : (isDark ? "bg-white/15 text-slate-200" : "bg-slate-200 text-slate-800")
                   )}>
                     {isOccupied ? 'Pedido Activo' : 'Disponible'}
@@ -508,12 +532,17 @@ export function TablesView({
       {/* Modal para editar nombre de mesa */}
       {editingTable && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm shadow-xl" onClick={() => setEditingTable(null)} />
-          <div className={cn(
-            "relative w-full max-w-sm rounded-3xl p-6 shadow-2xl z-10 animate-in zoom-in-95 duration-200",
-            isDark ? "bg-zinc-900 border border-white/10 text-white" : "bg-white border text-gray-900"
-          )}>
-            <h3 className="font-display font-black text-xl mb-4">Editar Identificador</h3>
+          <div aria-hidden="true" className="absolute inset-0 bg-black/60 backdrop-blur-sm shadow-xl" onClick={() => setEditingTable(null)} />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-table-modal-title"
+            className={cn(
+              "relative w-full max-w-sm rounded-3xl p-6 shadow-2xl z-10 animate-in zoom-in-95 duration-200",
+              isDark ? "bg-zinc-900 border border-white/10 text-white" : "bg-white border text-gray-900"
+            )}
+          >
+            <h3 id="edit-table-modal-title" className="font-display font-black text-xl mb-4">Editar Identificador</h3>
             <div className="mb-4">
               <label className="block text-sm font-bold mb-2 uppercase tracking-wider text-gray-500">
                 {editingTable.isTakeaway ? 'Nombre del Mostrador' : 'Nombre o número de la mesa'}
@@ -583,12 +612,17 @@ export function TablesView({
       {/* Modal para confirmar eliminación de mesa */}
       {deletingTableId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setDeletingTableId(null)} />
-          <div className={cn(
-            "relative w-full max-w-sm rounded-3xl p-6 shadow-2xl z-10 animate-in zoom-in-95 duration-200",
-            isDark ? "bg-zinc-900 border border-white/10 text-white" : "bg-white border text-gray-900"
-          )}>
-            <h3 className="font-display font-black text-xl mb-3 text-red-500">¿Eliminar esta mesa?</h3>
+          <div aria-hidden="true" className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setDeletingTableId(null)} />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-table-modal-title"
+            className={cn(
+              "relative w-full max-w-sm rounded-3xl p-6 shadow-2xl z-10 animate-in zoom-in-95 duration-200",
+              isDark ? "bg-zinc-900 border border-white/10 text-white" : "bg-white border text-gray-900"
+            )}
+          >
+            <h3 id="delete-table-modal-title" className="font-display font-black text-xl mb-3 text-red-500">¿Eliminar esta mesa?</h3>
             <p className="text-sm text-gray-500 mb-6 font-medium">
               Esta acción no se puede deshacer. Se removerá la mesa permanentemente del plano.
             </p>
@@ -616,19 +650,26 @@ export function TablesView({
       {/* Modal para gestionar sectores/áreas */}
       {isManagingAreas && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setIsManagingAreas(false)} />
-          <div className={cn(
-            "relative w-full max-w-md rounded-3xl p-6 shadow-2xl z-10 animate-in zoom-in-95 duration-200",
-            isDark ? "bg-zinc-900 border border-white/10 text-white" : "bg-white border text-gray-900"
-          )}>
+          <div aria-hidden="true" className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setIsManagingAreas(false)} />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="manage-areas-modal-title"
+            className={cn(
+              "relative w-full max-w-md rounded-3xl p-6 shadow-2xl z-10 animate-in zoom-in-95 duration-200",
+              isDark ? "bg-zinc-900 border border-white/10 text-white" : "bg-white border text-gray-900"
+            )}
+          >
             <div className="flex justify-between items-center mb-6">
-              <h3 className="font-display font-black text-xl flex items-center gap-2">
-                <Settings size={20} className="text-brand-gold" />
+              <h3 id="manage-areas-modal-title" className="font-display font-black text-xl flex items-center gap-2">
+                <Settings size={20} className="text-brand-gold" aria-hidden="true" />
                 Sectores de Mesas
               </h3>
               <button 
+                type="button"
                 onClick={() => setIsManagingAreas(false)}
-                className="p-1 rounded-full hover:bg-gray-100 dark:hover:bg-white/5"
+                aria-label="Cerrar sectores de mesas"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1 rounded-full hover:bg-gray-100 dark:hover:bg-white/5 cursor-pointer"
               >
                 <X size={18} />
               </button>

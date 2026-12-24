@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import * as qz from 'qz-tray';
-import { X, Printer, Usb, Wifi, Settings as SettingsIcon, AlertCircle, CheckCircle, Save, GripVertical, MonitorSmartphone, Minus, Plus, Type, Eye, EyeOff, RotateCcw, Scissors, LayoutTemplate, ArrowUp, ArrowDown } from 'lucide-react';
+import { X, Printer, Usb, Wifi, Settings as SettingsIcon, AlertCircle, CheckCircle, Save, GripVertical, MonitorSmartphone, Minus, Plus, Type, Eye, EyeOff, RotateCcw, Scissors, LayoutTemplate, ArrowUp, ArrowDown, Info } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { cn } from '../lib/utils';
 import { StoreSettings, PrintSettings, Order, PrinterConfig, Product } from '../types';
@@ -27,6 +27,7 @@ import {
   resolveReceiptConfig,
 } from '../lib/receiptLayout';
 import { ReceiptTemplateView, ReceiptViewItem } from './ReceiptTemplateView';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface PrinterSettingsProps {
   isDark: boolean;
@@ -63,6 +64,7 @@ const SAMPLE_LONG_ITEMS: ReceiptViewItem[] = [
 export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus, storeSettings, onUpdateSettings, products = [], inline = false }: PrinterSettingsProps) {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'connection' | 'areas' | 'kitchen' | 'receipt' | 'cashier' | 'logs'>('connection');
+  useModalAccessibility(!inline, onClose);
   const [receiptPreviewMode, setReceiptPreviewMode] = useState<'short' | 'long'>('long');
   const [showPosGuide, setShowPosGuide] = useState(true);
   const [message, setMessage] = useState('');
@@ -1028,7 +1030,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                         )}
                         {ipStatus === 'online' && (
                           <>
-                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-md shadow-emerald-500/50 animate-pulse" />
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-md shadow-emerald-500/50" aria-hidden="true" />
                             <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-bold uppercase tracking-wider">En línea</span>
                           </>
                         )}
@@ -1263,10 +1265,10 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                       className={cn("flex items-center justify-between p-4 rounded-xl border transition-all", isDark ? "bg-white/5 border-white/5 hover:border-white/15" : "bg-white border-gray-100 hover:border-gray-200 shadow-sm")}
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-2 h-2 rounded-full bg-brand-gold animate-pulse shrink-0" />
+                        <div className="w-2 h-2 rounded-full bg-brand-gold shrink-0" aria-hidden="true" />
                         <div>
                           <p className="font-bold text-sm tracking-wide">{area.name}</p>
-                          <p className="text-[10px] opacity-50 font-mono mt-0.5">ID: {area.id}</p>
+                          <p className="text-[11px] opacity-70 font-mono mt-0.5">ID: {area.id}</p>
                         </div>
                       </div>
                       
@@ -1408,8 +1410,9 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                    </div>
                 </div>
 
-                <div className="p-4 rounded-xl border border-dashed border-brand-gold bg-brand-gold/5 text-sm font-bold text-brand-blue-dark dark:text-brand-gold">
-                  💡 Tip: Puedes reordenar la comanda arrastrando los elementos directamente sobre el papel térmico en la Vista Previa de la derecha.
+                <div className="p-3.5 rounded-xl border border-dashed border-brand-gold/60 bg-brand-gold/5 text-xs font-semibold text-brand-blue-dark dark:text-brand-gold flex items-start gap-2.5">
+                  <Info size={16} className="shrink-0 mt-0.5 text-brand-gold" />
+                  <span>Puedes reordenar la comanda arrastrando los elementos directamente sobre el papel térmico en la Vista Previa de la derecha.</span>
                 </div>
 
                 <div>
@@ -1487,7 +1490,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                         )}
                       >
                         <span>{lvl.shortLabel}</span>
-                        <span className="text-[9px] font-bold opacity-80">Nv.{lvl.level}</span>
+                        <span className="text-[11px] font-semibold opacity-80">Nv.{lvl.level}</span>
                       </button>
                     ))}
                   </div>
@@ -1944,8 +1947,9 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
 
           {activeTab === 'cashier' && (
             <div className="space-y-6">
-              <div className="p-4 rounded-xl border border-dashed border-brand-gold bg-brand-gold/5 text-sm font-bold text-brand-blue-dark dark:text-brand-gold">
-                💡 Esta sección controla el hardware específico del área de Caja (gaveta de dinero y tickets de venta).
+              <div className="p-3.5 rounded-xl border border-dashed border-brand-gold/60 bg-brand-gold/5 text-xs font-semibold text-brand-blue-dark dark:text-brand-gold flex items-start gap-2.5">
+                <Info size={16} className="shrink-0 mt-0.5 text-brand-gold" />
+                <span>Esta sección controla el hardware específico del área de Caja (gaveta de dinero y tickets de venta).</span>
               </div>
 
               <div className="grid md:grid-cols-2 gap-6">
@@ -2127,12 +2131,17 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   return (
     <>
       <div id="printer-settings-container" className="fixed inset-0 z-[80] flex items-center justify-center p-6">
-        <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+        <div aria-hidden="true" className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
         
-        <div className={cn(
-          "relative w-full max-w-4xl rounded-3xl p-6 md:p-8 shadow-2xl z-10 flex flex-col max-h-[90vh]",
-          isDark ? "bg-[#0f172a] text-white border border-white/10" : "bg-white text-gray-900"
-        )}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Configuración de impresoras y boletas"
+          className={cn(
+            "relative w-full max-w-4xl rounded-3xl p-6 md:p-8 shadow-2xl z-10 flex flex-col max-h-[90vh]",
+            isDark ? "bg-[#0f172a] text-white border border-white/10" : "bg-white text-gray-900"
+          )}
+        >
           {mainContent}
         </div>
       </div>

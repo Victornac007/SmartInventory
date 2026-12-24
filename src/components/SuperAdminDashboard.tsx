@@ -759,7 +759,144 @@ export function SuperAdminDashboard({
           {/* TENANTS TAB */}
           {activeTab === 'tenants' && (
              <div className={cn("rounded-3xl border overflow-hidden pb-4", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-              <div className="overflow-x-auto w-full">
+              {/* Mobile cards */}
+              <div className="grid grid-cols-1 gap-3 p-4 md:hidden">
+                {tenants.map(t => (
+                  <div
+                    key={t.id}
+                    className={cn(
+                      "p-4 rounded-2xl border space-y-3",
+                      isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm truncate">{t.name}</p>
+                        <p className={cn("text-xs capitalize", isDark ? "text-slate-400" : "text-slate-600")}>
+                          {t.type} · <span className="font-mono text-brand-gold">{t.id}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 text-xs">
+                      <label className="space-y-1">
+                        <span className={cn("text-[11px] font-semibold", isDark ? "text-slate-400" : "text-slate-500")}>Plan</span>
+                        <select
+                          value={t.planId || ''}
+                          onChange={(e) => onUpdateTenant(t.id, { planId: e.target.value })}
+                          className={cn(
+                            "w-full min-h-[42px] px-3 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer uppercase",
+                            isDark ? "bg-brand-blue border-white/20 text-white" : "bg-white border-gray-300 text-gray-900"
+                          )}
+                        >
+                          <option value="" disabled>Seleccionar plan...</option>
+                          {plans.map(p => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="space-y-1">
+                          <span className={cn("text-[11px] font-semibold", isDark ? "text-slate-400" : "text-slate-500")}>Vencimiento</span>
+                          <input
+                            type="date"
+                            value={t.paymentDueDate ? t.paymentDueDate.split('T')[0] : ''}
+                            onChange={(e) => {
+                              const newDateVal = e.target.value;
+                              if (newDateVal) {
+                                const dateObj = new Date(newDateVal + 'T12:00:00');
+                                const isFuture = dateObj > new Date();
+                                onUpdateTenant(t.id, {
+                                  paymentDueDate: dateObj.toISOString(),
+                                  ...(isFuture && t.status === 'overdue' ? { status: 'active' } : {})
+                                });
+                              }
+                            }}
+                            className={cn(
+                              "w-full min-h-[42px] px-2.5 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer",
+                              isDark ? "bg-[#1E293B] border-white/10 text-white" : "bg-white border-gray-300 text-gray-900"
+                            )}
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className={cn("text-[11px] font-semibold", isDark ? "text-slate-400" : "text-slate-500")}>Estado</span>
+                          <select
+                            value={t.status || 'active'}
+                            onChange={(e) => {
+                              if (e.target.value === 'suspended') {
+                                setConfirmModal({
+                                  isOpen: true,
+                                  title: "Suspender Negocio",
+                                  message: `¿Estás seguro de suspender a ${t.name}? Esto bloqueará el acceso a todos sus usuarios inmediatamente.`,
+                                  onConfirm: () => onUpdateTenant(t.id, { status: 'suspended' })
+                                });
+                              } else {
+                                const nextStatus = e.target.value;
+                                if (nextStatus === 'active') {
+                                  const hasPassed = t.paymentDueDate ? new Date(t.paymentDueDate) < new Date() : true;
+                                  const newDueDate = hasPassed
+                                    ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+                                    : t.paymentDueDate;
+                                  onUpdateTenant(t.id, { status: 'active', paymentDueDate: newDueDate });
+                                } else {
+                                  onUpdateTenant(t.id, { status: nextStatus as any });
+                                }
+                              }
+                            }}
+                            className={cn(
+                              "w-full min-h-[42px] px-2.5 rounded-xl border text-xs font-bold focus:outline-none cursor-pointer",
+                              isDark ? "bg-brand-blue border-white/20" : "bg-white border-gray-300",
+                              t.status === 'suspended' ? "text-red-600 dark:text-red-400 border-red-500/30 bg-red-500/10" :
+                              t.status === 'overdue' ? "text-orange-600 dark:text-orange-400 border-orange-500/30 bg-orange-500/10" :
+                              "text-green-700 dark:text-green-400 border-green-500/30 bg-green-500/10"
+                            )}
+                          >
+                            <option value="active" className="text-green-700 dark:text-green-400">Activo</option>
+                            <option value="overdue" className="text-orange-600 dark:text-orange-400">Moroso</option>
+                            <option value="suspended" className="text-red-600 dark:text-red-400">Suspendido</option>
+                          </select>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        onClick={() => onExploreTenant(t.id)}
+                        disabled={t.status === 'suspended'}
+                        className={cn(
+                          "flex-1 min-h-[44px] px-4 rounded-xl text-xs font-bold transition-all inline-flex items-center justify-center gap-2 border disabled:opacity-50",
+                          currentTenantId === t.id
+                            ? "bg-green-500/20 text-green-700 dark:text-green-400 border-green-500/30"
+                            : (isDark ? "bg-white/5 hover:bg-white/10 border-white/15 text-white" : "bg-white hover:bg-gray-100 border-gray-300 text-gray-800")
+                        )}
+                      >
+                        {currentTenantId === t.id ? 'Explorando...' : 'Explorar'} <ChevronRight size={14} />
+                      </button>
+                      <button
+                        onClick={() => {
+                          setConfirmModal({
+                            isOpen: true,
+                            title: "Eliminar Negocio",
+                            message: `¿Estás SEGURO de eliminar el negocio ${t.name}? Esta acción es irreversible y sus usuarios perderán el acceso de inmediato.`,
+                            onConfirm: () => onDeleteTenant(t.id)
+                          });
+                        }}
+                        className={cn(
+                          "min-h-[44px] min-w-[44px] rounded-xl text-xs transition-all flex items-center justify-center shrink-0",
+                          isDark ? "bg-red-500/10 text-red-400 hover:bg-red-500/20" : "bg-red-50 text-red-500 hover:bg-red-100"
+                        )}
+                        title="Eliminar Local"
+                        aria-label="Eliminar Local"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden md:block overflow-x-auto w-full">
                <table className="w-full text-left border-collapse min-w-[900px]">
                  <thead>
                    <tr className={cn("border-b text-xs uppercase tracking-wider font-bold", isDark ? "border-white/10 text-gray-300" : "border-gray-200 text-gray-600")}>
@@ -1541,8 +1678,132 @@ export function SuperAdminDashboard({
                   </button>
                 </div>
 
-                {/* Tabla de Vencimientos */}
-                <div className="overflow-x-auto rounded-2xl border border-current/10">
+                {/* Tabla de Vencimientos: Mobile cards */}
+                <div className="grid grid-cols-1 gap-3 md:hidden">
+                  {tenants
+                    .filter(t => {
+                      const matchesSearch = t.name.toLowerCase().includes(vencimientoSearch.toLowerCase()) ||
+                                            t.id.toLowerCase().includes(vencimientoSearch.toLowerCase());
+                      if (!matchesSearch) return false;
+                      if (vencimientoFilter === 'all') return true;
+                      if (vencimientoFilter === 'suspended') return t.status === 'suspended';
+                      const diffTime = t.paymentDueDate ? new Date(t.paymentDueDate).getTime() - Date.now() : 0;
+                      const diffDays = t.paymentDueDate ? Math.ceil(diffTime / (1000 * 60 * 60 * 24)) : 999;
+                      if (vencimientoFilter === 'overdue') return t.status === 'overdue' || (t.paymentDueDate && diffDays < 0);
+                      if (vencimientoFilter === 'soon') return t.status !== 'suspended' && t.status !== 'overdue' && t.paymentDueDate && diffDays >= 0 && diffDays <= 7;
+                      if (vencimientoFilter === 'up_to_date') return t.status !== 'suspended' && t.status !== 'overdue' && (!t.paymentDueDate || diffDays > 7);
+                      return true;
+                    })
+                    .map(t => {
+                      const diffTime = t.paymentDueDate ? new Date(t.paymentDueDate).getTime() - Date.now() : null;
+                      const diffDays = diffTime !== null ? Math.ceil(diffTime / (1000 * 60 * 60 * 24)) : null;
+                      let statusLabel = "Al Día";
+                      let statusColor = "text-green-600 dark:text-green-400";
+                      if (t.status === 'suspended') {
+                        statusLabel = "Suspendido";
+                        statusColor = "text-red-600 dark:text-red-400";
+                      } else if (t.status === 'overdue' || (diffDays !== null && diffDays < 0)) {
+                        const absDays = diffDays !== null ? Math.abs(diffDays) : 0;
+                        statusLabel = diffDays !== null && diffDays < 0 ? `Moroso (Hace ${absDays} ${absDays === 1 ? 'día' : 'días'})` : "Moroso";
+                        statusColor = "text-red-600 dark:text-red-400";
+                      } else if (diffDays !== null && diffDays === 0) {
+                        statusLabel = "Vence Hoy";
+                        statusColor = "text-orange-600 dark:text-orange-400";
+                      } else if (diffDays !== null && diffDays <= 7) {
+                        statusLabel = `Vence en ${diffDays} días`;
+                        statusColor = "text-amber-600 dark:text-amber-400";
+                      } else if (diffDays !== null) {
+                        statusLabel = `Al día (${diffDays} días)`;
+                      } else {
+                        statusLabel = "Sin vencimiento";
+                        statusColor = "text-slate-500";
+                      }
+                      const currentPlan = plans.find(p => p.id === t.planId);
+                      return (
+                        <div
+                          key={t.id}
+                          className={cn(
+                            "p-4 rounded-2xl border space-y-3",
+                            isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200",
+                            t.status === 'overdue' && "border-red-500/30 bg-red-500/5"
+                          )}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-sm truncate">{t.name}</p>
+                              <p className={cn("text-[11px] font-mono", isDark ? "text-slate-400" : "text-slate-600")}>
+                                {currentPlan?.name || t.planId || "Sin plan"} · {t.id}
+                              </p>
+                            </div>
+                            <span className={cn("text-[11px] font-bold shrink-0 text-right", statusColor)}>{statusLabel}</span>
+                          </div>
+                          <input
+                            type="date"
+                            value={t.paymentDueDate ? t.paymentDueDate.split('T')[0] : ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val) {
+                                const dateObj = new Date(val + 'T12:00:00');
+                                const isFuture = dateObj > new Date();
+                                onUpdateTenant(t.id, {
+                                  paymentDueDate: dateObj.toISOString(),
+                                  ...(isFuture && t.status === 'overdue' ? { status: 'active' } : {})
+                                });
+                              }
+                            }}
+                            className={cn(
+                              "w-full min-h-[42px] px-3 rounded-xl border text-xs font-bold focus:outline-none focus:ring-1 focus:ring-brand-gold",
+                              isDark ? "bg-[#1E293B] border-white/10 text-white" : "bg-white border-gray-300 text-gray-900"
+                            )}
+                          />
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              onClick={() => {
+                                const futureDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+                                onUpdateTenant(t.id, { paymentDueDate: futureDate, status: 'active' });
+                              }}
+                              className="flex-1 min-h-[40px] px-3 bg-green-600 hover:bg-green-700 text-white rounded-xl font-bold text-xs transition"
+                            >
+                              +30 días
+                            </button>
+                            <button
+                              onClick={() => {
+                                const futureDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+                                onUpdateTenant(t.id, { paymentDueDate: futureDate, status: 'active' });
+                              }}
+                              className="flex-1 min-h-[40px] px-3 bg-brand-gold text-brand-blue-dark hover:bg-yellow-500 rounded-xl font-bold text-xs transition"
+                            >
+                              +7 días
+                            </button>
+                            {t.status !== 'overdue' ? (
+                              <button
+                                onClick={() => {
+                                  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+                                  onUpdateTenant(t.id, { paymentDueDate: yesterday, status: 'overdue' });
+                                }}
+                                className="min-h-[40px] px-3 bg-red-500/10 text-red-500 hover:bg-red-500/20 rounded-xl font-bold text-xs transition"
+                              >
+                                Mora
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => onUpdateTenant(t.id, { status: 'active' })}
+                                className="min-h-[40px] px-3 bg-green-500/10 text-green-500 hover:bg-green-500/20 rounded-xl font-bold text-xs transition"
+                              >
+                                Activar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  {tenants.length === 0 && (
+                    <p className="py-6 text-center text-xs text-gray-500">No hay locales registrados en el sistema.</p>
+                  )}
+                </div>
+
+                {/* Tabla de Vencimientos: Desktop */}
+                <div className="hidden md:block overflow-x-auto rounded-2xl border border-current/10">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className={cn("border-b text-xs uppercase font-bold tracking-wider", isDark ? "bg-white/5 border-white/10 text-gray-300" : "bg-gray-100 border-gray-200 text-gray-700")}>
@@ -1935,8 +2196,62 @@ export function SuperAdminDashboard({
                       )}
                     </div>
 
-                    {/* Stock list */}
-                    <div className={cn("rounded-2xl border overflow-hidden", isDark ? "bg-[#0f172a]/30 border-white/5" : "bg-white border-gray-200 shadow-sm")}>
+                    {/* Stock list: Mobile cards */}
+                    <div className="grid grid-cols-1 gap-3 md:hidden">
+                      {warehouseProducts
+                        .filter(p => !warehouseSearch || p.name.toLowerCase().includes(warehouseSearch.toLowerCase()) || p.code.includes(warehouseSearch))
+                        .map(p => {
+                          const isLow = p.stock < p.minStock;
+                          return (
+                            <div
+                              key={p.id}
+                              className={cn(
+                                "p-4 rounded-2xl border space-y-2.5",
+                                isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm"
+                              )}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="font-bold text-sm truncate">{p.name}</p>
+                                  <p className={cn("text-[11px] font-mono uppercase", isDark ? "text-gray-400" : "text-gray-600")}>
+                                    {p.category} · {p.code}
+                                  </p>
+                                </div>
+                                <span className={cn(
+                                  "font-mono tabular-nums font-bold text-xs shrink-0",
+                                  isLow ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"
+                                )}>
+                                  {p.stock} / {p.minStock}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/5 dark:border-white/10">
+                                <div className="text-xs font-mono tabular-nums">
+                                  <span className={isDark ? "text-gray-400" : "text-gray-600"}>C: ${p.cost.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
+                                  <span className="mx-1.5 opacity-40">·</span>
+                                  <span className="font-bold text-emerald-700 dark:text-emerald-400">V: ${p.price.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    onClick={() => setWarehouseProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: Math.max(0, item.stock - 1) } : item))}
+                                    className="min-h-[38px] min-w-[42px] rounded-xl bg-red-400/10 hover:bg-red-400/20 text-red-500 font-bold text-xs"
+                                  >
+                                    -1
+                                  </button>
+                                  <button
+                                    onClick={() => setWarehouseProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: item.stock + 1 } : item))}
+                                    className="min-h-[38px] min-w-[42px] rounded-xl bg-green-400/10 hover:bg-green-400/20 text-green-500 font-bold text-xs"
+                                  >
+                                    +1
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+
+                    {/* Stock list: Desktop */}
+                    <div className={cn("hidden md:block rounded-2xl border overflow-hidden", isDark ? "bg-[#0f172a]/30 border-white/5" : "bg-white border-gray-200 shadow-sm")}>
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className={cn("border-b text-xs uppercase tracking-wider font-bold", isDark ? "border-white/10 bg-white/5 text-gray-300" : "border-gray-200 bg-gray-100 text-gray-700")}>
@@ -2306,7 +2621,60 @@ export function SuperAdminDashboard({
                       />
                     </div>
 
-                    <div className={cn("rounded-2xl border overflow-hidden", isDark ? "bg-[#0f172a]/30 border-white/5" : "bg-white border-gray-200 shadow-sm")}>
+                    {/* Pharmacy products: Mobile cards */}
+                    <div className="grid grid-cols-1 gap-3 md:hidden">
+                      {pharmacyProducts
+                        .filter(p => !pharmacySearch || p.name.toLowerCase().includes(pharmacySearch.toLowerCase()) || p.category.toLowerCase().includes(pharmacySearch.toLowerCase()))
+                        .map(p => (
+                          <div
+                            key={p.id}
+                            className={cn(
+                              "p-4 rounded-2xl border space-y-2.5",
+                              isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm"
+                            )}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-bold text-sm text-brand-gold truncate">{p.name}</p>
+                                <p className="text-[11px] font-mono text-gray-400">{p.category} · {p.code}</p>
+                              </div>
+                              <span className={cn(
+                                "text-[11px] font-bold uppercase shrink-0",
+                                p.requiresPrescription ? "text-red-500 dark:text-red-400" : "text-green-600 dark:text-green-400"
+                              )}>
+                                {p.requiresPrescription ? 'Receta Retenida' : 'Venta Directa'}
+                              </span>
+                            </div>
+                            {p.drugWarning && (
+                              <p className="text-red-500 dark:text-red-400 flex items-center gap-1.5 font-semibold text-xs">
+                                <AlertTriangle size={13} className="shrink-0" /> {p.drugWarning}
+                              </p>
+                            )}
+                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/5 dark:border-white/10">
+                              <span className={cn("font-mono tabular-nums font-bold text-sm", p.stock < p.minStock ? "text-red-500" : "text-green-500")}>
+                                {p.stock} u.
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  onClick={() => setPharmacyProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: Math.max(0, item.stock - 5) } : item))}
+                                  className="min-h-[38px] px-3 text-xs font-bold rounded-xl bg-white/5 border border-white/15"
+                                >
+                                  -5
+                                </button>
+                                <button
+                                  onClick={() => setPharmacyProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: item.stock + 10 } : item))}
+                                  className="min-h-[38px] px-3 text-xs font-bold rounded-xl bg-white/5 border border-white/15"
+                                >
+                                  +10
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+
+                    {/* Pharmacy products: Desktop */}
+                    <div className={cn("hidden md:block rounded-2xl border overflow-hidden", isDark ? "bg-[#0f172a]/30 border-white/5" : "bg-white border-gray-200 shadow-sm")}>
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className={cn("border-b text-xs uppercase tracking-wider font-bold text-gray-500", isDark ? "border-white/10 bg-white/5" : "border-gray-200 bg-gray-50")}>
@@ -3089,9 +3457,46 @@ export function SuperAdminDashboard({
                                 })}
                             </div>
                           ) : (
-                            /* COMPACT HIGH DENSITY TABLE LIST */
-                            <div className="border rounded-2xl overflow-hidden border-gray-200 dark:border-white/10">
-                              <table className="w-full text-left text-xs">
+                            /* COMPACT HIGH DENSITY TABLE LIST (mobile cards + desktop table) */
+                            <>
+                              <div className="grid grid-cols-1 gap-2.5 md:hidden">
+                                {restaurantTables
+                                  .filter(t => restaurantZoneFilter === 'all' ? true : t.zone === restaurantZoneFilter)
+                                  .filter(t => restaurantSearchQuery ? t.name.includes(restaurantSearchQuery) : true)
+                                  .map(t => (
+                                    <button
+                                      key={t.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedTableId(t.id);
+                                        setMobileViewTab('comanda');
+                                      }}
+                                      className={cn(
+                                        "w-full text-left p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors",
+                                        selectedTableId === t.id
+                                          ? "border-orange-500/50 bg-orange-500/5"
+                                          : "border-gray-200 dark:border-white/10"
+                                      )}
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="font-bold text-sm">Mesa {t.name}</p>
+                                        <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">
+                                          {t.zone.replace('_', ' ')} · Max {t.capacity} Pax
+                                        </p>
+                                      </div>
+                                      <div className="text-right shrink-0">
+                                        <p className="font-mono tabular-nums font-bold text-sm">
+                                          ${t.status === 'occupied' ? t.items.reduce((s, x) => s + (x.price * x.qty), 0).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 }) : '0'}
+                                        </p>
+                                        <p className={cn("text-[11px] font-bold uppercase", t.status === 'occupied' ? "text-red-500" : "text-emerald-500")}>
+                                          {t.status === 'occupied' ? 'Ocupado' : 'Disponible'}
+                                        </p>
+                                      </div>
+                                    </button>
+                                  ))}
+                              </div>
+                              <div className="hidden md:block border rounded-2xl overflow-hidden border-gray-200 dark:border-white/10">
+                                <table className="w-full text-left text-xs">
                                 <thead className="bg-gray-100 dark:bg-slate-900/60 border-b border-gray-200 dark:border-white/10 font-mono text-gray-600 dark:text-gray-300">
                                   <tr>
                                     <th className="p-3">Mesa/ID</th>
@@ -3141,7 +3546,8 @@ export function SuperAdminDashboard({
                                     ))}
                                 </tbody>
                               </table>
-                            </div>
+                              </div>
+                            </>
                           )}
 
                           {/* Float button actions */}

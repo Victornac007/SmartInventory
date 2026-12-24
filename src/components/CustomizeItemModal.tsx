@@ -3,6 +3,7 @@ import { Product, OrderItemModifier } from '../types';
 import { X, Plus, Minus } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { appToast } from './AppFeedbackProvider';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface CustomizeItemModalProps {
   product: Product;
@@ -17,6 +18,7 @@ export function CustomizeItemModal({ product, isDark, onClose, onAdd }: Customiz
   
   // Store selected modifiers by group id
   const [selectedModifiers, setSelectedModifiers] = useState<Record<string, string[]>>({});
+  useModalAccessibility(true, onClose);
 
   const handleToggleModifier = (groupId: string, optionName: string, allowMultiple: boolean) => {
     setSelectedModifiers(prev => {
@@ -86,16 +88,23 @@ export function CustomizeItemModal({ product, isDark, onClose, onAdd }: Customiz
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in">
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="customize-item-modal-title"
+    >
       <div className={cn("w-full max-w-lg rounded-none sm:rounded-3xl shadow-2xl flex flex-col h-[100dvh] sm:max-h-[90vh] sm:h-auto", isDark ? "bg-[#0d121e] border-0 sm:border border-white/10" : "bg-white border-0 sm:border border-gray-200")}>
         <div className="flex items-center justify-between p-4 sm:p-6 border-b border-gray-200 dark:border-white/10">
           <div>
-            <h3 className="text-xl font-display font-bold">{product.name}</h3>
-            <p className="text-gray-500 font-mono mt-1">${currentPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
+            <h3 id="customize-item-modal-title" className="text-xl font-display font-bold">{product.name}</h3>
+            <p className="text-slate-600 dark:text-slate-300 font-mono mt-1">${currentPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
           </div>
           <button 
+            type="button"
             onClick={onClose}
-            className="p-2 bg-black/5 dark:bg-white/5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+            aria-label="Cerrar personalización"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center bg-black/5 dark:bg-white/5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
           >
             <X size={20} />
           </button>
@@ -118,8 +127,8 @@ export function CustomizeItemModal({ product, isDark, onClose, onAdd }: Customiz
             <div key={group.id} className="space-y-3">
               <div className="flex items-center gap-2">
                 <label className="text-sm font-bold">{group.name}</label>
-                {group.isRequired && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-600 dark:bg-red-500/20 dark:text-red-400">Requerido</span>}
-                {!group.isRequired && <span className={cn("text-[10px] uppercase font-bold", isDark ? "text-gray-300" : "text-gray-600")}>Opcional</span>}
+                {group.isRequired && <span className="text-[11px] uppercase font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300">Requerido</span>}
+                {!group.isRequired && <span className={cn("text-[11px] uppercase font-bold", isDark ? "text-slate-300" : "text-slate-600")}>Opcional</span>}
               </div>
               <div className="space-y-2">
                 {group.options.map(opt => {

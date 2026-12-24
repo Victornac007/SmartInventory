@@ -4,6 +4,7 @@ import { CashSession, CashTransaction, Sale, StoreSettings, UserProfile, Order }
 import { hasRole } from '../lib/permissions';
 import { cn } from '../lib/utils';
 import { appToast } from './AppFeedbackProvider';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 const ManagerCashCloseSheet = lazy(() => import('./ManagerCashCloseSheet').then(m => ({ default: m.ManagerCashCloseSheet })));
 
 interface POSCashRegisterModalProps {
@@ -41,6 +42,7 @@ export function POSCashRegisterModal({
   deleteCashTransaction,
   orders
 }: POSCashRegisterModalProps) {
+  useModalAccessibility(isOpen, onClose);
   const [activeTab, setActiveTab] = useState<'control' | 'manager_excel' | 'history'>('control');
   const [excelTargetSessionId, setExcelTargetSessionId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -323,27 +325,35 @@ export function POSCashRegisterModal({
   return (
     <div id="pos-cash-register-modal" className="fixed inset-0 z-[70] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
       <div 
+        aria-hidden="true"
         className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm" 
         onClick={onClose}
       />
       
-      <div className={cn(
-        "relative w-full rounded-3xl shadow-2xl z-10 transition-all flex flex-col max-h-[90vh] overflow-hidden",
-        modalWidthClass,
-        isDark ? 'bg-brand-blue border border-white/10 text-white' : 'bg-white border border-gray-200 text-gray-900'
-      )}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pos-cash-register-title"
+        className={cn(
+          "relative w-full rounded-3xl shadow-2xl z-10 transition-all flex flex-col max-h-[90vh] overflow-hidden",
+          modalWidthClass,
+          isDark ? 'bg-brand-blue border border-white/10 text-white' : 'bg-white border border-gray-200 text-gray-900'
+        )}
+      >
         {/* Header */}
         <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-white/10 shrink-0">
           <div>
-            <h3 className="font-bold text-xl flex items-center gap-2 font-display">
-              <HandCoins className="text-brand-gold animate-bounce" size={24} />
+            <h3 id="pos-cash-register-title" className="font-bold text-xl flex items-center gap-2 font-display">
+              <HandCoins className="text-brand-gold" size={24} aria-hidden="true" />
               Control de Arqueo y Caja del Turno
             </h3>
-            <p className="text-xs opacity-60">Sincronizado con la base de datos central de local</p>
+            <p className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>Sincronizado con la base de datos central de local</p>
           </div>
           <button 
+            type="button"
             onClick={onClose} 
-            className="p-2 hover:bg-black/15 dark:hover:bg-white/10 rounded-full transition-colors"
+            aria-label="Cerrar control de caja"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 hover:bg-black/15 dark:hover:bg-white/10 rounded-full transition-colors cursor-pointer"
           >
             <X size={20} />
           </button>
@@ -447,6 +457,7 @@ export function POSCashRegisterModal({
                       <input 
                         name="amount"
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         min={0}
                         className={cn(
@@ -504,6 +515,7 @@ export function POSCashRegisterModal({
                       <input 
                         name="amount"
                         type="number"
+                        inputMode="decimal"
                         step="any"
                         required
                         min={0}
@@ -657,6 +669,7 @@ export function POSCashRegisterModal({
                         <label className="block text-xs font-bold opacity-60 mb-1">Monto del Ajuste</label>
                         <input
                           type="number"
+                          inputMode="decimal"
                           value={adjAmount}
                           required
                           min={0.01}
@@ -724,7 +737,7 @@ export function POSCashRegisterModal({
                 {/* Closing Form */}
                 <div className={cn("p-6 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-300 shadow-sm")}>
                   <h4 className="font-bold text-sm tracking-wide uppercase opacity-75 mb-4 flex items-center gap-2">
-                    <AlertCircle className="text-brand-gold animate-pulse" />
+                    <AlertCircle className="text-brand-gold" aria-hidden="true" />
                     Corte & Cierre de Caja (Arqueo Ciego)
                   </h4>
                   <p className="text-xs opacity-60 mb-4">
@@ -749,9 +762,10 @@ export function POSCashRegisterModal({
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                             {BILL_DENOMINATIONS.map(den => (
                               <div key={den} className="flex flex-col">
-                                <label className="text-[10px] font-bold opacity-60 mb-1">{formatPrice(den)}</label>
+                                <label className="text-[11px] font-bold opacity-80 mb-1">{formatPrice(den)}</label>
                                 <input
                                   type="number"
+                                  inputMode="numeric"
                                   min={0}
                                   value={billCounts[den] || ''}
                                   onChange={(e) => setBillCounts(prev => ({ ...prev, [den]: parseInt(e.target.value) || 0 }))}
@@ -772,6 +786,7 @@ export function POSCashRegisterModal({
                           <input 
                             name="countedCash"
                             type="number"
+                            inputMode="decimal"
                             step="any"
                             required
                             className={cn("w-full px-4 py-2.5 text-lg font-bold rounded-xl border focus:outline-none focus:border-brand-gold", isDark ? "bg-black/30 border-white/10 text-white" : "bg-gray-50 border-gray-200 text-gray-900")}
@@ -873,7 +888,106 @@ export function POSCashRegisterModal({
               <h4 className="font-bold text-sm uppercase opacity-70 flex items-center gap-2">
                 <History className="opacity-80" /> Registro Histórico de Cierres de Caja
               </h4>
-              <div className="overflow-x-auto">
+              {/* Mobile cards */}
+              <div className="grid grid-cols-1 gap-3 md:hidden">
+                {sortedSessions.map((session) => {
+                  const finalExpected = session.openingAmount + (session.reportedSalesCash || 0) - (session.totalExpenses || 0);
+                  const canManageSheets = Boolean(
+                    currentUserProfile && (
+                      hasRole(currentUserProfile, 'superadmin') ||
+                      hasRole(currentUserProfile, 'admin') ||
+                      hasRole(currentUserProfile, 'editor') ||
+                      (currentUserProfile.role as string) === 'manager' ||
+                      ((currentUserProfile.roles as string[]) || []).includes('manager')
+                    )
+                  );
+                  const hasSheet = Boolean(session.managerCloseSheet);
+                  return (
+                    <div
+                      key={session.id}
+                      className={cn(
+                        "p-4 rounded-2xl border space-y-3",
+                        isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-sm tabular-nums">{new Date(session.openedAt).toLocaleDateString()}</p>
+                          <p className={cn("text-xs mt-0.5 truncate", isDark ? "text-slate-400" : "text-slate-600")}>
+                            {session.status === 'open' ? 'En curso' : 'Cerrada por ' + session.closedByName}
+                          </p>
+                        </div>
+                        {session.status === 'open' ? (
+                          <span className="text-[11px] font-bold uppercase text-emerald-600 dark:text-emerald-400 shrink-0">Abierta</span>
+                        ) : session.variance !== undefined ? (
+                          <span className={cn(
+                            "text-sm font-mono tabular-nums font-bold shrink-0",
+                            session.variance > 0 ? "text-emerald-600 dark:text-emerald-400" : session.variance < 0 ? "text-red-600 dark:text-red-400" : "opacity-60"
+                          )}>
+                            {session.variance > 0 ? '+' : ''}{formatPrice(session.variance)}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className={cn("grid grid-cols-3 gap-2 pt-2.5 border-t text-xs", isDark ? "border-white/10" : "border-slate-200")}>
+                        <div>
+                          <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Apertura</p>
+                          <p className="font-mono tabular-nums font-semibold mt-0.5">{formatPrice(session.openingAmount)}</p>
+                        </div>
+                        <div>
+                          <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Cierre</p>
+                          <p className="font-mono tabular-nums font-semibold mt-0.5">{session.status === 'closed' ? formatPrice(session.closingAmount || 0) : '—'}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Sistema</p>
+                          <p className="font-mono tabular-nums font-semibold mt-0.5">{formatPrice(finalExpected)}</p>
+                        </div>
+                      </div>
+
+                      {session.status === 'closed' && session.varianceReason && (
+                        <p className="text-xs text-red-500 dark:text-red-400">Nota: {session.varianceReason}</p>
+                      )}
+
+                      {session.status === 'closed' && (
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExcelTargetSessionId(session.id);
+                              setActiveTab('manager_excel');
+                            }}
+                            className={cn(
+                              "flex-1 min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer",
+                              !hasSheet && canManageSheets
+                                ? "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600"
+                                : isDark
+                                  ? "border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10"
+                                  : "border-emerald-600/30 text-emerald-800 hover:bg-emerald-50"
+                            )}
+                          >
+                            {!hasSheet
+                              ? (canManageSheets ? 'Rellenar Excel' : 'Ver Excel')
+                              : (canManageSheets ? 'Editar Excel' : 'Ver Excel')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => appToast(`Imprimiendo Reporte Cierre Z para la caja ${session.id}...`, 'info')}
+                            className={cn("min-h-[44px] px-4 rounded-xl transition-all text-xs uppercase font-bold flex items-center justify-center border", isDark ? "border-brand-gold/25 text-brand-gold hover:bg-brand-gold/10" : "border-brand-blue/25 text-brand-blue hover:bg-brand-blue/10")}
+                          >
+                            Rep. Z
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {sortedSessions.length === 0 && (
+                  <p className="py-6 text-center opacity-60 text-xs">No se han registrado cierres de caja en este local.</p>
+                )}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-sm text-left">
                   <thead>
                     <tr className="border-b border-gray-200 dark:border-white/10 pb-2">
@@ -892,21 +1006,21 @@ export function POSCashRegisterModal({
                         <tr key={session.id} className="hover:bg-black/5 dark:hover:bg-white/5">
                           <td className="py-3.5 whitespace-nowrap pr-2">
                             <p className="font-bold">{new Date(session.openedAt).toLocaleDateString()}</p>
-                            <p className="text-[10px] text-slate-600 dark:text-slate-300">{session.status === 'open' ? 'En curso' : 'Cerrada por ' + session.closedByName}</p>
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300">{session.status === 'open' ? 'En curso' : 'Cerrada por ' + session.closedByName}</p>
                           </td>
-                          <td className="py-3.5 font-mono font-bold">{formatPrice(session.openingAmount)}</td>
-                          <td className="py-3.5 font-mono">
-                            {session.status === 'closed' ? formatPrice(session.closingAmount || 0) : <span className="p-1 px-2 text-[10px] bg-green-500/10 text-green-500 rounded font-black font-sans uppercase">Abierta</span>}
+                          <td className="py-3.5 font-mono tabular-nums font-bold">{formatPrice(session.openingAmount)}</td>
+                          <td className="py-3.5 font-mono tabular-nums">
+                            {session.status === 'closed' ? formatPrice(session.closingAmount || 0) : <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold uppercase">Abierta</span>}
                           </td>
-                          <td className="py-3.5 font-mono text-right">{formatPrice(finalExpected)}</td>
-                          <td className="py-3.5 font-mono text-right font-bold">
+                          <td className="py-3.5 font-mono tabular-nums text-right">{formatPrice(finalExpected)}</td>
+                          <td className="py-3.5 font-mono tabular-nums text-right font-bold">
                             {session.status === 'closed' && session.variance !== undefined ? (
                               <div className="flex flex-col items-end">
                                 <span className={session.variance > 0 ? "text-green-500" : session.variance < 0 ? "text-red-500" : "opacity-60"}>
                                   {session.variance > 0 ? '+' : ''}{formatPrice(session.variance)}
                                 </span>
                                 {session.varianceReason && (
-                                  <span className="text-[10px] text-red-400 max-w-[120px] truncate" title={session.varianceReason}>
+                                  <span className="text-[11px] text-red-400 max-w-[120px] truncate" title={session.varianceReason}>
                                     Nota: {session.varianceReason}
                                   </span>
                                 )}
@@ -952,7 +1066,7 @@ export function POSCashRegisterModal({
                                 })()}
                                 <button 
                                   onClick={() => appToast(`Imprimiendo Reporte Cierre Z para la caja ${session.id}...`, 'info')}
-                                  className={cn("p-1.5 rounded transition-all text-[10px] uppercase font-bold flex items-center justify-center border", isDark ? "border-brand-gold/20 text-brand-gold hover:bg-brand-gold/10" : "border-brand-blue/20 text-brand-blue hover:bg-brand-blue/10")}
+                                  className={cn("p-1.5 rounded transition-all text-[11px] uppercase font-bold flex items-center justify-center border", isDark ? "border-brand-gold/20 text-brand-gold hover:bg-brand-gold/10" : "border-brand-blue/20 text-brand-blue hover:bg-brand-blue/10")}
                                   title="Imprimir Reporte Z"
                                 >
                                   Rep. Z

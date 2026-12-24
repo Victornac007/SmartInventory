@@ -1908,14 +1908,29 @@ export default function App() {
     return counts;
   }, [sales, isModuleEnabled]);
 
+  const [posCategoryFilter, setPosCategoryFilter] = useState<string>('all');
+
+  const posCategories = useMemo(() => {
+    if (activeModule !== 'pos' || !isModuleEnabled('pos')) return [];
+    const activeCatIds = new Set(
+      products
+        .filter(p => currentTenant?.type !== 'restaurant' || p.type !== 'insumo')
+        .map(p => p.categoryId)
+        .filter(Boolean)
+    );
+    return sortedCategories.filter(c => activeCatIds.has(c.id));
+  }, [activeModule, isModuleEnabled, products, currentTenant?.type, sortedCategories]);
+
   const posFilteredProducts = useMemo(() => {
     if (activeModule !== 'pos' || !isModuleEnabled('pos')) return [];
+    const q = searchTerm.trim().toLowerCase();
     return products
-      .filter(p => !searchTerm || p.name.toLowerCase().includes(searchTerm.toLowerCase()) || p.barcode === searchTerm)
+      .filter(p => !q || p.name.toLowerCase().includes(q) || p.barcode === searchTerm)
       .filter(p => currentTenant?.type !== 'restaurant' || p.type !== 'insumo')
+      .filter(p => posCategoryFilter === 'all' || p.categoryId === posCategoryFilter)
       .sort((a, b) => (productSalesCount[b.id] || 0) - (productSalesCount[a.id] || 0))
-      .slice(0, 30);
-  }, [activeModule, isModuleEnabled, products, searchTerm, currentTenant?.type, productSalesCount]);
+      .slice(0, posCategoryFilter === 'all' && !q ? 48 : 80);
+  }, [activeModule, isModuleEnabled, products, searchTerm, currentTenant?.type, productSalesCount, posCategoryFilter]);
 
   const [trendFilterType, setTrendFilterType] = useState<'all' | 'category' | 'supplier' | 'product'>('all');
   const [trendFilterValue, setTrendFilterValue] = useState<string>('all');
@@ -3228,7 +3243,7 @@ export default function App() {
                   <div key={m.id} className={cn("p-4 rounded-xl border flex flex-col gap-2", isDark ? "bg-red-500/10 border-red-500/20" : "bg-red-50 border-red-200")}>
                     <div className="flex justify-between items-start">
                       <h4 className="font-bold text-sm text-red-600 dark:text-red-400 line-clamp-1">{p?.name || 'Desconocido'}</h4>
-                      <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded bg-red-500 text-white">VENCIDO</span>
+                      <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-md bg-red-600 text-white shrink-0">Vencido</span>
                     </div>
                     <div className="flex justify-between items-center text-xs text-gray-700 dark:text-gray-200 mt-1">
                        <span className="font-mono">Lote: {m.batchNumber || 'N/A'}</span>
@@ -3394,8 +3409,8 @@ export default function App() {
       >
         {/* Top Header */}
         <header className={cn(
-          "h-16 md:h-20 border-b flex items-center justify-between px-4 md:px-8 mode-transition shrink-0",
-          isDark ? "bg-brand-blue/50 border-white/5" : "bg-white/80 border-gray-200"
+          "h-16 md:h-[72px] border-b flex items-center justify-between px-4 md:px-6 lg:px-8 mode-transition shrink-0 gap-3",
+          isDark ? "bg-[#0f172a]/90 border-white/10 backdrop-blur-md" : "bg-white/95 border-slate-200 backdrop-blur-md"
         )}>
           <div className="flex items-center gap-2 md:gap-4 truncate mr-2">
             {navigationStyle === 'collapsible' ? (
@@ -3456,32 +3471,36 @@ export default function App() {
             {/* Printer Status Indicator for Restaurants */}
             {currentTenant?.type === 'restaurant' && isModuleEnabled('printers') && (
               <button 
+                type="button"
                 onClick={() => setShowPrinterSettings(true)}
-                title={isCloudPrintServer ? "Modo Estación Central de Impresión ACTIVO" : "Haga clic para configurar impresoras de red/locales"}
+                title={isCloudPrintServer ? "Modo Estación Central de Impresión ACTIVO" : "Configurar impresoras de red/locales"}
                 className={cn(
-                  "hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter shrink-0 border transition",
+                  "hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold shrink-0 border transition-colors cursor-pointer",
                   isCloudPrintServer 
-                    ? (isDark ? "bg-amber-500/15 text-amber-300 border-amber-400/35 shadow-sm hover:bg-amber-500/25" : "bg-amber-100 text-amber-900 border-amber-300 shadow-sm hover:bg-amber-200")
+                    ? (isDark ? "bg-amber-500/15 text-amber-300 border-amber-400/30 hover:bg-amber-500/25" : "bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100")
                     : printerStatus === 'connected'
-                      ? (isDark ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/35 hover:bg-emerald-500/25" : "bg-emerald-100 text-emerald-900 border-emerald-300 hover:bg-emerald-200")
+                      ? (isDark ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/25" : "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100")
                       : printerStatus === 'error'
-                        ? (isDark ? "bg-red-500/15 text-red-300 border-red-400/35 hover:bg-red-500/25" : "bg-red-100 text-red-900 border-red-300 hover:bg-red-200")
-                        : (isDark ? "bg-white/10 border-white/15 text-slate-200 hover:bg-white/15" : "bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200")
+                        ? (isDark ? "bg-red-500/15 text-red-300 border-red-400/30 hover:bg-red-500/25" : "bg-red-50 text-red-800 border-red-200 hover:bg-red-100")
+                        : (isDark ? "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10" : "bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200")
                 )}
               >
-                {isCloudPrintServer ? <MonitorSmartphone size={12} /> : <Printer size={12} />}
-                {isCloudPrintServer 
-                  ? "Estación Nube" 
-                  : printerStatus === 'connected' ? 'Lista' : printerStatus === 'error' ? 'Error' : 'Desconectada'}
+                {isCloudPrintServer ? <MonitorSmartphone size={14} /> : <Printer size={14} />}
+                <span className="hidden lg:inline">
+                  {isCloudPrintServer 
+                    ? "Estación Nube" 
+                    : printerStatus === 'connected' ? 'Impresora lista' : printerStatus === 'error' ? 'Error imp.' : 'Sin impresora'}
+                </span>
               </button>
             )}
 
             {isSuperAdmin && isExploring ? (
               <button 
+                type="button"
                 onClick={() => setIsExploring(false)}
                 className={cn(
-                  "hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-tight shrink-0 transition hover:scale-[1.02]",
-                  isDark ? "bg-brand-gold text-brand-blue-dark shadow-sm" : "bg-brand-blue-dark text-[#FFB800] shadow-sm"
+                  "hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer",
+                  isDark ? "bg-brand-gold text-brand-blue-dark hover:brightness-105" : "bg-slate-900 text-[#FFB800] hover:bg-slate-800"
                 )}
               >
                 <Shield size={14} /> Panel SuperAdmin
@@ -3491,8 +3510,8 @@ export default function App() {
                 value={currentUserProfile?.tenantId || ''}
                 onChange={(e) => assignUserToTenant(user.uid, e.target.value)}
                 className={cn(
-                  "hidden sm:block px-3 py-1 rounded-full text-[10px] font-bold tracking-tight border focus:outline-none cursor-pointer",
-                  isDark ? "bg-brand-blue/50 border-white/20 text-white" : "bg-white border-gray-300 text-gray-800"
+                  "hidden sm:block px-3 py-1.5 rounded-xl text-xs font-semibold border focus:outline-none cursor-pointer",
+                  isDark ? "bg-[#162036] border-white/15 text-white" : "bg-white border-slate-200 text-slate-800"
                 )}
               >
                 <option value="">Seleccionar Negocio (SuperAdmin)</option>
@@ -3503,15 +3522,15 @@ export default function App() {
             ) : null}
             {isReadOnly && !isSuperAdmin && (
               <div className={cn(
-                "hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter shrink-0 border",
-                isDark ? "bg-sky-500/20 text-sky-200 border-sky-400/35" : "bg-slate-200 text-slate-800 border-slate-300"
+                "hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold shrink-0 border",
+                isDark ? "bg-sky-500/15 text-sky-200 border-sky-400/30" : "bg-slate-100 text-slate-700 border-slate-200"
               )}>
-                <span>OBSERVADOR</span>
+                <span>Solo lectura</span>
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 md:gap-3 shrink-0">
             {activeModule === 'inventory' && (
               <>
                 <button 
@@ -3947,34 +3966,36 @@ export default function App() {
             {activeModule === 'pos' && canUsePOS && isModuleEnabled('pos') && (
               <motion.div 
                 key="pos"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="h-auto md:h-[calc(100vh-11rem)] lg:h-[calc(100vh-12rem)] flex flex-col md:flex-row gap-6 -mx-4 -mb-24 sm:-mx-5 sm:-mb-8 lg:-mx-6 lg:-mb-8 p-4 sm:p-5 lg:p-6"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.16 }}
+                className="h-auto md:h-[calc(100vh-10.5rem)] lg:h-[calc(100vh-11rem)] flex flex-col md:flex-row gap-4 lg:gap-5 -mx-4 -mb-24 sm:-mx-5 sm:-mb-8 lg:-mx-6 lg:-mb-8 p-3 sm:p-4 lg:p-5"
               >
                 {/* Product Selection / Search */}
-                <div className={cn("flex-1 rounded-3xl border flex flex-col overflow-hidden max-h-full", isDark ? "bg-brand-blue border-white/5" : "bg-white border-gray-200")}>
-                  <div className="p-4 md:p-6 border-b border-gray-200 dark:border-white/10 shrink-0">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-                      <h3 className="font-display font-bold text-lg flex items-center gap-2">
-                         <ShoppingCart size={20} className="text-brand-gold" />
-                         Punto de Venta
+                <div className={cn("flex-1 rounded-2xl border flex flex-col overflow-hidden max-h-full", isDark ? "bg-[#0f172a] border-white/10" : "bg-white border-slate-200 shadow-xs")}>
+                  {/* Compact Single-Band POS Toolbar */}
+                  <div className={cn("p-3.5 sm:p-4 border-b shrink-0 space-y-3", isDark ? "border-white/10" : "border-slate-200")}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-display font-bold text-base flex items-center gap-2 shrink-0">
+                         <ShoppingCart size={18} className="text-brand-gold" />
+                         Catálogo
                       </h3>
                       <div className="flex items-center gap-2 flex-wrap">
                         <button
                           type="button"
                           onClick={() => setShowPosPendingOrdersModal(true)}
                           className={cn(
-                            "px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all hover:scale-[1.02] active:scale-95 shadow-sm shrink-0 cursor-pointer",
+                            "px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-colors shrink-0 cursor-pointer",
                             openPosOrdersCount > 0
-                              ? (isDark ? "bg-amber-500/15 border-amber-400/40 text-amber-300 hover:bg-amber-500/25" : "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100")
-                              : (isDark ? "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10" : "bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100")
+                              ? (isDark ? "bg-amber-500/15 border-amber-400/35 text-amber-200 hover:bg-amber-500/25" : "bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100")
+                              : (isDark ? "bg-[#162036] border-white/10 text-slate-300 hover:bg-white/10" : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100")
                           )}
                         >
                           <ClipboardList size={15} />
                           <span>Por cobrar</span>
                           <span className={cn(
-                            "min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-black tabular-nums inline-flex items-center justify-center",
+                            "min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold tabular-nums inline-flex items-center justify-center",
                             openPosOrdersCount > 0
                               ? "bg-brand-gold text-brand-blue-dark"
                               : (isDark ? "bg-white/10 text-slate-300" : "bg-slate-200 text-slate-600")
@@ -3983,38 +4004,56 @@ export default function App() {
                           </span>
                         </button>
                         <button
-                          onClick={toggleFullscreen}
-                          title={isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
-                          className={cn(
-                            "p-2 rounded-xl border transition-all hover:scale-[1.02] active:scale-95 shadow-sm shrink-0",
-                            isDark ? "bg-white/5 border-white/10 hover:bg-white/10 text-gray-300" : "bg-gray-50 border-gray-200 hover:bg-gray-100 text-gray-600"
-                          )}
-                        >
-                          {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
-                        </button>
-                        <button
+                          type="button"
                           onClick={() => setShowPOSCashRegisterModal(true)}
                           className={cn(
-                            "px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 border transition-all hover:scale-[1.02] active:scale-95 shadow-sm shrink-0",
+                            "px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors shrink-0 cursor-pointer",
                             currentSession 
-                              ? (isDark ? "bg-emerald-500/15 border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/25" : "bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100")
-                              : (isDark ? "bg-rose-500/15 border-rose-400/30 text-rose-300 hover:bg-rose-500/25 animate-pulse" : "bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100 animate-pulse")
+                              ? (isDark ? "bg-emerald-500/15 border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/25" : "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100")
+                              : (isDark ? "bg-rose-500/15 border-rose-400/30 text-rose-300 hover:bg-rose-500/25" : "bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100")
                           )}
                         >
-                          <span className={cn("w-2.5 h-2.5 rounded-full inline-block", currentSession ? "bg-emerald-500" : "bg-rose-500")} />
-                          {currentSession ? "💵 Caja Abierta (Arqueo / Turnos)" : "🚨 Caja Cerrada (Abrir Turno)"}
+                          <Wallet size={14} />
+                          <span>{currentSession ? "Caja abierta" : "Caja cerrada"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={toggleFullscreen}
+                          aria-label={isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
+                          title={isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
+                          className={cn(
+                            "p-1.5 rounded-xl border transition-colors shrink-0 cursor-pointer",
+                            isDark ? "bg-[#162036] border-white/10 hover:bg-white/10 text-slate-300" : "bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-600"
+                          )}
+                        >
+                          {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
                         </button>
                       </div>
                     </div>
-                    <div className="flex gap-2">
-                      <SearchBar 
-                        id="pos-search-input"
-                        searchTerm={searchTerm} 
-                        onSearchChange={setSearchTerm} 
-                        placeholder="Buscar por nombre o código de barras..." 
-                        isDark={isDark} 
-                      />
+
+                    {/* Search Row with inline Scanner Hint */}
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        <SearchBar 
+                          id="pos-search-input"
+                          searchTerm={searchTerm} 
+                          onSearchChange={setSearchTerm} 
+                          placeholder="Buscar por nombre o escanear código de barras..." 
+                          isDark={isDark} 
+                        />
+                      </div>
+                      <span
+                        title="Modo escáner de código de barras activo"
+                        className={cn(
+                          "hidden lg:inline-flex items-center gap-1.5 px-3 py-3 rounded-xl border text-[11px] font-semibold shrink-0",
+                          isDark ? "bg-[#162036] border-white/10 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-600"
+                        )}
+                      >
+                        <Barcode size={15} className="text-brand-gold" />
+                        Escáner
+                      </span>
                       <button 
+                        type="button"
                         onClick={() => {
                            const product = products.find(p => p.barcode === searchTerm || p.id === searchTerm);
                            if (product) {
@@ -4022,51 +4061,117 @@ export default function App() {
                              setSearchTerm('');
                            }
                         }}
-                        className="px-6 py-3 bg-brand-gold text-brand-blue-dark rounded-xl font-bold whitespace-nowrap hidden sm:block shadow hover:scale-[1.02] active:scale-95 transition-transform"
+                        className={cn(
+                          "px-4 py-3 rounded-xl font-semibold text-xs border whitespace-nowrap hidden sm:inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0",
+                          isDark ? "bg-[#162036] border-white/15 text-slate-100 hover:bg-white/10" : "bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200"
+                        )}
                       >
-                        Agregar Manual
+                        <Plus size={15} />
+                        Manual
                       </button>
                     </div>
-                    <p className={cn("text-[10px] uppercase font-bold tracking-widest mt-4 flex items-center gap-1.5 w-fit px-3 py-1.5 rounded-lg border", isDark ? "text-slate-300 bg-white/5 border-white/10" : "text-slate-600 bg-slate-100 border-slate-200")}>
-                      <Keyboard size={12} /> El modo escáner está activo en esta pantalla
-                    </p>
-                  </div>
-                  <div className="p-4 md:p-6 flex-1 overflow-y-auto custom-scrollbar">
-                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                      {posFilteredProducts.map(product => {
-                        const hasOpts = productHasVariants(product);
-                        return (
-                        <div 
-                          key={product.id}
-                          onClick={() => handlePosProductSelect(product)}
+
+                    {/* Category Filter Bar */}
+                    {posCategories.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setPosCategoryFilter('all')}
                           className={cn(
-                            "p-4 rounded-2xl border cursor-pointer transition-all hover:scale-[1.02] active:scale-95 flex flex-col justify-between min-h-[130px] h-full relative overflow-hidden group",
-                            isDark ? "bg-white/5 border-white/10 hover:border-brand-gold/50" : "bg-slate-50 border-slate-200 hover:border-brand-gold hover:shadow-md"
+                            "px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors border shrink-0 cursor-pointer",
+                            posCategoryFilter === 'all'
+                              ? "bg-brand-gold text-brand-blue-dark border-brand-gold"
+                              : isDark
+                                ? "bg-[#162036] border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+                                : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
                           )}
                         >
-                          {product.requiresPrescription && (
-                            <div className="absolute top-0 right-0 bg-brand-gold text-brand-blue-dark text-[10px] font-black uppercase px-2 py-0.5 rounded-bl-xl shadow-sm z-10 flex items-center gap-1">
-                               ⚕️ Receta
-                            </div>
-                          )}
-                          <div>
-                            <div className={cn("text-[10px] font-bold uppercase flex justify-between items-center mb-1 gap-1", isDark ? "text-slate-300" : "text-slate-600")}>
-                               <span>Stock: {product.currentStock}</span>
-                               {hasOpts ? (
-                                 <span className={cn("inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-black tracking-wide", isDark ? "bg-brand-gold/20 text-brand-gold" : "bg-amber-100 text-amber-800")}>
-                                   <SlidersHorizontal size={10} /> Opciones
-                                 </span>
-                               ) : (
-                                 <Package size={12} />
-                               )}
-                            </div>
-                            <h4 className="font-bold text-sm leading-snug break-words flex-1 group-hover:line-clamp-none transition-all">{product.name}</h4>
-                            {currentTenant?.type === 'pharmacy' && product.activeIngredient && (
-                              <p className={cn("text-[10px] mt-1 break-words line-clamp-2 group-hover:line-clamp-none", isDark ? "text-slate-300" : "text-slate-600")}>{product.activeIngredient}</p>
+                          Todos
+                        </button>
+                        {posCategories.map(cat => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setPosCategoryFilter(cat.id)}
+                            className={cn(
+                              "px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors border shrink-0 cursor-pointer",
+                              posCategoryFilter === cat.id
+                                ? "bg-brand-gold text-brand-blue-dark border-brand-gold"
+                                : isDark
+                                  ? "bg-[#162036] border-white/10 text-slate-300 hover:text-white hover:bg-white/10"
+                                  : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
                             )}
-                          </div>
-                          <p className="font-bold text-lg text-brand-gold tabular-nums mt-2">${product.price?.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 }) || '0.00'}</p>
-                        </div>
+                          >
+                            {cat.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Product Grid */}
+                  <div className="p-3.5 sm:p-4 flex-1 overflow-y-auto custom-scrollbar">
+                    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                      {posFilteredProducts.map(product => {
+                        const hasOpts = productHasVariants(product);
+                        const catName = categories.find(c => c.id === product.categoryId)?.name;
+                        const lowStock = !product.isFixedStock && product.minStock > 0 && product.currentStock <= product.minStock;
+                        return (
+                          <button
+                            key={product.id}
+                            type="button"
+                            onClick={() => handlePosProductSelect(product)}
+                            className={cn(
+                              "text-left rounded-xl border cursor-pointer transition-colors flex flex-col justify-between min-h-[118px] h-full relative overflow-hidden group active:brightness-95",
+                              isDark
+                                ? "bg-[#162036] border-white/10 hover:border-brand-gold/60 hover:bg-[#1c2842]"
+                                : "bg-white border-slate-200 hover:border-amber-400 hover:bg-amber-50/40"
+                            )}
+                          >
+                            {product.imageUrl && (
+                              <div className="w-full h-20 overflow-hidden bg-slate-200 dark:bg-slate-800 shrink-0">
+                                <img
+                                  src={product.imageUrl}
+                                  alt={product.name}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover"
+                                />
+                              </div>
+                            )}
+                            <div className="p-3 flex-1 flex flex-col justify-between gap-2 w-full">
+                              <div className="space-y-1">
+                                <div className={cn("text-[11px] font-medium flex justify-between items-center gap-1.5", isDark ? "text-slate-300" : "text-slate-600")}>
+                                  <span className={cn("tabular-nums truncate", lowStock && (isDark ? "text-rose-300 font-semibold" : "text-rose-700 font-semibold"))}>
+                                    {catName && !product.imageUrl ? catName : `Stock: ${product.currentStock}`}
+                                  </span>
+                                  {hasOpts && (
+                                    <span className={cn("inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold shrink-0", isDark ? "bg-brand-gold/20 text-brand-gold" : "bg-amber-100 text-amber-900")}>
+                                      <SlidersHorizontal size={11} /> Opciones
+                                    </span>
+                                  )}
+                                  {product.requiresPrescription && (
+                                    <span className={cn("inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold shrink-0", isDark ? "bg-rose-500/20 text-rose-300" : "bg-rose-100 text-rose-800")}>
+                                      <ShieldAlert size={11} /> Receta
+                                    </span>
+                                  )}
+                                </div>
+                                <h4 className="font-semibold text-sm leading-snug line-clamp-2 break-words">{product.name}</h4>
+                                {currentTenant?.type === 'pharmacy' && product.activeIngredient && (
+                                  <p className={cn("text-[11px] line-clamp-1", isDark ? "text-slate-400" : "text-slate-500")}>{product.activeIngredient}</p>
+                                )}
+                              </div>
+                              <div className="flex items-end justify-between gap-2 pt-1">
+                                <p className="font-bold text-base sm:text-lg font-mono tabular-nums text-brand-gold leading-none">
+                                  ${product.price?.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 }) || '0'}
+                                </p>
+                                {catName && !product.imageUrl && (
+                                  <span className={cn("text-[11px] font-mono tabular-nums shrink-0", lowStock ? (isDark ? "text-rose-300" : "text-rose-700") : (isDark ? "text-slate-400" : "text-slate-500"))}>
+                                    {product.currentStock} {product.unit || 'un'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
                         );
                       })}
                     </div>
@@ -4074,16 +4179,16 @@ export default function App() {
                       <EmptyState
                         isDark={isDark}
                         icon={<Search size={22} />}
-                        title={searchTerm ? 'Sin coincidencias en el punto de venta' : 'No hay productos disponibles para vender'}
+                        title={searchTerm || posCategoryFilter !== 'all' ? 'Sin coincidencias en el catálogo' : 'No hay productos disponibles para vender'}
                         description={
-                          searchTerm
-                            ? 'Prueba con otro nombre, código de barras o limpia el filtro.'
+                          searchTerm || posCategoryFilter !== 'all'
+                            ? 'Prueba con otro nombre, categoría o limpia los filtros.'
                             : 'Agrega productos en Inventario para comenzar a registrar ventas.'
                         }
-                        actionLabel={searchTerm ? 'Limpiar búsqueda' : !isReadOnly ? 'Ir a Inventario' : undefined}
+                        actionLabel={searchTerm || posCategoryFilter !== 'all' ? 'Limpiar filtros' : !isReadOnly ? 'Ir a Inventario' : undefined}
                         onAction={
-                          searchTerm
-                            ? () => setSearchTerm('')
+                          searchTerm || posCategoryFilter !== 'all'
+                            ? () => { setSearchTerm(''); setPosCategoryFilter('all'); }
                             : !isReadOnly
                               ? () => setActiveModule('inventory')
                               : undefined
@@ -4094,14 +4199,14 @@ export default function App() {
                 </div>
 
                 {/* Cart & Checkout */}
-                <div className={cn("w-full md:w-96 shrink-0 rounded-3xl border flex flex-col h-[50vh] md:h-full md:max-h-full", isDark ? "bg-brand-blue border-white/10" : "bg-white border-gray-200")}>
-                  <div className="p-5 pb-3 border-b border-gray-200 dark:border-white/10 shrink-0 space-y-2.5">
-                    <h3 className="font-display font-bold text-lg flex items-center justify-between">
+                <div className={cn("w-full md:w-[370px] lg:w-[390px] shrink-0 rounded-2xl border flex flex-col h-[50vh] md:h-full md:max-h-full overflow-hidden", isDark ? "bg-[#0f172a] border-white/10" : "bg-white border-slate-200 shadow-xs")}>
+                  <div className={cn("px-4 py-3.5 border-b shrink-0 space-y-2", isDark ? "border-white/10" : "border-slate-200")}>
+                    <h3 className="font-display font-bold text-base flex items-center justify-between">
                        <div className="flex items-center gap-2">
-                         <Receipt size={20} className="text-brand-gold" />
-                         {activePosOrder ? 'Orden Abierta' : 'Boleta Activa'}
+                         <Receipt size={18} className="text-brand-gold" />
+                         {activePosOrder ? 'Orden abierta' : 'Boleta activa'}
                        </div>
-                       <span className={cn("font-mono text-sm tabular-nums", isDark ? "text-slate-300" : "text-slate-600")}>
+                       <span className={cn("font-mono text-xs font-semibold tabular-nums px-2 py-0.5 rounded-md", isDark ? "bg-[#162036] text-slate-300" : "bg-slate-100 text-slate-700")}>
                          {activePosOrder?.order.orderNumber
                            ? `Ord #${activePosOrder.order.orderNumber}`
                            : `#${String(ticketNumber).padStart(5, '0')}`}
@@ -4110,13 +4215,13 @@ export default function App() {
                     {activePosOrder && (
                       <div className={cn(
                         "flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs",
-                        isDark ? "bg-sky-500/15 border-sky-400/30 text-sky-200" : "bg-sky-50 border-sky-200 text-sky-800"
+                        isDark ? "bg-sky-500/15 border-sky-400/30 text-sky-200" : "bg-sky-50 border-sky-200 text-sky-900"
                       )}>
                         <div className="min-w-0">
                           <p className="font-bold truncate">
                             {activePosOrder.table?.name || `Orden #${activePosOrder.order.orderNumber || ''}`}
                           </p>
-                          <p className="text-[11px] opacity-80">
+                          <p className="text-[11px] opacity-85">
                             Enviada {formatElapsedSince(activePosOrder.order.createdAt)}
                             {posUnsentUnitsCount > 0 ? ` · ${posUnsentUnitsCount} sin enviar` : ' · Al día'}
                           </p>
@@ -4139,7 +4244,8 @@ export default function App() {
                     )}
                   </div>
                   
-                  <div className="flex-1 overflow-y-auto p-4 md:p-5 space-y-2.5 custom-scrollbar">
+                  {/* High-density divider-separated cart rows */}
+                  <div className={cn("flex-1 overflow-y-auto px-4 divide-y custom-scrollbar", isDark ? "divide-white/10" : "divide-slate-100")}>
                     {cart.map((item, idx) => {
                       const lineKey = getCartItemKey(item);
                       const itemUnitPrice = getCartItemUnitPrice(item);
@@ -4147,18 +4253,20 @@ export default function App() {
                       const printedQty = item.printedQty || 0;
                       const unsentQty = Math.max(0, item.quantity - printedQty);
                       return (
-                        <div key={`${lineKey}_${idx}`} className={cn("flex gap-3 justify-between items-start group p-3 rounded-xl border", isDark ? "bg-white/5 border-white/5" : "bg-gray-50 border-gray-100")}>
+                        <div key={`${lineKey}_${idx}`} className="py-3 flex gap-3 justify-between items-start">
                           <div className="flex-1 min-w-0">
-                             <div className="flex items-start gap-1.5 flex-wrap mb-0.5">
-                               <p className="font-bold text-sm leading-tight break-words">
+                             <div className="flex items-start gap-1.5 flex-wrap">
+                               <p className="font-semibold text-sm leading-snug break-words">
                                  {item.product.name}
-                                 {currentTenant?.type === 'pharmacy' && item.product.requiresPrescription && (
-                                   <span className="ml-2 text-[8px] bg-red-500/10 text-red-500 px-1.5 py-0.5 rounded uppercase align-middle">⚕️ Receta</span>
-                                 )}
                                </p>
+                               {currentTenant?.type === 'pharmacy' && item.product.requiresPrescription && (
+                                 <span className={cn("inline-flex items-center gap-0.5 text-[11px] px-1.5 py-0.5 rounded-md font-semibold shrink-0", isDark ? "bg-rose-500/20 text-rose-300" : "bg-rose-100 text-rose-800")}>
+                                   <ShieldAlert size={11} /> Receta
+                                 </span>
+                               )}
                                {activePosOrder && (
                                  <span className={cn(
-                                   "text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full shrink-0",
+                                   "text-[11px] font-semibold px-1.5 py-0.5 rounded-md shrink-0",
                                    unsentQty > 0
                                      ? (isDark ? "bg-amber-500/20 text-amber-300" : "bg-amber-100 text-amber-800")
                                      : (isDark ? "bg-emerald-500/20 text-emerald-300" : "bg-emerald-100 text-emerald-800")
@@ -4167,17 +4275,19 @@ export default function App() {
                                  </span>
                                )}
                              </div>
-                             <p className="text-[10px] font-bold uppercase tracking-widest text-[#d94600] font-mono tabular-nums">${itemUnitPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })} c/u</p>
+                             <p className={cn("text-xs font-mono tabular-nums mt-0.5", isDark ? "text-slate-400" : "text-slate-500")}>
+                               ${itemUnitPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })} c/u
+                             </p>
                              {item.modifiers && item.modifiers.length > 0 && (
-                               <div className={cn("mt-1 text-xs space-y-0.5 font-mono", isDark ? "text-slate-300" : "text-slate-600")}>
+                               <div className={cn("mt-1 text-xs space-y-0.5", isDark ? "text-slate-300" : "text-slate-600")}>
                                  {item.modifiers.map((m, i) => (
-                                   <div key={i}>• {m.optionName} {m.priceModifier ? `(+$${m.priceModifier.toLocaleString('es-CL')})` : ''}</div>
+                                   <div key={i}>• {m.optionName}{m.priceModifier ? ` (+$${m.priceModifier.toLocaleString('es-CL')})` : ''}</div>
                                  ))}
                                </div>
                              )}
                              {item.notes && (
-                               <p className={cn("mt-1 text-[11px] italic flex items-start gap-1 break-words", isDark ? "text-amber-300" : "text-amber-700")}>
-                                 <MessageSquare size={11} className="shrink-0 mt-0.5" />
+                               <p className={cn("mt-1 text-xs italic flex items-start gap-1 break-words", isDark ? "text-amber-300" : "text-amber-800")}>
+                                 <MessageSquare size={12} className="shrink-0 mt-0.5" />
                                  <span>{item.notes}</span>
                                </p>
                              )}
@@ -4185,23 +4295,23 @@ export default function App() {
                                type="button"
                                onClick={() => handlePosEditCartLine(item)}
                                className={cn(
-                                 "mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold hover:underline cursor-pointer",
-                                 isDark ? "text-slate-300 hover:text-brand-gold" : "text-slate-600 hover:text-amber-700"
+                                 "mt-1 inline-flex items-center gap-1 text-[11px] font-semibold hover:underline cursor-pointer",
+                                 isDark ? "text-slate-400 hover:text-brand-gold" : "text-slate-500 hover:text-amber-800"
                                )}
                              >
                                <Edit2 size={11} />
                                {productHasVariants(item.product) ? 'Variantes / nota' : (item.notes ? 'Editar nota' : 'Agregar nota')}
                              </button>
                           </div>
-                          <div className="flex flex-col items-end gap-2 shrink-0">
-                             <p className="font-black min-w-[60px] text-right font-mono tabular-nums">${itemTotalPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
-                              <div className="flex items-center gap-1.5 font-sans">
-                                <div className="flex items-center bg-black/5 dark:bg-white/10 rounded-lg p-0.5">
-                                  <button type="button" aria-label={`Reducir cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: Math.max(1, i.quantity - 1) } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-sm cursor-pointer">-</button>
-                                  <span className="w-7 text-center text-xs font-bold tabular-nums">{item.quantity}</span>
-                                  <button type="button" aria-label={`Aumentar cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: i.quantity + 1 } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/20 rounded-md transition-colors text-sm cursor-pointer">+</button>
+                          <div className="flex flex-col items-end gap-1.5 shrink-0">
+                             <p className="font-bold text-sm min-w-[64px] text-right font-mono tabular-nums">${itemTotalPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
+                              <div className="flex items-center gap-1 font-sans">
+                                <div className={cn("flex items-center rounded-lg p-0.5 border", isDark ? "bg-[#162036] border-white/10" : "bg-slate-100 border-slate-200")}>
+                                  <button type="button" aria-label={`Reducir cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: Math.max(1, i.quantity - 1) } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/15 rounded-md transition-colors text-sm cursor-pointer">-</button>
+                                  <span className="w-6 text-center text-xs font-bold tabular-nums">{item.quantity}</span>
+                                  <button type="button" aria-label={`Aumentar cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: i.quantity + 1 } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/15 rounded-md transition-colors text-sm cursor-pointer">+</button>
                                 </div>
-                                <button type="button" aria-label={`Quitar ${item.product.name} del carrito`} onClick={() => setCart(prev => prev.filter(i => getCartItemKey(i) !== lineKey))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 p-1.5 rounded-lg transition-colors cursor-pointer">
+                                <button type="button" aria-label={`Quitar ${item.product.name} del carrito`} onClick={() => setCart(prev => prev.filter(i => getCartItemKey(i) !== lineKey))} className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 p-1.5 rounded-lg transition-colors cursor-pointer">
                                    <Trash2 size={15} />
                                 </button>
                               </div>
@@ -4210,29 +4320,31 @@ export default function App() {
                        );
                      })}
                      {cart.length === 0 && (
-                       <EmptyState
-                         compact
-                         isDark={isDark}
-                         icon={<ShoppingCart size={22} />}
-                         title="Carrito vacío"
-                         description="Selecciona un producto para cobrar o enviarlo a preparación."
-                       />
+                       <div className="py-6">
+                         <EmptyState
+                           compact
+                           isDark={isDark}
+                           icon={<ShoppingCart size={22} />}
+                           title="Carrito vacío"
+                           description="Selecciona un producto para cobrar o enviarlo a preparación."
+                         />
+                       </div>
                      )}
                    </div>
 
-                  <div className={cn("p-5 shrink-0 border-t", isDark ? "border-white/10 bg-black/20" : "border-gray-200 bg-gray-50 rounded-b-3xl")}>
-                     <div className="space-y-1.5 mb-4">
+                  <div className={cn("p-4 shrink-0 border-t", isDark ? "border-white/10 bg-[#162036]/70" : "border-slate-200 bg-slate-50")}>
+                     <div className="space-y-1 mb-3.5">
                        <div className="flex justify-between text-xs">
                          <span className={cn("font-medium", isDark ? "text-slate-300" : "text-slate-600")}>Neto</span>
-                         <span className="font-bold font-mono tabular-nums">${(cartTotal / (1 + (storeSettings.taxPercentage / 100))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
+                         <span className="font-semibold font-mono tabular-nums">${(cartTotal / (1 + (storeSettings.taxPercentage / 100))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
                        </div>
                        <div className="flex justify-between text-xs">
                          <span className={cn("font-medium", isDark ? "text-slate-300" : "text-slate-600")}>IVA ({storeSettings.taxPercentage}%)</span>
-                         <span className="font-bold font-mono tabular-nums">${(cartTotal * (1 - 1 / (1 + (storeSettings.taxPercentage / 100)))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
+                         <span className="font-semibold font-mono tabular-nums">${(cartTotal * (1 - 1 / (1 + (storeSettings.taxPercentage / 100)))).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
                        </div>
-                       <div className="pt-3 mt-1.5 border-t border-dashed border-gray-300 dark:border-white/20 flex justify-between items-end">
-                         <span className="font-display font-black text-base">Total</span>
-                         <span className="font-display font-black text-2xl sm:text-3xl text-brand-gold leading-none font-mono tabular-nums">${cartTotal.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
+                       <div className={cn("pt-2.5 mt-1 border-t border-dashed flex justify-between items-baseline", isDark ? "border-white/15" : "border-slate-300")}>
+                         <span className="font-display font-bold text-base">Total</span>
+                         <span className="font-display font-black text-2xl sm:text-[28px] text-brand-gold leading-none font-mono tabular-nums">${cartTotal.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
                        </div>
                      </div>
 
@@ -4242,15 +4354,15 @@ export default function App() {
                          disabled={cart.length === 0}
                          onClick={() => setShowPosSendOrderModal(true)}
                          className={cn(
-                           "w-full py-2.5 px-3 rounded-xl font-bold text-sm border transition-all active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer",
+                           "w-full py-2.5 px-3 rounded-xl font-semibold text-sm border transition-colors disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer",
                            activePosOrder && posUnsentUnitsCount > 0
-                             ? (isDark ? "bg-sky-500/20 border-sky-400/50 text-sky-200 hover:bg-sky-500/30" : "bg-sky-50 border-sky-300 text-sky-800 hover:bg-sky-100")
-                             : (isDark ? "bg-white/10 border-white/15 text-white hover:bg-white/15" : "bg-white border-slate-300 text-slate-800 hover:bg-slate-100")
+                             ? (isDark ? "bg-sky-500/20 border-sky-400/50 text-sky-200 hover:bg-sky-500/30" : "bg-sky-50 border-sky-300 text-sky-900 hover:bg-sky-100")
+                             : (isDark ? "bg-white/5 border-white/15 text-white hover:bg-white/10" : "bg-white border-slate-300 text-slate-800 hover:bg-slate-100")
                          )}
                        >
-                         <Send size={16} />
+                         <Send size={15} />
                          {activePosOrder
-                           ? (posUnsentUnitsCount > 0 ? `Enviar cambios (+${posUnsentUnitsCount})` : 'Reenviar / Actualizar comanda')
+                           ? (posUnsentUnitsCount > 0 ? `Enviar cambios (+${posUnsentUnitsCount})` : 'Reenviar comanda')
                            : 'Enviar a preparación'}
                        </button>
                        <button 
@@ -4275,10 +4387,10 @@ export default function App() {
                             setTipAmount(0);
                             setShowPaymentModal(true);
                          }}
-                         className="w-full py-3.5 bg-brand-gold text-brand-blue-dark rounded-xl font-bold text-base sm:text-lg shadow-xl shadow-brand-gold/20 hover:brightness-105 active:scale-[0.99] transition-all disabled:opacity-50 disabled:shadow-none flex items-center justify-center gap-2 cursor-pointer"
+                         className="w-full py-3.5 bg-brand-gold text-brand-blue-dark rounded-xl font-bold text-base shadow-sm hover:brightness-105 active:brightness-95 transition-all disabled:opacity-45 disabled:shadow-none flex items-center justify-center gap-2 cursor-pointer"
                        >
-                         <CreditCard size={19} />
-                         {activePosOrder ? 'Cobrar orden' : 'Procesar Pago'} <span className="opacity-60 text-xs ml-1 border border-current rounded px-1.5 py-0.5 min-w-[24px]">F2</span>
+                         <CreditCard size={18} />
+                         {activePosOrder ? 'Cobrar orden' : 'Cobrar'} <span className="opacity-70 text-[11px] ml-1 border border-current rounded px-1.5 py-0.5 font-mono">F2</span>
                        </button>
                      </div>
                   </div>
@@ -4386,57 +4498,57 @@ export default function App() {
                               <div className="flex items-center gap-2 mt-1">
                                 <p className="text-[10px] opacity-50 font-mono">UID: {p.id}</p>
                                 {p.barcode && (
-                                  <span className="flex items-center gap-1 text-[9px] bg-brand-gold/10 text-brand-gold px-1.5 py-0.5 rounded uppercase font-bold tracking-tighter">
-                                    <Barcode size={10} /> {p.barcode}
+                                  <span className="inline-flex items-center gap-1 text-[11px] bg-brand-gold/10 text-brand-gold px-1.5 py-0.5 rounded-md font-semibold">
+                                    <Barcode size={11} /> {p.barcode}
                                   </span>
                                 )}
                               </div>
                             </div>
                           </div>
-                          <div className="flex flex-col gap-2 items-end shrink-0">
+                          <div className="flex flex-col gap-1.5 items-end shrink-0">
                             {currentTenant?.type === 'restaurant' ? (
                               <span className={cn(
-                                "text-[9px] font-bold uppercase py-1 px-2 rounded-lg",
-                                p.type === 'insumo' ? "bg-amber-500/10 text-amber-500" : p.type === 'final' ? "bg-emerald-500/10 text-emerald-500" : "bg-purple-500/10 text-purple-500"
+                                "text-[11px] font-semibold py-0.5 px-2 rounded-md",
+                                p.type === 'insumo' ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : p.type === 'final' ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-purple-500/15 text-purple-700 dark:text-purple-300"
                               )}>
                                 {p.type === 'insumo' ? 'Insumo' : p.type === 'final' ? 'Producto Final' : p.type === 'service' ? 'Servicio' : 'General'}
                               </span>
                             ) : (
                               <span className={cn(
-                                "text-[9px] font-bold uppercase py-1 px-2 rounded-lg",
-                                p.type === 'Perecedero' ? "bg-orange-500/10 text-orange-500" : "bg-blue-500/10 text-blue-500"
+                                "text-[11px] font-semibold py-0.5 px-2 rounded-md",
+                                p.type === 'Perecedero' ? "bg-orange-500/15 text-orange-700 dark:text-orange-300" : "bg-blue-500/15 text-blue-700 dark:text-blue-300"
                               )}>
                                 {p.type === 'Perecedero' ? 'Frescos' : 'Secos'}
                               </span>
                             )}
                             {currentTenant?.type === 'pharmacy' && p.requiresPrescription && (
-                              <span className="text-[9px] font-bold uppercase py-1 px-2 rounded-lg bg-red-500/10 text-red-500 flex items-center gap-1">
-                                ⚕️ Receta
+                              <span className="text-[11px] font-semibold py-0.5 px-2 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 inline-flex items-center gap-1">
+                                <ShieldAlert size={11} /> Receta
                               </span>
                             )}
                           </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div className={cn("p-2 rounded-lg", isDark ? "bg-brand-blue-dark/50" : "bg-slate-100")}>
-                            <span className={cn("block mb-1 text-[10px]", isDark ? "text-slate-300" : "text-slate-600")}>Stock / Mínimo</span>
+                          <div className={cn("p-2 rounded-lg", isDark ? "bg-[#162036]" : "bg-slate-100")}>
+                            <span className={cn("block mb-0.5 text-[11px]", isDark ? "text-slate-300" : "text-slate-600")}>Stock / Mínimo</span>
                             <div className="flex items-end gap-1">
-                              <span className={cn("font-bold text-base", isCritical ? "text-red-500" : "text-brand-gold")}>{p.currentStock}</span>
-                              <span className={cn(isDark ? "text-slate-300" : "text-slate-600")}>/ {p.minStock} {p.unit}</span>
+                              <span className={cn("font-bold text-base tabular-nums", isCritical ? "text-red-500" : "text-brand-gold")}>{p.currentStock}</span>
+                              <span className={cn("tabular-nums", isDark ? "text-slate-300" : "text-slate-600")}>/ {p.minStock} {p.unit}</span>
                             </div>
                           </div>
                           
-                          <div className={cn("p-2 rounded-lg flex flex-col justify-center items-start", isDark ? "bg-brand-blue-dark/50" : "bg-slate-100")}>
-                            <span className={cn("block mb-1 text-[10px]", isDark ? "text-slate-300" : "text-slate-600")}>Estado</span>
+                          <div className={cn("p-2 rounded-lg flex flex-col justify-center items-start", isDark ? "bg-[#162036]" : "bg-slate-100")}>
+                            <span className={cn("block mb-0.5 text-[11px]", isDark ? "text-slate-300" : "text-slate-600")}>Estado</span>
                             {isCritical ? (
                                 <div className="flex items-center gap-1.5 text-red-600 dark:text-red-400">
                                   <AlertTriangle size={12} />
-                                  <span className="text-[9px] font-black uppercase tracking-tighter">Reabastecer</span>
+                                  <span className="text-[11px] font-bold">Reabastecer</span>
                                 </div>
                               ) : (
                                 <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
                                   <CheckCircle2 size={12} />
-                                  <span className="text-[9px] font-black uppercase tracking-tighter">Óptimo</span>
+                                  <span className="text-[11px] font-bold">Óptimo</span>
                                 </div>
                             )}
                           </div>
@@ -5572,7 +5684,7 @@ export default function App() {
                     ? "bg-amber-500/10 border-amber-500/20 text-brand-gold" 
                     : "bg-amber-50 border-amber-200 text-amber-800"
                 )}>
-                  <p className="font-bold">💡 Registro Simplificado de Productos o Platos</p>
+                  <p className="font-bold flex items-center gap-1.5"><Info size={14} className="shrink-0" /> Registro simplificado de productos o platos</p>
                   <p>
                     Puedes registrar tu plato, servicio o insumo directamente. Si no seleccionas categorías o proveedores, el sistema asignará una categoría/proveedor <strong>"General"</strong> de forma automática para ti.
                   </p>
@@ -5600,7 +5712,7 @@ export default function App() {
                         <Coffee size={20} />
                         <div>
                           <p className="font-bold">Plato de Menú</p>
-                          <p className="text-[9px] font-medium opacity-80 mt-0.5">Venta POS / Con Receta</p>
+                          <p className="text-[11px] font-medium opacity-80 mt-0.5">Venta POS / Con Receta</p>
                         </div>
                       </button>
 
@@ -5620,7 +5732,7 @@ export default function App() {
                         <ClipboardList size={20} />
                         <div>
                           <p className="font-bold">Insumo / Ingrediente</p>
-                          <p className="text-[9px] font-medium opacity-80 mt-0.5">Control de Stock / Físico</p>
+                          <p className="text-[11px] font-medium opacity-80 mt-0.5">Control de Stock / Físico</p>
                         </div>
                       </button>
 
@@ -5640,7 +5752,7 @@ export default function App() {
                         <TrendingUp size={20} />
                         <div>
                           <p className="font-bold">Otros Servicios</p>
-                          <p className="text-[9px] font-medium opacity-80 mt-0.5">Propina, Corcho, etc.</p>
+                          <p className="text-[11px] font-medium opacity-80 mt-0.5">Propina, Corcho, etc.</p>
                         </div>
                       </button>
                     </div>
@@ -5661,7 +5773,7 @@ export default function App() {
                       className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-brand-gold/20", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
                     />
                     {modalDestType === 'final' && (
-                      <p className="text-[10px] text-gray-500 font-medium">💡 Una vez creado, puedes agregarle Opciones y Variantes predefinidas desde el "Editor de Menú".</p>
+                      <p className={cn("text-[11px] font-medium flex items-center gap-1.5", isDark ? "text-slate-400" : "text-slate-600")}><Info size={12} className="shrink-0" /> Una vez creado, puedes agregarle opciones y variantes desde el Editor de Menú.</p>
                     )}
                   </div>
                   <div className="space-y-2">
@@ -5776,7 +5888,7 @@ export default function App() {
                           defaultChecked={editingProduct?.requiresPrescription || false}
                           className="w-5 h-5 accent-brand-gold"
                         />
-                        <label htmlFor="reqPresc" className="text-sm font-bold text-brand-gold">Requiere Receta Médica (Prescripción) ⚕️</label>
+                        <label htmlFor="reqPresc" className="text-sm font-bold text-brand-gold flex items-center gap-1.5"><ShieldAlert size={15} /> Requiere Receta Médica (Prescripción)</label>
                       </div>
                     </>
                   )}
@@ -5861,10 +5973,11 @@ export default function App() {
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300">Cantidad</label>
+                          <label htmlFor="recipe-ing-qty" className="text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300">Cantidad</label>
                           <div className="flex gap-2">
                             <input 
                               type="number" 
+                              inputMode="decimal"
                               id="recipe-ing-qty" 
                               step="0.001" 
                               placeholder="Ej. 0.150" 
@@ -5904,49 +6017,78 @@ export default function App() {
                       </div>
 
                       {selectedRecipeItems.length > 0 ? (
-                        <div className="border border-white/5 rounded-xl overflow-hidden mt-3 max-h-48 overflow-y-auto custom-scrollbar">
-                          <table className="w-full text-left text-xs border-collapse">
-                            <thead>
-                              <tr className={isDark ? "bg-white/5 text-gray-300" : "bg-gray-100 text-gray-600"}>
-                                <th className="p-2 font-bold">Insumo</th>
-                                <th className="p-2 font-bold text-center">Cant. Requerida</th>
-                                <th className="p-2 font-bold text-right">Costo Estimado</th>
-                                <th className="p-2 font-bold text-center">Acción</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-white/5">
-                              {selectedRecipeItems.map(item => {
-                                const ing = products.find(p => p.id === item.productId);
-                                const costEst = ing ? (ing.cost || 0) * item.quantity : 0;
-                                return (
-                                  <tr key={item.productId} className={isDark ? "hover:bg-white/5 text-gray-300" : "hover:bg-gray-50 text-gray-900"}>
-                                    <td className="p-2 font-medium">
-                                      {ing ? ing.name : 'Insumo Eliminado'} 
-                                      <span className="text-[10px] text-gray-400 block">{ing?.unit}</span>
-                                    </td>
-                                    <td className="p-2 text-center font-bold font-mono">
-                                      {item.quantity} {ing?.unit}
-                                    </td>
-                                    <td className="p-2 text-right font-bold font-mono text-brand-gold">
-                                      ${costEst.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}
-                                    </td>
-                                    <td className="p-2 text-center">
-                                      <button 
-                                        type="button" 
-                                        onClick={() => {
-                                          setSelectedRecipeItems(prev => prev.filter(ri => ri.productId !== item.productId));
-                                        }}
-                                        className="p-1 hover:bg-red-500/10 text-red-500 rounded transition-colors"
-                                        title="Eliminar de la receta"
-                                      >
-                                        <Trash2 size={14} />
-                                      </button>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
+                        <div className={cn("border rounded-xl overflow-hidden mt-3 max-h-56 overflow-y-auto custom-scrollbar", isDark ? "border-white/10" : "border-slate-200")}>
+                          <div className="md:hidden divide-y divide-slate-200 dark:divide-white/10">
+                            {selectedRecipeItems.map(item => {
+                              const ing = products.find(p => p.id === item.productId);
+                              const costEst = ing ? (ing.cost || 0) * item.quantity : 0;
+                              return (
+                                <div key={item.productId} className={cn("p-3 flex items-center justify-between gap-3", isDark ? "text-gray-200" : "text-gray-900")}>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="font-semibold text-xs truncate">{ing ? ing.name : 'Insumo Eliminado'}</p>
+                                    <p className={cn("text-[11px] font-mono tabular-nums mt-0.5", isDark ? "text-slate-400" : "text-slate-500")}>
+                                      {item.quantity} {ing?.unit} · <span className="font-bold text-amber-700 dark:text-brand-gold">${costEst.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedRecipeItems(prev => prev.filter(ri => ri.productId !== item.productId));
+                                    }}
+                                    className="min-h-[40px] min-w-[40px] flex items-center justify-center hover:bg-red-500/10 text-red-500 rounded-lg transition-colors shrink-0"
+                                    title="Eliminar de la receta"
+                                    aria-label="Eliminar de la receta"
+                                  >
+                                    <Trash2 size={15} />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="hidden md:block">
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead>
+                                <tr className={isDark ? "bg-white/5 text-gray-300" : "bg-gray-100 text-gray-600"}>
+                                  <th className="p-2 font-bold">Insumo</th>
+                                  <th className="p-2 font-bold text-center">Cant. Requerida</th>
+                                  <th className="p-2 font-bold text-right">Costo Estimado</th>
+                                  <th className="p-2 font-bold text-center">Acción</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-white/5">
+                                {selectedRecipeItems.map(item => {
+                                  const ing = products.find(p => p.id === item.productId);
+                                  const costEst = ing ? (ing.cost || 0) * item.quantity : 0;
+                                  return (
+                                    <tr key={item.productId} className={isDark ? "hover:bg-white/5 text-gray-300" : "hover:bg-gray-50 text-gray-900"}>
+                                      <td className="p-2 font-medium">
+                                        {ing ? ing.name : 'Insumo Eliminado'} 
+                                        <span className="text-[11px] text-gray-400 block">{ing?.unit}</span>
+                                      </td>
+                                      <td className="p-2 text-center font-bold font-mono tabular-nums">
+                                        {item.quantity} {ing?.unit}
+                                      </td>
+                                      <td className="p-2 text-right font-bold font-mono tabular-nums text-amber-700 dark:text-brand-gold">
+                                        ${costEst.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}
+                                      </td>
+                                      <td className="p-2 text-center">
+                                        <button 
+                                          type="button" 
+                                          onClick={() => {
+                                            setSelectedRecipeItems(prev => prev.filter(ri => ri.productId !== item.productId));
+                                          }}
+                                          className="p-1.5 hover:bg-red-500/10 text-red-500 rounded-lg transition-colors"
+                                          title="Eliminar de la receta"
+                                        >
+                                          <Trash2 size={14} />
+                                        </button>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
 
                           <div className={cn("p-3 font-semibold text-xs flex flex-col sm:flex-row justify-between items-center gap-2 border-t", isDark ? "border-white/5 bg-white/5" : "border-gray-200 bg-gray-50")}>
                             <div className="text-gray-700 dark:text-gray-200">
@@ -5970,7 +6112,7 @@ export default function App() {
                                   costInput.value = calculatedCost.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 });
                                 }
                               }}
-                              className="px-3 py-1.5 bg-brand-gold/10 hover:bg-brand-gold/20 text-brand-gold border border-brand-gold/30 rounded-lg text-[9px] uppercase font-bold transition-all"
+                              className="px-3 py-1.5 bg-brand-gold/10 hover:bg-brand-gold/20 text-brand-gold border border-brand-gold/30 rounded-lg text-[11px] uppercase font-bold transition-all"
                             >
                               Aplicar como Costo de Compra
                             </button>
@@ -5991,6 +6133,7 @@ export default function App() {
                         <input 
                           name="minStock"
                           type="number" 
+                          inputMode="numeric"
                           required
                           defaultValue={editingProduct?.minStock || 10}
                           className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none font-bold", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
@@ -6001,6 +6144,7 @@ export default function App() {
                         <input 
                           name="currentStock"
                           type="number" 
+                          inputMode="numeric"
                           required
                           defaultValue={editingProduct?.currentStock || 0}
                           className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none font-bold", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
@@ -6009,7 +6153,9 @@ export default function App() {
                     </>
                   ) : (
                     <div className="sm:col-span-2 p-4 rounded-xl bg-brand-gold/5 border border-brand-gold/20 text-xs flex items-center gap-3">
-                      <span className="text-xl">📊</span>
+                      <div className="w-8 h-8 rounded-lg bg-brand-gold/15 text-brand-gold flex items-center justify-center shrink-0">
+                        <Info size={16} />
+                      </div>
                       <div>
                         <p className="font-bold text-brand-gold">Disponibilidad en Base a Insumos</p>
                         <p className="text-gray-600 dark:text-gray-300">El stock de este plato no se registra manualmente. Se deducirá en tiempo real del stock disponible de cada uno de sus insumos según su receta al realizar una venta.</p>
@@ -6044,6 +6190,7 @@ export default function App() {
                     <input 
                       name="cost"
                       type="number" 
+                      inputMode="decimal"
                       step="0.01"
                       defaultValue={editingProduct?.cost || 0}
                       onChange={(e) => setModalCost(Number(e.target.value) || 0)}
@@ -6055,6 +6202,7 @@ export default function App() {
                     <input 
                       name="price"
                       type="number" 
+                      inputMode="decimal"
                       step="0.01"
                       defaultValue={editingProduct?.price || 0}
                       onChange={(e) => setModalPrice(Number(e.target.value) || 0)}
@@ -6071,12 +6219,12 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setProductVariants([...productVariants, { name: '', priceModifier: 0 }])}
-                          className="text-[10px] font-bold text-brand-blue dark:text-brand-gold bg-brand-blue/10 dark:bg-brand-gold/10 px-2 py-1 rounded"
+                          className="text-[11px] font-bold text-brand-blue dark:text-brand-gold bg-brand-blue/10 dark:bg-brand-gold/10 px-2.5 py-1.5 rounded min-h-[36px] cursor-pointer"
                         >
                           + Agregar Variante
                         </button>
                       </div>
-                      <p className="text-[10px] text-gray-500 mb-2">Añade opciones para tu plato (Ej. Tamaño, Punto de Carne, Agregados)</p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 mb-2">Añade opciones para tu plato (Ej. Tamaño, Punto de Carne, Agregados)</p>
                       
                       {productVariants.length === 0 ? (
                          <div className={cn("text-center p-4 border border-dashed rounded-xl text-xs", isDark ? "border-white/15 text-gray-300" : "border-gray-300 text-gray-600")}>
@@ -6101,6 +6249,7 @@ export default function App() {
                                  <span className="text-gray-600 dark:text-gray-300 font-bold px-2 py-2 border border-r-0 rounded-l-lg bg-gray-100 border-gray-300 dark:bg-black/20 dark:border-white/15">+$</span>
                                  <input 
                                    type="number"
+                                   inputMode="decimal"
                                    placeholder="0"
                                    value={variant.priceModifier || ''}
                                    onChange={(e) => {
@@ -6398,10 +6547,10 @@ export default function App() {
                                   {(m.batchNumber || m.expiryDate) && (
                                     <div className="flex flex-wrap gap-2 mt-1.5">
                                       {m.batchNumber && (
-                                        <span className="text-[9px] font-mono bg-gray-200 dark:bg-white/10 px-1.5 py-0.5 rounded text-gray-700 dark:text-gray-200">Lote: {m.batchNumber}</span>
+                                        <span className="text-[11px] font-mono bg-slate-200 dark:bg-white/10 px-1.5 py-0.5 rounded-md text-slate-700 dark:text-slate-200">Lote: {m.batchNumber}</span>
                                       )}
                                       {m.expiryDate && (
-                                        <span className="text-[9px] font-mono bg-orange-500/15 px-1.5 py-0.5 rounded text-orange-700 dark:text-orange-400">Venc: {new Date(m.expiryDate).toLocaleDateString('es-CL')}</span>
+                                        <span className="text-[11px] font-mono bg-orange-500/15 px-1.5 py-0.5 rounded-md text-orange-800 dark:text-orange-300">Venc: {new Date(m.expiryDate).toLocaleDateString('es-CL')}</span>
                                       )}
                                     </div>
                                   )}
@@ -8041,7 +8190,7 @@ export default function App() {
               navigationStyle === 'fixed' ? "bottom-24 md:bottom-8" : "bottom-8"
             )}
           >
-            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+            <div className="w-2 h-2 rounded-full bg-green-500" aria-hidden="true" />
             <span className="font-bold text-xs tracking-tight uppercase">Lector Activo</span>
           </motion.div>
         )}

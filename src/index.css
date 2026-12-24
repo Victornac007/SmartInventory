@@ -5,8 +5,10 @@
 :root {
   --app-brand-gold: #f59e0b; /* Vibrant amber-gold for UI elements and primary actions */
   --app-brand-gold-text: #92400e; /* Deep amber with >6.7:1 contrast on light surfaces */
+  --app-bg: #f1f5f9;
   --app-surface: #ffffff;
   --app-surface-muted: #f8fafc;
+  --app-surface-subtle: #f1f5f9;
   --app-border: #e2e8f0;
   --app-text: #0f172a;
   --app-text-muted: #475569;
@@ -15,9 +17,11 @@
 .dark {
   --app-brand-gold: #FFB800; /* Luminous gold for dark mode */
   --app-brand-gold-text: #FFB800;
+  --app-bg: #070d1f;
   --app-surface: #0f172a;
-  --app-surface-muted: #1e293b;
-  --app-border: rgba(255, 255, 255, 0.1);
+  --app-surface-muted: #162036;
+  --app-surface-subtle: #1e293b;
+  --app-border: rgba(255, 255, 255, 0.09);
   --app-text: #f8fafc;
   --app-text-muted: #cbd5e1;
   color-scheme: dark;

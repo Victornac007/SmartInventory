@@ -71,15 +71,15 @@ export function SubscriptionPaywall({
         </div>
 
         <div className="w-14 h-14 rounded-2xl bg-brand-gold/15 flex items-center justify-center shrink-0 border border-brand-gold/30">
-          <Star className="text-brand-gold fill-brand-gold animate-pulse" size={28} />
+          <Star className="text-brand-gold fill-brand-gold" size={28} aria-hidden="true" />
         </div>
 
         <div className="flex-1 text-center md:text-left relative z-10">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 mb-1.5">
-            <span className="text-[10px] font-black uppercase tracking-widest bg-brand-gold/20 text-brand-gold px-2.5 py-0.5 rounded-full">
+            <span className="text-[11px] font-black uppercase tracking-widest bg-brand-gold/20 text-brand-gold px-2.5 py-0.5 rounded-full">
               Módulo Bloqueado
             </span>
-            <span className="text-[10px] font-black uppercase tracking-widest bg-brand-blue/20 text-brand-blue dark:text-brand-gold px-2.5 py-0.5 rounded-full">
+            <span className="text-[11px] font-black uppercase tracking-widest bg-brand-blue/20 text-brand-blue dark:text-brand-gold px-2.5 py-0.5 rounded-full">
               Se requiere Plan {requiredPlan} o superior
             </span>
           </div>

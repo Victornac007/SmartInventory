@@ -10,6 +10,7 @@ import { cn } from '../lib/utils';
 import { Theme, StoreSettings, BusinessType, SubscriptionPlan, Tenant } from '../types';
 import { defaultPlans } from '../lib/plans';
 import { appPrompt, appToast } from './AppFeedbackProvider';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface UserSettingsModalProps {
   isOpen: boolean;
@@ -54,6 +55,7 @@ export function UserSettingsModal({
   onJoinTenant,
   initialTab = 'general'
 }: UserSettingsModalProps) {
+  useModalAccessibility(isOpen, onClose);
   const [activeTab, setActiveTab] = React.useState<'general' | 'features' | 'subscription'>(initialTab);
 
   React.useEffect(() => {
@@ -519,12 +521,16 @@ export function UserSettingsModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div 
+        aria-hidden="true"
         onClick={onClose}
         className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
       />
 
       {/* Modal Card */}
       <div 
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-settings-modal-title"
         className={cn(
           "relative w-full rounded-3xl border shadow-2xl transition-all scale-100 z-10 max-h-[90vh] flex flex-col",
           (activeTab === 'subscription' || activeTab === 'features') ? "max-w-4xl" : "max-w-xl",
@@ -538,7 +544,7 @@ export function UserSettingsModal({
           <div className="flex flex-col gap-4 w-full">
             <div className="flex items-center justify-between w-full">
               <div>
-                <h3 className="text-xl font-display font-bold">
+                <h3 id="user-settings-modal-title" className="text-xl font-display font-bold">
                   {activeTab === 'features' 
                     ? 'Módulos y Desconexión de Funciones' 
                     : activeTab === 'subscription' 
@@ -550,10 +556,12 @@ export function UserSettingsModal({
                 </p>
               </div>
               <button 
+                type="button"
                 onClick={onClose}
+                aria-label="Cerrar configuración"
                 className={cn(
-                  "p-2 rounded-full transition-colors",
-                  isDark ? "hover:bg-white/5 text-gray-400 hover:text-white" : "hover:bg-gray-100 text-gray-500 hover:text-gray-900"
+                  "min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-full transition-colors cursor-pointer",
+                  isDark ? "hover:bg-white/10 text-slate-300 hover:text-white" : "hover:bg-gray-100 text-slate-600 hover:text-gray-900"
                 )}
               >
                 <X size={18} />
@@ -1054,7 +1062,7 @@ export function UserSettingsModal({
               </p>
 
               {paymentError && (
-                <div className="text-xs text-red-500 font-bold bg-red-500/10 p-2.5 rounded-xl flex items-center gap-1.5 animate-pulse text-left">
+                <div role="alert" className="text-xs text-red-600 dark:text-red-400 font-bold bg-red-500/10 p-2.5 rounded-xl flex items-center gap-1.5 text-left">
                   <AlertCircle size={14} className="shrink-0" />
                   {paymentError}
                 </div>
@@ -1137,7 +1145,7 @@ export function UserSettingsModal({
               </p>
 
               {registerError && (
-                <div className="text-xs text-red-500 font-bold bg-red-500/10 p-2.5 rounded-xl flex items-center gap-1.5 animate-pulse text-left">
+                <div role="alert" className="text-xs text-red-600 dark:text-red-400 font-bold bg-red-500/10 p-2.5 rounded-xl flex items-center gap-1.5 text-left">
                   <AlertCircle size={14} className="shrink-0" />
                   {registerError}
                 </div>
@@ -1427,7 +1435,7 @@ export function UserSettingsModal({
                         <span className={cn("font-medium", isDark ? "text-slate-300" : "text-slate-600")}>Estado operativo:</span>
                         {isEnabled ? (
                           <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-400">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                             Activo y en ejecución
                           </span>
                         ) : (

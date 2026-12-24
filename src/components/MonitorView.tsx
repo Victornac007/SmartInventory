@@ -171,7 +171,16 @@ export function MonitorView({
                 return (
                   <div
                     key={order.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Abrir pedido pendiente de ${tableName}`}
                     onClick={() => onTableClick(typeof tbl === 'string' ? { id: order.tableId, name: tableName, isTakeaway: false, x: 0, y: 0 } : tbl, order)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onTableClick(typeof tbl === 'string' ? { id: order.tableId, name: tableName, isTakeaway: false, x: 0, y: 0 } : tbl, order);
+                      }
+                    }}
                     className={cn(
                       "p-4 border rounded-2xl cursor-pointer hover:shadow-md transition-all space-y-3",
                       isDark ? "bg-zinc-900 border-white/10 hover:bg-zinc-800" : "bg-white border-slate-200 hover:bg-gray-50"
@@ -180,18 +189,18 @@ export function MonitorView({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         {isTakeaway ? (
-                          <span className="p-1 px-2 rounded-xl bg-orange-500/15 text-orange-700 dark:text-orange-400 text-[10px] uppercase font-black flex items-center gap-1">
-                            <Coffee size={12} /> Mostrador
+                          <span className="p-1 px-2 rounded-xl bg-orange-500/15 text-orange-700 dark:text-orange-400 text-[11px] uppercase font-black flex items-center gap-1">
+                            <Coffee size={12} aria-hidden="true" /> Mostrador
                           </span>
                         ) : (
-                          <span className="p-1 px-2 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 text-[10px] uppercase font-black flex items-center gap-1">
-                            <Utensils size={12} /> Mesa
+                          <span className="p-1 px-2 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 text-[11px] uppercase font-black flex items-center gap-1">
+                            <Utensils size={12} aria-hidden="true" /> Mesa
                           </span>
                         )}
                         <h5 className="font-display font-bold text-sm text-gray-900 dark:text-white">{tableName}</h5>
                       </div>
                       <span className={cn(
-                        "text-[10px] font-mono px-2 py-0.5 rounded-full font-bold flex items-center gap-1",
+                        "text-[11px] font-mono px-2 py-0.5 rounded-full font-bold flex items-center gap-1",
                         elapsed >= 20 
                           ? "bg-red-500/15 text-red-700 dark:text-red-400 border border-red-500/20 animate-pulse" 
                           : elapsed >= 10 
@@ -233,7 +242,7 @@ export function MonitorView({
         <div className="space-y-4">
           <div className="flex items-center justify-between px-2">
             <h4 className="font-display font-black text-sm uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+              <span className="w-2 h-2 rounded-full bg-amber-500" aria-hidden="true" />
               En Preparación ({preparingOrders.length})
             </h4>
           </div>
@@ -249,7 +258,16 @@ export function MonitorView({
                 return (
                   <div
                     key={order.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Abrir pedido en preparación de ${tableName}`}
                     onClick={() => onTableClick(typeof tbl === 'string' ? { id: order.tableId, name: tableName, isTakeaway: false, x: 0, y: 0 } : tbl, order)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onTableClick(typeof tbl === 'string' ? { id: order.tableId, name: tableName, isTakeaway: false, x: 0, y: 0 } : tbl, order);
+                      }
+                    }}
                     className={cn(
                       "p-4 border rounded-2xl cursor-pointer hover:shadow-md transition-all space-y-3",
                       isDark ? "bg-zinc-900 border-white/10 hover:bg-zinc-800" : "bg-white border-slate-200 hover:bg-gray-50"
@@ -258,18 +276,18 @@ export function MonitorView({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         {isTakeaway ? (
-                          <span className="p-1 px-2 rounded-xl bg-orange-500/15 text-orange-700 dark:text-orange-400 text-[10px] uppercase font-black flex items-center gap-1">
-                            <Coffee size={12} /> Mostrador
+                          <span className="p-1 px-2 rounded-xl bg-orange-500/15 text-orange-700 dark:text-orange-400 text-[11px] uppercase font-black flex items-center gap-1">
+                            <Coffee size={12} aria-hidden="true" /> Mostrador
                           </span>
                         ) : (
-                          <span className="p-1 px-2 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 text-[10px] uppercase font-black flex items-center gap-1">
-                            <Utensils size={12} /> Mesa
+                          <span className="p-1 px-2 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 text-[11px] uppercase font-black flex items-center gap-1">
+                            <Utensils size={12} aria-hidden="true" /> Mesa
                           </span>
                         )}
                         <h5 className="font-display font-bold text-sm text-gray-900 dark:text-white">{tableName}</h5>
                       </div>
                       <span className={cn(
-                        "text-[10px] font-mono px-2 py-0.5 rounded-full font-bold flex items-center gap-1",
+                        "text-[11px] font-mono px-2 py-0.5 rounded-full font-bold flex items-center gap-1",
                         elapsed >= 25 
                           ? "bg-red-500/15 text-red-700 dark:text-red-400 border border-red-500/20 animate-pulse" 
                           : elapsed >= 15 
@@ -327,7 +345,16 @@ export function MonitorView({
                 return (
                   <div
                     key={order.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Abrir pedido servido de ${tableName}`}
                     onClick={() => onTableClick(typeof tbl === 'string' ? { id: order.tableId, name: tableName, isTakeaway: false, x: 0, y: 0 } : tbl, order)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onTableClick(typeof tbl === 'string' ? { id: order.tableId, name: tableName, isTakeaway: false, x: 0, y: 0 } : tbl, order);
+                      }
+                    }}
                     className={cn(
                       "p-4 border rounded-2xl cursor-pointer hover:shadow-md transition-all space-y-3",
                       isDark ? "bg-zinc-900 border-white/10 hover:bg-zinc-800" : "bg-white border-slate-200 hover:bg-gray-50"
@@ -336,12 +363,12 @@ export function MonitorView({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         {isTakeaway ? (
-                          <span className="p-1 px-2 rounded-xl bg-orange-500/15 text-orange-700 dark:text-orange-400 text-[10px] uppercase font-black flex items-center gap-1">
-                            <Coffee size={12} /> Mostrador
+                          <span className="p-1 px-2 rounded-xl bg-orange-500/15 text-orange-700 dark:text-orange-400 text-[11px] uppercase font-black flex items-center gap-1">
+                            <Coffee size={12} aria-hidden="true" /> Mostrador
                           </span>
                         ) : (
-                          <span className="p-1 px-2 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 text-[10px] uppercase font-black flex items-center gap-1">
-                            <Utensils size={12} /> Mesa
+                          <span className="p-1 px-2 rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-400 text-[11px] uppercase font-black flex items-center gap-1">
+                            <Utensils size={12} aria-hidden="true" /> Mesa
                           </span>
                         )}
                         <h5 className="font-display font-bold text-sm text-gray-900 dark:text-white">{tableName}</h5>

@@ -170,9 +170,9 @@ export function DigitalSignageAdmin({
                     placeholder="https://..."
                     value={editingScreen.theme.backgroundImage || ''}
                     onChange={(e) => setEditingScreen({ ...editingScreen, theme: { ...editingScreen.theme, backgroundImage: e.target.value } })}
-                    className={cn("w-full px-3 py-2 text-sm rounded-lg border focus:outline-none", isDark ? "bg-black/20 border-white/15 text-white placeholder:text-gray-400" : "bg-gray-50 border-gray-300 text-gray-900 placeholder:text-gray-500")}
+                    className={cn("w-full px-3 py-2 text-sm rounded-lg border focus:outline-none", isDark ? "bg-black/20 border-white/15 text-white placeholder:text-slate-400" : "bg-gray-50 border-gray-300 text-gray-900 placeholder:text-slate-500")}
                   />
-                  <p className={cn("text-[10px] mt-1", isDark ? "text-gray-300" : "text-gray-600")}>Si usas un enlace de YouTube o video (mp4), se reproducirá en loop automáticamente.</p>
+                  <p className={cn("text-[11px] mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Si usas un enlace de YouTube o video (mp4), se reproducirá en loop automáticamente.</p>
                 </div>
               </div>
             </div>
@@ -207,15 +207,17 @@ export function DigitalSignageAdmin({
                   editingScreen.items.map((item, index) => (
                     <div key={item.id} className={cn("p-4 rounded-xl border flex gap-4 relative", isDark ? "bg-black/20 border-white/10" : "bg-gray-50 border-gray-200")}>
                       <button 
+                        type="button"
                         onClick={() => setEditingScreen({ ...editingScreen, items: editingScreen.items.filter(i => i.id !== item.id) })}
-                        className="absolute top-2 right-2 p-1 text-gray-400 hover:text-red-500 rounded-full hover:bg-red-500/10 transition-colors"
+                        aria-label="Eliminar elemento"
+                        className={cn("absolute top-1 right-1 min-h-[40px] min-w-[40px] flex items-center justify-center p-1 hover:text-red-500 rounded-full hover:bg-red-500/10 transition-colors cursor-pointer", isDark ? "text-slate-300" : "text-slate-600")}
                       >
                         <Trash2 size={16} />
                       </button>
                       
                       <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
                         <div>
-                           <label className="text-[10px] font-bold uppercase tracking-widest opacity-70 mb-1 block">Tipo de Elemento</label>
+                           <label className="text-[11px] font-bold uppercase tracking-widest opacity-80 mb-1 block">Tipo de Elemento</label>
                            <select
                              value={item.type}
                              onChange={(e) => {

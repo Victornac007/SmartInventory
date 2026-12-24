@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { OrderItemModifier, Product } from '../types';
 import { QUICK_ORDER_NOTES } from '../lib/posCartHelpers';
 import { cn } from '../lib/utils';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 export interface PosItemOptionsModalProps {
   isOpen: boolean;
@@ -36,6 +37,7 @@ export function PosItemOptionsModal({
   const [selectedMods, setSelectedMods] = useState<OrderItemModifier[]>(initialModifiers);
   const [notes, setNotes] = useState(initialNotes);
   const [validationError, setValidationError] = useState('');
+  useModalAccessibility(isOpen, onClose);
 
   useEffect(() => {
     if (isOpen && product) {
@@ -124,12 +126,18 @@ export function PosItemOptionsModal({
   return (
     <AnimatePresence>
       {isOpen && product && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5">
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pos-item-options-title"
+        >
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
+            aria-hidden="true"
             className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm"
           />
           <motion.div
@@ -148,7 +156,7 @@ export function PosItemOptionsModal({
                 <p className={cn('text-[11px] font-bold uppercase tracking-wider mb-0.5', isDark ? 'text-brand-gold' : 'text-amber-700')}>
                   {mode === 'edit' ? 'Editar producto en boleta' : 'Elegir variantes y nota'}
                 </p>
-                <h3 className="font-display font-bold text-lg leading-tight break-words">{product.name}</h3>
+                <h3 id="pos-item-options-title" className="font-display font-bold text-lg leading-tight break-words">{product.name}</h3>
                 <p className={cn('text-xs font-mono tabular-nums mt-0.5', isDark ? 'text-slate-300' : 'text-slate-600')}>
                   Base: ${fmt(product.price || 0)}
                 </p>
@@ -173,7 +181,7 @@ export function PosItemOptionsModal({
                       <h4 className="font-bold text-sm">{group.name}</h4>
                       <span
                         className={cn(
-                          'text-[10px] font-bold uppercase px-2 py-0.5 rounded-full',
+                          'text-[11px] font-bold uppercase px-2 py-0.5 rounded-full',
                           group.isRequired
                             ? satisfied
                               ? isDark

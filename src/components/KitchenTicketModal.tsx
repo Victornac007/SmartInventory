@@ -9,6 +9,7 @@ import {
   getKitchenFontConfig,
   clampKitchenFontScale,
 } from '../lib/kitchenFontScale';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 export interface KitchenTicketSection {
   area: string;
@@ -34,6 +35,7 @@ const DEFAULT_KITCHEN_BLOCKS = ['header', 'meta', 'items', 'footer'];
 const DEFAULT_RECEIPT_BLOCKS = ['logo', 'header', 'meta', 'items', 'totals', 'tip', 'footer'];
 
 export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrint = false, storeSettings, onUpdateFontScale, area, printerName, items, sections }: KitchenTicketModalProps) {
+  useModalAccessibility(true, onClose);
   const [printFormat, setPrintFormat] = useState<'detailed' | 'compact'>('detailed');
   const [fontScale, setFontScale] = useState<KitchenFontScale>(() => resolveKitchenFontScale(storeSettings.printSettings));
   const [isPrinting, setIsPrinting] = useState(false);
@@ -485,40 +487,55 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-6 print:p-0 print:block print:bg-white">
       <div 
+        aria-hidden="true"
         className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm print:hidden" 
         onClick={onClose}
       />
-      <div className={cn(
-        "relative w-full rounded-3xl shadow-2xl z-10 transition-all max-h-[95vh] flex flex-col",
-        printConfig.paperSize === '80mm' ? "max-w-sm" : "max-w-[280px]",
-        isDark ? 'bg-brand-blue text-white' : 'bg-white text-gray-900',
-        "p-6 print:p-0 print:m-0 print:shadow-none print:w-full print:bg-white print:text-black print:rounded-none"
-      )}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="kitchen-ticket-modal-title"
+        className={cn(
+          "relative w-full rounded-3xl shadow-2xl z-10 transition-all max-h-[95vh] flex flex-col",
+          printConfig.paperSize === '80mm' ? "max-w-sm" : "max-w-[280px]",
+          isDark ? 'bg-brand-blue text-white' : 'bg-white text-gray-900',
+          "p-6 print:p-0 print:m-0 print:shadow-none print:w-full print:bg-white print:text-black print:rounded-none"
+        )}
+      >
         <div className="flex justify-between items-center mb-4 print:hidden shrink-0">
-          <h3 className="font-bold flex items-center gap-2 font-display"><Printer size={20} className="text-brand-gold"/> Comanda</h3>
-          <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors"><X size={20}/></button>
+          <h3 id="kitchen-ticket-modal-title" className="font-bold flex items-center gap-2 font-display"><Printer size={20} className="text-brand-gold" aria-hidden="true" /> Comanda</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar comanda"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 hover:bg-black/10 dark:hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+          >
+            <X size={20}/>
+          </button>
         </div>
 
         {/* Format Toggles */}
         <div className="flex gap-2 mb-3 print:hidden shrink-0">
           <button
+            type="button"
             onClick={() => setPrintFormat('detailed')}
             className={cn(
-              "flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border transition-all",
+              "flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border transition-all min-h-[40px]",
               printFormat === 'detailed' 
                 ? "bg-brand-gold text-brand-blue-dark border-brand-gold shadow-md"
-                : isDark ? "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10" : "bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100"
+                : isDark ? "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10" : "bg-gray-50 border-gray-200 text-slate-700 hover:bg-gray-100"
             )}
           >
             <AlignJustify size={16} /> Detallado
           </button>
           <button
+            type="button"
             onClick={() => setPrintFormat('compact')}
             className={cn(
-              "flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border transition-all",
+              "flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border transition-all min-h-[40px]",
               printFormat === 'compact' 
                 ? "bg-brand-gold text-brand-blue-dark border-brand-gold shadow-md"
-                : isDark ? "bg-white/5 border-white/10 text-gray-400 hover:bg-white/10" : "bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100"
+                : isDark ? "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10" : "bg-gray-50 border-gray-200 text-slate-700 hover:bg-gray-100"
             )}
           >
             <LayoutTemplate size={16} /> Compacto
@@ -536,7 +553,7 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
               <div className="text-[11px] font-black uppercase tracking-wide">
                 Letra: {fontCfg.shortLabel} ({fontScale}/6)
               </div>
-              <div className={cn("text-[10px] truncate", isDark ? "text-slate-300" : "text-slate-500")}>
+              <div className={cn("text-[11px] truncate", isDark ? "text-slate-300" : "text-slate-600")}>
                 {fontCfg.label}
               </div>
             </div>

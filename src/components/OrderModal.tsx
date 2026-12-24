@@ -5,6 +5,7 @@ import { cn } from '../lib/utils';
 import { hasPermission } from '../lib/permissions';
 import { CustomizeItemModal } from './CustomizeItemModal';
 import { appToast } from './AppFeedbackProvider';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface OrderModalProps {
   table: Table;
@@ -223,6 +224,9 @@ export function OrderModal({
   // Assign to Company Agreement sub-modal state
   const activeAgreements = useMemo(() => companyAgreements.filter(a => a.isActive !== false), [companyAgreements]);
   const [showAgreementModal, setShowAgreementModal] = useState(false);
+  useModalAccessibility(inspectedItemIdx !== null, () => setInspectedItemIdx(null));
+  useModalAccessibility(showAgreementModal, () => setShowAgreementModal(false));
+  useModalAccessibility(!showAgreementModal && inspectedItemIdx === null, onClose);
   const [agSelectedId, setAgSelectedId] = useState<string>('');
   const [agEmployeeName, setAgEmployeeName] = useState('');
   const [agNotes, setAgNotes] = useState('');
@@ -576,6 +580,9 @@ export function OrderModal({
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-0 sm:p-4 animate-in fade-in duration-200">
       <div 
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Comanda ${table.name}`}
         style={!isCompact ? {
           maxWidth: effectiveModalWidth === 'compact' ? '900px' :
                     effectiveModalWidth === 'medium' ? '1024px' :
@@ -724,7 +731,7 @@ export function OrderModal({
                   "flex-1 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer",
                   mobileView === 'products'
                     ? "bg-brand-gold text-brand-blue-dark shadow-sm"
-                    : "text-gray-500 dark:text-gray-400"
+                    : "text-slate-600 dark:text-slate-300"
                 )}
               >
                 Categorías y Productos
@@ -736,12 +743,12 @@ export function OrderModal({
                   "flex-1 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer",
                   mobileView === 'summary'
                     ? "bg-brand-gold text-brand-blue-dark shadow-sm"
-                    : "text-gray-500 dark:text-gray-400"
+                    : "text-slate-600 dark:text-slate-300"
                 )}
               >
                 <span>Ver Comanda</span>
                 {items.length > 0 && (
-                  <span className="bg-brand-blue-dark text-white rounded-full px-2 py-0.5 text-[10px] font-mono font-bold">
+                  <span className="bg-brand-blue-dark text-white rounded-full px-2 py-0.5 text-[11px] font-mono font-bold">
                     {items.reduce((sum, item) => sum + item.quantity, 0)}
                   </span>
                 )}
@@ -751,7 +758,7 @@ export function OrderModal({
             {/* Search & Filters */}
             <div className="space-y-3">
               <div className="relative">
-                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600 dark:text-slate-300 pointer-events-none" aria-hidden="true" />
                 <input 
                   id="order-modal-search-input"
                   type="text" 
@@ -926,7 +933,7 @@ export function OrderModal({
               isCompact ? "flex" : "hidden"
             )}>
               <div className="text-left min-w-0">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-gray-400 block">Total Comanda</span>
+                <span className="text-[11px] uppercase font-bold tracking-wider text-slate-300 block">Total Comanda</span>
                 <p className="font-mono text-sm font-bold text-brand-gold truncate">${total.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -1294,9 +1301,20 @@ export function OrderModal({
             {items.map((item, idx) => (
               <div
                 key={`${item.productId}-${idx}`}
+                role="button"
+                tabIndex={0}
+                aria-label={`Ver detalle y comentarios de ${item.name}`}
                 onClick={() => {
                   setInspectedItemIdx(idx);
                   setEditingItemNote(item.notes || '');
+                }}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setInspectedItemIdx(idx);
+                    setEditingItemNote(item.notes || '');
+                  }
                 }}
                 title="Haz clic para ver el producto completo y sus comentarios"
                 className={cn(
@@ -1544,19 +1562,25 @@ export function OrderModal({
 
         return (
           <div className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className={cn(
-              "w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden",
-              isDark ? "bg-slate-900 border-white/15 text-white" : "bg-white border-slate-200 text-slate-900"
-            )}>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="order-agreement-modal-title"
+              className={cn(
+                "w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden",
+                isDark ? "bg-slate-900 border-white/15 text-white" : "bg-white border-slate-200 text-slate-900"
+              )}
+            >
               <div className={cn("p-4 border-b flex items-center justify-between", isDark ? "border-white/10" : "border-slate-200")}>
-                <div className="flex items-center gap-2 font-bold">
-                  <Briefcase size={18} className="text-brand-gold" />
+                <div id="order-agreement-modal-title" className="flex items-center gap-2 font-bold">
+                  <Briefcase size={18} className="text-brand-gold" aria-hidden="true" />
                   <span>Enviar Comanda a Convenio</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowAgreementModal(false)}
-                  className={cn("p-1 rounded-lg", isDark ? "hover:bg-white/10" : "hover:bg-slate-100")}
+                  aria-label="Cerrar envío a convenio"
+                  className={cn("min-h-[44px] min-w-[44px] flex items-center justify-center p-1 rounded-lg cursor-pointer", isDark ? "hover:bg-white/10" : "hover:bg-slate-100")}
                 >
                   <X size={18} />
                 </button>
@@ -1613,6 +1637,7 @@ export function OrderModal({
                           <span className="text-xs font-bold">Vales entregados (${vVal.toLocaleString('es-CL')} c/u)</span>
                           <input
                             type="number"
+                            inputMode="numeric"
                             min={0}
                             value={agVoucherCount}
                             onChange={e => setAgVoucherCount(Math.max(0, Number(e.target.value) || 0))}
@@ -1772,6 +1797,9 @@ export function OrderModal({
             onClick={() => setInspectedItemIdx(null)}
           >
             <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Detalle de ${inspectedItem.name}`}
               onClick={(e) => e.stopPropagation()}
               className={cn(
                 "w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh]",

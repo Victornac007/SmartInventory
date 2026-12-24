@@ -3,6 +3,7 @@ import { X, Send, Utensils, ShoppingBag, Truck, Clock } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { OrderItem, TakeawayServiceMode } from '../types';
 import { cn } from '../lib/utils';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 export interface PosSendOrderModalProps {
   isOpen: boolean;
@@ -44,6 +45,7 @@ export function PosSendOrderModal({
   onClose,
   onConfirm,
 }: PosSendOrderModalProps) {
+  useModalAccessibility(isOpen, onClose);
   const [label, setLabel] = useState(defaultLabel);
   const [serviceMode, setServiceMode] = useState<TakeawayServiceMode>(initialMode);
   const [scheduledTime, setScheduledTime] = useState(initialScheduledTime);
@@ -94,12 +96,18 @@ export function PosSendOrderModal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5">
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pos-send-order-title"
+        >
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
+            aria-hidden="true"
             className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm"
           />
           <motion.form
@@ -116,7 +124,7 @@ export function PosSendOrderModal({
             {/* Header */}
             <div className={cn('shrink-0 px-5 py-4 border-b flex items-center justify-between gap-3', isDark ? 'border-white/10 bg-brand-blue-dark/40' : 'border-slate-100 bg-slate-50')}>
               <div className="min-w-0">
-                <h3 className="font-display font-bold text-lg leading-tight flex items-center gap-2">
+                <h3 id="pos-send-order-title" className="font-display font-bold text-lg leading-tight flex items-center gap-2">
                   <Send size={18} className="text-brand-gold" />
                   {isUpdatingExisting
                     ? `Enviar cambios #${existingOrderNumber || ''}`

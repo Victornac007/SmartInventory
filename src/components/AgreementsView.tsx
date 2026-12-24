@@ -870,6 +870,9 @@ export default function AgreementsView({
                   return (
                     <div
                       key={agreement.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isSelected}
                       onClick={() => {
                         setSelectedAgreementId(agreement.id);
                         if (agreement.billingCycle === 'monthly') {
@@ -878,6 +881,20 @@ export default function AgreementsView({
                           setPeriodMode('day');
                         } else {
                           setPeriodMode('week');
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedAgreementId(agreement.id);
+                          if (agreement.billingCycle === 'monthly') {
+                            setPeriodMode('month');
+                          } else if (agreement.billingCycle === 'daily') {
+                            setPeriodMode('day');
+                          } else {
+                            setPeriodMode('week');
+                          }
                         }
                       }}
                       className={cn(
@@ -1374,157 +1391,277 @@ export default function AgreementsView({
                     </button>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr
-                          className={cn(
-                            'border-b text-[11px] font-bold uppercase tracking-wider',
-                            isDark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'
-                          )}
-                        >
-                          <th className="py-2.5 pr-3">Fecha / Hora</th>
-                          <th className="py-2.5 px-3">Detalle / Origen</th>
-                          {selectedAgreement.agreementType === 'voucher' && <th className="py-2.5 px-3 text-right">Vales</th>}
-                          <th className="py-2.5 px-3 text-right">Consumo Total</th>
-                          <th className="py-2.5 pl-3 text-right">Cargo / Abono</th>
-                          <th className="py-2.5 pl-2 w-8"></th>
-                        </tr>
-                      </thead>
-                      <tbody className={cn('divide-y text-sm', isDark ? 'divide-white/5' : 'divide-slate-100')}>
-                        {periodTransactions.map(tx => {
-                          const isPayment = tx.type === 'payment';
-                          const isLegacy = tx.id.startsWith('legacy_');
-                          const d = new Date(tx.date);
-                          const originLabel =
-                            tx.source === 'table'
-                              ? tx.tableName || 'Mesa'
-                              : tx.source === 'mostrador'
-                              ? tx.tableName || 'Mostrador'
-                              : tx.source === 'pos'
-                              ? `POS${tx.ticketNumber ? ` #${tx.ticketNumber}` : ''}`
-                              : 'Manual';
+                  <>
+                    {/* Mobile cards */}
+                    <div className="grid grid-cols-1 gap-3 md:hidden">
+                      {periodTransactions.map(tx => {
+                        const isPayment = tx.type === 'payment';
+                        const isLegacy = tx.id.startsWith('legacy_');
+                        const d = new Date(tx.date);
+                        const originLabel =
+                          tx.source === 'table'
+                            ? tx.tableName || 'Mesa'
+                            : tx.source === 'mostrador'
+                            ? tx.tableName || 'Mostrador'
+                            : tx.source === 'pos'
+                            ? `POS${tx.ticketNumber ? ` #${tx.ticketNumber}` : ''}`
+                            : 'Manual';
 
-                          return (
-                            <tr
-                              key={tx.id}
-                              className={cn('transition-colors', isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50/80')}
-                            >
-                              <td className="py-3 pr-3 whitespace-nowrap align-top">
-                                <div className="font-mono tabular-nums text-xs font-semibold">
-                                  {d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })} ·{' '}
-                                  {d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}
-                                </div>
-                                <div className={cn('text-[11px] mt-0.5', isDark ? 'text-slate-400' : 'text-slate-500')}>
-                                  {isPayment ? `Abono · ${tx.paymentMethod || 'Pago'}` : originLabel}
-                                </div>
-                              </td>
-
-                              <td className="py-3 px-3 align-top">
-                                <div className="flex items-start gap-2">
-                                  {isPayment ? (
-                                    <ArrowDownLeft size={16} className="text-emerald-500 mt-0.5 shrink-0" />
-                                  ) : (
-                                    <ArrowUpRight size={16} className="text-amber-500 mt-0.5 shrink-0" />
-                                  )}
-                                  <div className="min-w-0">
-                                    <div className="font-semibold text-sm leading-snug">
-                                      {tx.employeeName ? (
-                                        <>
-                                          <span>{tx.employeeName}</span>
-                                          {tx.notes && (
-                                            <span className={cn('font-normal', isDark ? 'text-slate-300' : 'text-slate-600')}>
-                                              {' '}
-                                              · {tx.notes}
-                                            </span>
-                                          )}
-                                        </>
-                                      ) : (
-                                        tx.notes || (isPayment ? 'Abono a cuenta' : 'Consumo')
-                                      )}
-                                    </div>
-                                    {tx.items && tx.items.length > 0 && (
-                                      <div className={cn('text-xs mt-0.5', isDark ? 'text-slate-400' : 'text-slate-500')}>
-                                        {tx.items.map(i => `${i.quantity}x ${i.name}`).join(', ')}
-                                      </div>
+                        return (
+                          <div
+                            key={tx.id}
+                            className={cn(
+                              'p-4 rounded-2xl border space-y-2.5',
+                              isDark ? 'bg-white/[0.03] border-white/10' : 'bg-slate-50 border-slate-200'
+                            )}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-start gap-2 min-w-0">
+                                {isPayment ? (
+                                  <ArrowDownLeft size={16} className="text-emerald-500 mt-0.5 shrink-0" />
+                                ) : (
+                                  <ArrowUpRight size={16} className="text-amber-500 mt-0.5 shrink-0" />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-sm leading-snug break-words">
+                                    {tx.employeeName ? (
+                                      <>
+                                        <span>{tx.employeeName}</span>
+                                        {tx.notes && (
+                                          <span className={cn('font-normal', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                                            {' '}· {tx.notes}
+                                          </span>
+                                        )}
+                                      </>
+                                    ) : (
+                                      tx.notes || (isPayment ? 'Abono a cuenta' : 'Consumo')
                                     )}
-                                    {(tx.excessPaidByCustomer || 0) > 0 && (
-                                      <div className={cn('text-[11px] mt-0.5', isDark ? 'text-sky-300' : 'text-sky-700')}>
-                                        Diferencia pagada por comensal: {formatPrice(tx.excessPaidByCustomer || 0)}
-                                      </div>
-                                    )}
-                                  </div>
+                                  </p>
+                                  <p className={cn('text-xs font-mono tabular-nums mt-0.5', isDark ? 'text-slate-400' : 'text-slate-500')}>
+                                    {d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })} · {d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} · {isPayment ? `Abono · ${tx.paymentMethod || 'Pago'}` : originLabel}
+                                  </p>
                                 </div>
-                              </td>
-
-                              {selectedAgreement.agreementType === 'voucher' && (
-                                <td className="py-3 px-3 text-right font-mono tabular-nums text-xs align-top whitespace-nowrap">
-                                  {!isPayment && (tx.voucherCount || 0) > 0 ? (
-                                    <div>
-                                      <span className="font-bold">{tx.voucherCount}</span>
-                                      <span className={cn('block text-[11px]', isDark ? 'text-slate-400' : 'text-slate-500')}>
-                                        {formatPrice(tx.voucherCoveredAmount || 0)}
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    '—'
-                                  )}
-                                </td>
-                              )}
-
-                              <td className="py-3 px-3 text-right font-mono tabular-nums text-xs align-top whitespace-nowrap">
-                                {!isPayment ? formatPrice(tx.grossAmount) : '—'}
-                              </td>
-
-                              <td
+                              </div>
+                              <p
                                 className={cn(
-                                  'py-3 pl-3 text-right font-mono tabular-nums font-bold align-top whitespace-nowrap',
+                                  'font-mono tabular-nums font-bold text-sm shrink-0',
                                   isPayment
-                                    ? isDark
-                                      ? 'text-emerald-400'
-                                      : 'text-emerald-700'
-                                    : isDark
-                                    ? 'text-amber-300'
-                                    : 'text-amber-800'
+                                    ? isDark ? 'text-emerald-400' : 'text-emerald-700'
+                                    : isDark ? 'text-amber-300' : 'text-amber-800'
                                 )}
                               >
-                                {isPayment ? '-' : '+'}
-                                {formatPrice(tx.netAgreementAmount)}
-                              </td>
+                                {isPayment ? '-' : '+'}{formatPrice(tx.netAgreementAmount)}
+                              </p>
+                            </div>
 
-                              <td className="py-3 pl-2 align-top text-right">
-                                {!isLegacy && (
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      const confirmed = await appConfirm({
-                                        title: 'Eliminar registro',
-                                        message: '¿Eliminar este registro del historial del convenio?',
-                                        confirmLabel: 'Eliminar',
-                                        variant: 'danger',
-                                      });
-                                      if (confirmed) {
-                                        onDeleteTransaction(tx.id);
-                                      }
-                                    }}
-                                    title="Eliminar movimiento"
-                                    className={cn(
-                                      'p-1 rounded-lg transition-colors cursor-pointer',
-                                      isDark
-                                        ? 'text-slate-500 hover:text-red-400 hover:bg-red-500/10'
-                                        : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
-                                    )}
-                                  >
-                                    <Trash2 size={14} />
-                                  </button>
+                            {tx.items && tx.items.length > 0 && (
+                              <p className={cn('text-xs leading-relaxed', isDark ? 'text-slate-400' : 'text-slate-600')}>
+                                {tx.items.map(i => `${i.quantity}x ${i.name}`).join(', ')}
+                              </p>
+                            )}
+                            {(tx.excessPaidByCustomer || 0) > 0 && (
+                              <p className={cn('text-[11px]', isDark ? 'text-sky-300' : 'text-sky-700')}>
+                                Diferencia pagada por comensal: {formatPrice(tx.excessPaidByCustomer || 0)}
+                              </p>
+                            )}
+
+                            <div className={cn('flex items-center justify-between gap-2 pt-2 border-t text-xs', isDark ? 'border-white/10' : 'border-slate-200')}>
+                              <div className="flex items-center gap-3 font-mono tabular-nums">
+                                {!isPayment && (
+                                  <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>
+                                    Total: <strong className={isDark ? 'text-white' : 'text-slate-900'}>{formatPrice(tx.grossAmount)}</strong>
+                                  </span>
                                 )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                                {selectedAgreement.agreementType === 'voucher' && !isPayment && (tx.voucherCount || 0) > 0 && (
+                                  <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>
+                                    Vales: <strong className={isDark ? 'text-white' : 'text-slate-900'}>{tx.voucherCount}</strong> ({formatPrice(tx.voucherCoveredAmount || 0)})
+                                  </span>
+                                )}
+                              </div>
+                              {!isLegacy && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const confirmed = await appConfirm({
+                                      title: 'Eliminar registro',
+                                      message: '¿Eliminar este registro del historial del convenio?',
+                                      confirmLabel: 'Eliminar',
+                                      variant: 'danger',
+                                    });
+                                    if (confirmed) {
+                                      onDeleteTransaction(tx.id);
+                                    }
+                                  }}
+                                  aria-label="Eliminar movimiento"
+                                  className={cn(
+                                    'min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0',
+                                    isDark
+                                      ? 'text-slate-400 hover:text-red-400 hover:bg-red-500/10'
+                                      : 'text-slate-500 hover:text-red-600 hover:bg-red-50'
+                                  )}
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Desktop table */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr
+                            className={cn(
+                              'border-b text-[11px] font-bold uppercase tracking-wider',
+                              isDark ? 'border-white/10 text-slate-400' : 'border-slate-200 text-slate-500'
+                            )}
+                          >
+                            <th className="py-2.5 pr-3">Fecha / Hora</th>
+                            <th className="py-2.5 px-3">Detalle / Origen</th>
+                            {selectedAgreement.agreementType === 'voucher' && <th className="py-2.5 px-3 text-right">Vales</th>}
+                            <th className="py-2.5 px-3 text-right">Consumo Total</th>
+                            <th className="py-2.5 pl-3 text-right">Cargo / Abono</th>
+                            <th className="py-2.5 pl-2 w-8"></th>
+                          </tr>
+                        </thead>
+                        <tbody className={cn('divide-y text-sm', isDark ? 'divide-white/5' : 'divide-slate-100')}>
+                          {periodTransactions.map(tx => {
+                            const isPayment = tx.type === 'payment';
+                            const isLegacy = tx.id.startsWith('legacy_');
+                            const d = new Date(tx.date);
+                            const originLabel =
+                              tx.source === 'table'
+                                ? tx.tableName || 'Mesa'
+                                : tx.source === 'mostrador'
+                                ? tx.tableName || 'Mostrador'
+                                : tx.source === 'pos'
+                                ? `POS${tx.ticketNumber ? ` #${tx.ticketNumber}` : ''}`
+                                : 'Manual';
+
+                            return (
+                              <tr
+                                key={tx.id}
+                                className={cn('transition-colors', isDark ? 'hover:bg-white/[0.03]' : 'hover:bg-slate-50/80')}
+                              >
+                                <td className="py-3 pr-3 whitespace-nowrap align-top">
+                                  <div className="font-mono tabular-nums text-xs font-semibold">
+                                    {d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })} ·{' '}
+                                    {d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}
+                                  </div>
+                                  <div className={cn('text-[11px] mt-0.5', isDark ? 'text-slate-400' : 'text-slate-500')}>
+                                    {isPayment ? `Abono · ${tx.paymentMethod || 'Pago'}` : originLabel}
+                                  </div>
+                                </td>
+
+                                <td className="py-3 px-3 align-top">
+                                  <div className="flex items-start gap-2">
+                                    {isPayment ? (
+                                      <ArrowDownLeft size={16} className="text-emerald-500 mt-0.5 shrink-0" />
+                                    ) : (
+                                      <ArrowUpRight size={16} className="text-amber-500 mt-0.5 shrink-0" />
+                                    )}
+                                    <div className="min-w-0">
+                                      <div className="font-semibold text-sm leading-snug">
+                                        {tx.employeeName ? (
+                                          <>
+                                            <span>{tx.employeeName}</span>
+                                            {tx.notes && (
+                                              <span className={cn('font-normal', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                                                {' '}
+                                                · {tx.notes}
+                                              </span>
+                                            )}
+                                          </>
+                                        ) : (
+                                          tx.notes || (isPayment ? 'Abono a cuenta' : 'Consumo')
+                                        )}
+                                      </div>
+                                      {tx.items && tx.items.length > 0 && (
+                                        <div className={cn('text-xs mt-0.5', isDark ? 'text-slate-400' : 'text-slate-500')}>
+                                          {tx.items.map(i => `${i.quantity}x ${i.name}`).join(', ')}
+                                        </div>
+                                      )}
+                                      {(tx.excessPaidByCustomer || 0) > 0 && (
+                                        <div className={cn('text-[11px] mt-0.5', isDark ? 'text-sky-300' : 'text-sky-700')}>
+                                          Diferencia pagada por comensal: {formatPrice(tx.excessPaidByCustomer || 0)}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+
+                                {selectedAgreement.agreementType === 'voucher' && (
+                                  <td className="py-3 px-3 text-right font-mono tabular-nums text-xs align-top whitespace-nowrap">
+                                    {!isPayment && (tx.voucherCount || 0) > 0 ? (
+                                      <div>
+                                        <span className="font-bold">{tx.voucherCount}</span>
+                                        <span className={cn('block text-[11px]', isDark ? 'text-slate-400' : 'text-slate-500')}>
+                                          {formatPrice(tx.voucherCoveredAmount || 0)}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      '—'
+                                    )}
+                                  </td>
+                                )}
+
+                                <td className="py-3 px-3 text-right font-mono tabular-nums text-xs align-top whitespace-nowrap">
+                                  {!isPayment ? formatPrice(tx.grossAmount) : '—'}
+                                </td>
+
+                                <td
+                                  className={cn(
+                                    'py-3 pl-3 text-right font-mono tabular-nums font-bold align-top whitespace-nowrap',
+                                    isPayment
+                                      ? isDark
+                                        ? 'text-emerald-400'
+                                        : 'text-emerald-700'
+                                      : isDark
+                                      ? 'text-amber-300'
+                                      : 'text-amber-800'
+                                  )}
+                                >
+                                  {isPayment ? '-' : '+'}
+                                  {formatPrice(tx.netAgreementAmount)}
+                                </td>
+
+                                <td className="py-3 pl-2 align-top text-right">
+                                  {!isLegacy && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const confirmed = await appConfirm({
+                                          title: 'Eliminar registro',
+                                          message: '¿Eliminar este registro del historial del convenio?',
+                                          confirmLabel: 'Eliminar',
+                                          variant: 'danger',
+                                        });
+                                        if (confirmed) {
+                                          onDeleteTransaction(tx.id);
+                                        }
+                                      }}
+                                      title="Eliminar movimiento"
+                                      className={cn(
+                                        'p-1 rounded-lg transition-colors cursor-pointer',
+                                        isDark
+                                          ? 'text-slate-500 hover:text-red-400 hover:bg-red-500/10'
+                                          : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
+                                      )}
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
 

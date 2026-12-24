@@ -1479,8 +1479,8 @@ export function MostradorView({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-brand-gold text-brand-blue-dark animate-bounce">
-                  <BellRing size={20} />
+                <div className="p-2 rounded-xl bg-brand-gold text-brand-blue-dark">
+                  <BellRing size={20} aria-hidden="true" />
                 </div>
                 <div>
                   <h3 className="font-black text-sm uppercase tracking-wider">
@@ -2013,7 +2013,7 @@ export function MostradorView({
                 )}
               >
                 <div className="flex items-center gap-2.5">
-                  <AlertTriangle size={20} className={cn('animate-bounce', isDark ? 'text-red-400' : 'text-red-700')} />
+                  <AlertTriangle size={20} className={cn(isDark ? 'text-red-400' : 'text-red-700')} aria-hidden="true" />
                   <div>
                     <h3 className="font-black text-sm uppercase tracking-wider">
                       Entregas Urgentes / En Hora Límite (≤ 15 min o atrasados)

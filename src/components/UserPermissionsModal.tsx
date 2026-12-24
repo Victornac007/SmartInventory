@@ -4,6 +4,7 @@ import { Shield, X, Save, RefreshCw, Briefcase } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { UserProfile, Permission, DEFAULT_ROLE_PERMISSIONS, UserRole } from '../types';
 import { appToast } from './AppFeedbackProvider';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface UserPermissionsModalProps {
   isOpen: boolean;
@@ -41,6 +42,7 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
   const [selectedPermissions, setSelectedPermissions] = useState<Permission[]>([]);
   const [isCustom, setIsCustom] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState(false);
+  useModalAccessibility(isOpen, onClose);
 
   useEffect(() => {
     if (isOpen) {
@@ -118,7 +120,12 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-permissions-modal-title"
+      >
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -135,13 +142,15 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
                 <Shield size={24} />
               </div>
               <div>
-                <h3 className="text-xl font-bold font-display">Roles y Permisos</h3>
+                <h3 id="user-permissions-modal-title" className="text-xl font-bold font-display">Roles y Permisos</h3>
                 <p className={cn("text-sm", isDark ? "text-gray-300" : "text-gray-600")}>Editando configuración para <span className={cn("font-bold", isDark ? "text-white" : "text-gray-900")}>{user.displayName || user.email}</span></p>
               </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className={cn("p-2 rounded-full transition-colors", isDark ? "hover:bg-white/10 text-gray-300" : "hover:bg-black/5 text-gray-600")}
+              aria-label="Cerrar roles y permisos"
+              className={cn("min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition-colors", isDark ? "hover:bg-white/10 text-gray-300" : "hover:bg-black/5 text-gray-600")}
             >
               <X size={20} />
             </button>
@@ -161,9 +170,18 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
                   return (
                     <div 
                       key={role.id}
+                      role="checkbox"
+                      aria-checked={isActive}
+                      tabIndex={0}
                       onClick={() => toggleRole(role.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleRole(role.id);
+                        }
+                      }}
                       className={cn(
-                        "p-3 rounded-xl border cursor-pointer transition-all flex items-center gap-3",
+                        "p-3 rounded-xl border cursor-pointer transition-all flex items-center gap-3 min-h-[44px]",
                         isActive 
                           ? (isDark ? "bg-brand-gold/10 border-brand-gold" : "bg-brand-gold/10 border-brand-gold")
                           : (isDark ? "bg-black/20 border-white/5 hover:border-brand-gold/50" : "bg-white border-gray-200 hover:border-brand-gold/50")
@@ -206,9 +224,18 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
                         return (
                           <div 
                             key={perm.id}
+                            role="checkbox"
+                            aria-checked={isActive}
+                            tabIndex={0}
                             onClick={() => togglePermission(perm.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                togglePermission(perm.id);
+                              }
+                            }}
                             className={cn(
-                              "p-4 rounded-xl border cursor-pointer transition-all flex items-start gap-3",
+                              "p-4 rounded-xl border cursor-pointer transition-all flex items-start gap-3 min-h-[44px]",
                               isActive 
                                 ? (isDark ? "bg-brand-gold/10 border-brand-gold" : "bg-brand-gold/10 border-brand-gold")
                                 : (isDark ? "bg-white/5 border-white/5 hover:border-brand-gold/50" : "bg-gray-50 border-gray-200 hover:border-brand-gold/50")

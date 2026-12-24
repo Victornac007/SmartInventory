@@ -2008,6 +2008,7 @@ export function ManagerCashCloseSheet({
               <span className="text-[11px] font-semibold opacity-70 whitespace-nowrap">Fondo inicial ($):</span>
               <input
                 type="number"
+                inputMode="decimal"
                 disabled={!canEditCurrentSheet}
                 value={openingFundInput || ''}
                 onFocus={() =>
@@ -2278,6 +2279,7 @@ export function ManagerCashCloseSheet({
                             <td key={mod.id} className={cn('p-0 border-r', borderColor)}>
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 step="any"
                                 min={0}
                                 disabled={!canEditRow}
@@ -2507,8 +2509,174 @@ export function ManagerCashCloseSheet({
                 )}
 
                 {viewMode === 'rows' ? (
-                  /* VERTICAL EXCEL TABLE */
-                  <div className="overflow-x-auto">
+                  /* VERTICAL EXCEL TABLE (mobile cards + desktop spreadsheet) */
+                  <>
+                    {/* Mobile cards editor */}
+                    <div className="md:hidden p-3 space-y-2.5">
+                      {orderedEntryList.map((row) => {
+                        const diff = (Number(row.declaredAmount) || 0) - (Number(row.systemAmount) || 0);
+                        const isDefault = DEFAULT_CASH_CLOSE_MODALITIES.some(d => d.id === row.modalityId);
+                        return (
+                          <div
+                            key={row.modalityId}
+                            className={cn(
+                              'p-3.5 rounded-2xl border space-y-3',
+                              isDark ? 'bg-slate-900/70 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+                            )}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-bold text-sm truncate">{row.label}</p>
+                                <p className={cn('text-[11px] font-mono opacity-70', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                                  {row.code}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span
+                                  className={cn(
+                                    'font-mono tabular-nums text-xs font-bold',
+                                    diff === 0
+                                      ? 'opacity-60'
+                                      : diff > 0
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-red-600 dark:text-red-400'
+                                  )}
+                                >
+                                  Dif: {diff > 0 ? '+' : ''}{formatPrice(diff)}
+                                </span>
+                                {!isDefault && canEditCurrentSheet && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveModality(row.modalityId)}
+                                    className="min-h-[36px] min-w-[36px] flex items-center justify-center text-red-500 hover:bg-red-500/10 rounded-lg cursor-pointer"
+                                    title="Eliminar modalidad personalizada"
+                                    aria-label="Eliminar modalidad"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2.5 text-xs">
+                              <label className="space-y-1">
+                                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Dinero Hecho ($)</span>
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  step="any"
+                                  min={0}
+                                  disabled={!canEditCurrentSheet}
+                                  value={row.declaredAmount === 0 ? '' : row.declaredAmount}
+                                  onChange={e => updateEntryField(row.modalityId, 'declaredAmount', Number(e.target.value) || 0)}
+                                  placeholder="0"
+                                  className={cn(
+                                    'w-full min-h-[42px] px-3 rounded-xl border text-right font-mono tabular-nums font-bold focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-65',
+                                    isDark ? 'bg-slate-950 border-slate-700 text-emerald-300' : 'bg-white border-emerald-300 text-emerald-950'
+                                  )}
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="text-[11px] font-semibold opacity-75">N° Vouchers</span>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  disabled={!canEditCurrentSheet}
+                                  value={row.voucherCount === 0 ? '' : row.voucherCount}
+                                  onChange={e => updateEntryField(row.modalityId, 'voucherCount', parseInt(e.target.value, 10) || 0)}
+                                  placeholder="0"
+                                  className={cn(
+                                    'w-full min-h-[42px] px-3 rounded-xl border text-right font-mono tabular-nums font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-65',
+                                    isDark ? 'bg-slate-950 border-slate-700 text-slate-100' : 'bg-white border-slate-300 text-slate-900'
+                                  )}
+                                />
+                              </label>
+                              <label className="space-y-1">
+                                <span className="text-[11px] font-semibold opacity-75">Propinas ($)</span>
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  step="any"
+                                  min={0}
+                                  disabled={!canEditCurrentSheet}
+                                  value={row.tipAmount === 0 ? '' : row.tipAmount}
+                                  onChange={e => updateEntryField(row.modalityId, 'tipAmount', Number(e.target.value) || 0)}
+                                  placeholder="0"
+                                  className={cn(
+                                    'w-full min-h-[42px] px-3 rounded-xl border text-right font-mono tabular-nums font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-65',
+                                    isDark ? 'bg-slate-950 border-slate-700 text-amber-300' : 'bg-white border-slate-300 text-amber-900'
+                                  )}
+                                />
+                              </label>
+                              <div className="space-y-1">
+                                <span className="text-[11px] font-semibold opacity-75 block">Sistema POS ($)</span>
+                                <div
+                                  className={cn(
+                                    'w-full min-h-[42px] px-3 rounded-xl border flex items-center justify-end font-mono tabular-nums font-semibold opacity-85',
+                                    isDark ? 'bg-slate-950/60 border-slate-700/70 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'
+                                  )}
+                                >
+                                  {formatPrice(row.systemAmount || 0)}
+                                </div>
+                              </div>
+                            </div>
+
+                            <input
+                              type="text"
+                              disabled={!canEditCurrentSheet}
+                              value={row.batchOrNote || ''}
+                              onChange={e => updateEntryField(row.modalityId, 'batchOrNote', e.target.value)}
+                              placeholder="N° lote / nota..."
+                              className={cn(
+                                'w-full min-h-[40px] px-3 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600 disabled:opacity-65',
+                                isDark ? 'bg-slate-950 border-slate-700 text-slate-200 placeholder:text-slate-500' : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                              )}
+                            />
+                          </div>
+                        );
+                      })}
+
+                      {/* Mobile Total Summary Card */}
+                      <div
+                        className={cn(
+                          'p-4 rounded-2xl border grid grid-cols-2 gap-3 text-xs',
+                          isDark ? 'bg-emerald-950/35 border-emerald-700/50' : 'bg-emerald-50 border-emerald-200'
+                        )}
+                      >
+                        <div>
+                          <p className="text-[11px] font-semibold opacity-75">Total Hecho</p>
+                          <p className="font-mono tabular-nums text-base font-bold text-emerald-700 dark:text-emerald-300">
+                            {formatPrice(summary.totalDeclaredAll)}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[11px] font-semibold opacity-75">Diferencia</p>
+                          <p
+                            className={cn(
+                              'font-mono tabular-nums text-base font-bold',
+                              summary.totalVarianceAll === 0
+                                ? 'opacity-70'
+                                : summary.totalVarianceAll > 0
+                                  ? 'text-emerald-700 dark:text-emerald-300'
+                                  : 'text-red-700 dark:text-red-400'
+                            )}
+                          >
+                            {summary.totalVarianceAll > 0 ? '+' : ''}
+                            {formatPrice(summary.totalVarianceAll)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] opacity-70">Vouchers: <strong className="font-mono">{summary.totalVouchersAll}</strong></p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-[11px] opacity-70">Propinas: <strong className="font-mono text-amber-700 dark:text-amber-300">{formatPrice(summary.totalTipsAll)}</strong></p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Desktop Excel table */}
+                    <div className="hidden md:block overflow-x-auto">
                     <table className="w-full border-collapse text-xs">
                       <thead>
                         <tr className={cn('text-[10px] font-mono text-center select-none border-b', headerCellBg, borderColor)}>
@@ -2582,6 +2750,7 @@ export function ManagerCashCloseSheet({
                               <td className={cn('p-0 border-r', borderColor)}>
                                 <input
                                   type="number"
+                                  inputMode="numeric"
                                   min={0}
                                   disabled={!canEditCurrentSheet}
                                   data-excel-grid="sheet1_rows"
@@ -2619,6 +2788,7 @@ export function ManagerCashCloseSheet({
                                   <span className="pl-2.5 text-[11px] font-mono opacity-45 select-none">$</span>
                                   <input
                                     type="number"
+                                    inputMode="decimal"
                                     step="any"
                                     min={0}
                                     disabled={!canEditCurrentSheet}
@@ -2652,6 +2822,7 @@ export function ManagerCashCloseSheet({
                                   <span className="pl-2 text-[11px] font-mono opacity-40 select-none">$</span>
                                   <input
                                     type="number"
+                                    inputMode="decimal"
                                     step="any"
                                     min={0}
                                     disabled={!canEditCurrentSheet}
@@ -2828,7 +2999,8 @@ export function ManagerCashCloseSheet({
                         </tr>
                       </tbody>
                     </table>
-                  </div>
+                    </div>
+                  </>
                 ) : (
                   /* HORIZONTAL EXCEL MATRIX (BY COLUMNS) */
                   <div className="overflow-x-auto">
@@ -2873,6 +3045,7 @@ export function ManagerCashCloseSheet({
                             <td key={col.modalityId} className={cn('p-0 border-r', borderColor)}>
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 step="any"
                                 min={0}
                                 disabled={!canEditCurrentSheet}
@@ -2913,6 +3086,7 @@ export function ManagerCashCloseSheet({
                             <td key={col.modalityId} className={cn('p-0 border-r', borderColor)}>
                               <input
                                 type="number"
+                                inputMode="numeric"
                                 min={0}
                                 disabled={!canEditCurrentSheet}
                                 data-excel-grid="sheet1_cols"
@@ -2947,6 +3121,7 @@ export function ManagerCashCloseSheet({
                             <td key={col.modalityId} className={cn('p-0 border-r', borderColor)}>
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 step="any"
                                 min={0}
                                 disabled={!canEditCurrentSheet}
@@ -3124,7 +3299,210 @@ export function ManagerCashCloseSheet({
                   </div>
                 )}
 
-                <div className="overflow-x-auto">
+                {/* Mobile movements editor & cards */}
+                <div className="md:hidden p-3 space-y-3">
+                  {canEditCurrentSheet && (
+                    <div
+                      className={cn(
+                        'p-3.5 rounded-2xl border space-y-2.5',
+                        isDark ? 'bg-amber-950/20 border-amber-500/30' : 'bg-amber-50/60 border-amber-200'
+                      )}
+                    >
+                      <p className="text-xs font-bold text-amber-700 dark:text-amber-300">Agregar movimiento</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <select
+                          value={newTxType}
+                          onChange={e => setNewTxType(e.target.value as 'expense' | 'income')}
+                          className={cn(
+                            'min-h-[42px] px-2.5 rounded-xl border text-xs font-bold',
+                            newTxType === 'expense'
+                              ? 'bg-red-500/10 border-red-500/40 text-red-600 dark:text-red-300'
+                              : 'bg-emerald-500/10 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                          )}
+                        >
+                          <option value="expense">(−) Gasto / Retiro</option>
+                          <option value="income">(+) Ingreso</option>
+                        </select>
+                        <select
+                          value={newTxPaymentMethod}
+                          onChange={e => setNewTxPaymentMethod(e.target.value)}
+                          className={cn(
+                            'min-h-[42px] px-2.5 rounded-xl border text-xs',
+                            isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                          )}
+                        >
+                          <option value="Efectivo">Efectivo Caja</option>
+                          <option value="Transferencia">Transferencia</option>
+                        </select>
+                      </div>
+                      <select
+                        value={newTxCategory}
+                        onChange={e => setNewTxCategory(e.target.value)}
+                        className={cn(
+                          'w-full min-h-[42px] px-2.5 rounded-xl border text-xs',
+                          isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                        )}
+                      >
+                        {EXPENSE_INCOME_CATEGORIES.map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={newTxReason}
+                        onChange={e => setNewTxReason(e.target.value)}
+                        placeholder="Breve descripción..."
+                        className={cn(
+                          'w-full min-h-[42px] px-3 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600',
+                          isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                        )}
+                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min={0}
+                          value={newTxAmount}
+                          onChange={e => setNewTxAmount(e.target.value)}
+                          placeholder="Monto ($)"
+                          className={cn(
+                            'flex-1 min-h-[42px] px-3 rounded-xl border text-right font-mono tabular-nums text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-600',
+                            isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900'
+                          )}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddMovementRow}
+                          className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                        >
+                          <Plus size={14} />
+                          <span>Agregar</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {relevantTransactions.length === 0 ? (
+                    <p className="py-5 text-center text-xs opacity-60">
+                      No hay retiros ni ingresos adicionales registrados en este día.
+                    </p>
+                  ) : (
+                    relevantTransactions.map(tx => {
+                      const isEditing = editingTxId === tx.id && editingTxDraft;
+                      return (
+                        <div
+                          key={tx.id}
+                          className={cn(
+                            'p-3.5 rounded-2xl border space-y-2',
+                            isDark ? 'bg-slate-900/70 border-slate-700/80' : 'bg-slate-50 border-slate-200'
+                          )}
+                        >
+                          {isEditing ? (
+                            <div className="space-y-2">
+                              <select
+                                value={editingTxDraft.type}
+                                onChange={e => setEditingTxDraft({ ...editingTxDraft, type: e.target.value as 'expense' | 'income' })}
+                                className={cn('w-full min-h-[40px] px-2.5 rounded-xl border text-xs', isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900')}
+                              >
+                                <option value="expense">(−) Retiro / Gasto</option>
+                                <option value="income">(+) Ingreso</option>
+                              </select>
+                              <input
+                                type="text"
+                                value={editingTxDraft.category}
+                                onChange={e => setEditingTxDraft({ ...editingTxDraft, category: e.target.value })}
+                                className={cn('w-full min-h-[40px] px-2.5 rounded-xl border text-xs', isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900')}
+                              />
+                              <input
+                                type="text"
+                                value={editingTxDraft.reason}
+                                onChange={e => setEditingTxDraft({ ...editingTxDraft, reason: e.target.value })}
+                                className={cn('w-full min-h-[40px] px-2.5 rounded-xl border text-xs', isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900')}
+                              />
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                value={editingTxDraft.amount}
+                                onChange={e => setEditingTxDraft({ ...editingTxDraft, amount: e.target.value })}
+                                className={cn('w-full min-h-[40px] px-2.5 rounded-xl border text-right font-mono text-xs font-bold', isDark ? 'bg-slate-950 border-slate-700 text-white' : 'bg-white border-slate-300 text-slate-900')}
+                              />
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveEditedTx(tx)}
+                                  className="flex-1 min-h-[40px] rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  Guardar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingTxId(null)}
+                                  className={cn('flex-1 min-h-[40px] rounded-xl border text-xs font-bold cursor-pointer', isDark ? 'border-slate-700 text-slate-300' : 'border-slate-300 text-slate-700')}
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-sm break-words">{tx.reason}</p>
+                                  <p className={cn('text-xs mt-0.5', isDark ? 'text-slate-400' : 'text-slate-600')}>
+                                    {new Date(tx.date).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} · {tx.category || (tx.type === 'expense' ? 'Retiro de Caja' : 'Ingreso de Caja')} · {tx.paymentMethod || 'Efectivo'}
+                                  </p>
+                                </div>
+                                <span
+                                  className={cn(
+                                    'font-mono tabular-nums font-bold text-sm shrink-0',
+                                    tx.type === 'expense' ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'
+                                  )}
+                                >
+                                  {tx.type === 'expense' ? '−' : '+'}{formatPrice(tx.amount)}
+                                </span>
+                              </div>
+                              {canEditCurrentSheet && (
+                                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700/70">
+                                  {updateCashTransaction && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingTxId(tx.id);
+                                        setEditingTxDraft({
+                                          type: tx.type,
+                                          category: tx.category || 'General',
+                                          reason: tx.reason,
+                                          amount: String(tx.amount),
+                                          paymentMethod: tx.paymentMethod || 'Efectivo',
+                                        });
+                                      }}
+                                      className={cn('min-h-[38px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer', isDark ? 'border-slate-700 text-slate-200' : 'border-slate-300 text-slate-700')}
+                                    >
+                                      <Edit3 size={13} /> Editar
+                                    </button>
+                                  )}
+                                  {deleteCashTransaction && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteTx(tx.id)}
+                                      className="min-h-[38px] px-3 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                      <Trash2 size={13} /> Eliminar
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Desktop table */}
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full border-collapse text-xs">
                     <thead>
                       <tr className={cn('border-b text-left font-bold text-[11px]', headerCellBg, borderColor)}>
@@ -3210,6 +3588,7 @@ export function ManagerCashCloseSheet({
                           <td className={cn('p-1 border-r', borderColor)}>
                             <input
                               type="number"
+                              inputMode="decimal"
                               step="any"
                               min={0}
                               value={newTxAmount}
@@ -3325,6 +3704,7 @@ export function ManagerCashCloseSheet({
                                 {isEditing ? (
                                   <input
                                     type="number"
+                                    inputMode="decimal"
                                     value={editingTxDraft.amount}
                                     onChange={e => setEditingTxDraft({ ...editingTxDraft, amount: e.target.value })}
                                     className="w-full px-1.5 py-1 rounded border text-right font-mono text-xs bg-transparent"

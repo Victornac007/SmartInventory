@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X, Clock, Utensils, ShoppingBag, Truck, CreditCard, ArrowRightCircle, ClipboardList } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Order, Table } from '../types';
 import { formatElapsedSince } from '../lib/posCartHelpers';
 import { cn } from '../lib/utils';
 import { EmptyState } from './EmptyState';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 export interface PosPendingOrdersModalProps {
   isOpen: boolean;
@@ -28,18 +29,7 @@ export function PosPendingOrdersModal({
   onChargeOrder,
 }: PosPendingOrdersModalProps) {
   const [filter, setFilter] = useState<'all' | 'counter' | 'tables'>('all');
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  useModalAccessibility(isOpen, onClose);
 
   const tableMap = useMemo(() => {
     const map = new Map<string, Table>();
@@ -73,12 +63,18 @@ export function PosPendingOrdersModal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5">
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pos-pending-orders-title"
+        >
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
+            aria-hidden="true"
             className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm"
           />
           <motion.div
@@ -94,7 +90,7 @@ export function PosPendingOrdersModal({
             {/* Header */}
             <div className={cn('shrink-0 px-5 py-4 border-b flex items-center justify-between gap-3', isDark ? 'border-white/10 bg-brand-blue-dark/40' : 'border-slate-100 bg-slate-50')}>
               <div className="min-w-0">
-                <h3 className="font-display font-bold text-lg flex items-center gap-2">
+                <h3 id="pos-pending-orders-title" className="font-display font-bold text-lg flex items-center gap-2">
                   <ClipboardList size={19} className="text-brand-gold" />
                   Órdenes por cobrar
                 </h3>

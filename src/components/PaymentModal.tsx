@@ -3,6 +3,7 @@ import { cn } from '../lib/utils';
 import { Customer, StoreSettings, PaymentSplit, CartItem, SubSale, CompanyAgreement } from '../types';
 import { Wallet, Briefcase, Banknote, CreditCard, X, Calculator, User, AlertCircle, Plus, SplitSquareHorizontal, CheckCircle2, ShoppingCart, Receipt, Search, UserPlus, Printer } from 'lucide-react';
 import { appConfirm, appToast } from './AppFeedbackProvider';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface PaymentModalProps {
   isOpen: boolean;
@@ -46,6 +47,7 @@ export function PaymentModal({
   onConfirm
 }: PaymentModalProps) {
   const [splitMode, setSplitMode] = useState<SplitMode>('total');
+  useModalAccessibility(isOpen, onClose);
   
   // State for all sub-sales accumulated so far
   const [subSales, setSubSales] = useState<SubSale[]>([]);
@@ -191,8 +193,13 @@ export function PaymentModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6">
-      <div className="absolute inset-0 bg-brand-blue-dark/90 backdrop-blur-sm" onClick={onClose} />
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="payment-modal-title"
+    >
+      <div className="absolute inset-0 bg-brand-blue-dark/90 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       
       <div className={cn(
         "relative w-full max-w-5xl rounded-3xl shadow-2xl flex flex-col overflow-hidden max-h-[95vh]",
@@ -202,10 +209,10 @@ export function PaymentModal({
         <div className="p-4 md:p-6 border-b border-gray-100 dark:border-white/10 shrink-0">
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h3 className="font-display font-bold text-2xl">Cobrar Mesa / Venta</h3>
-              <p className="text-gray-500 text-sm mt-1">Total de la cuenta: <strong className="text-brand-gold font-mono">${originalTotal.toLocaleString('es-CL')}</strong></p>
+              <h3 id="payment-modal-title" className="font-display font-bold text-2xl">Cobrar Mesa / Venta</h3>
+              <p className="text-slate-600 dark:text-slate-300 text-sm mt-1">Total de la cuenta: <strong className="text-brand-gold font-mono">${originalTotal.toLocaleString('es-CL')}</strong></p>
             </div>
-            <button onClick={onClose} className="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/5"><X size={24}/></button>
+            <button type="button" onClick={onClose} aria-label="Cerrar ventana de cobro" className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full hover:bg-black/5 dark:hover:bg-white/5"><X size={24}/></button>
           </div>
           
           {remainingTotal > 0 && (
@@ -314,6 +321,7 @@ export function PaymentModal({
                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold">$</span>
                      <input
                        type="number"
+                       inputMode="decimal"
                        value={customAmount}
                        onChange={e => setCustomAmount(e.target.value)}
                        placeholder="0"
@@ -695,6 +703,7 @@ function PaymentForm({
                             <span className="font-bold">Cant. Vales (${vVal.toLocaleString('es-CL')} c/u)</span>
                             <input
                               type="number"
+                              inputMode="numeric"
                               min={0}
                               value={vCount}
                               onChange={(e) => {
@@ -731,7 +740,7 @@ function PaymentForm({
                       )}
 
                       <div>
-                        <label className={cn("text-[10px] font-bold uppercase block mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Colaborador / Referencia (opcional)</label>
+                        <label className={cn("text-[11px] font-bold uppercase block mb-1", isDark ? "text-slate-300" : "text-slate-600")}>Colaborador / Referencia (opcional)</label>
                         <input
                           type="text"
                           value={split.referenceCode || ''}
@@ -753,11 +762,12 @@ function PaymentForm({
               })()}
 
               <div className="space-y-1.5">
-                <label className={cn("text-[10px] font-bold uppercase block", isDark ? "text-slate-300" : "text-slate-600")}>Monto a Pagar</label>
+                <label className={cn("text-[11px] font-bold uppercase block", isDark ? "text-slate-300" : "text-slate-600")}>Monto a Pagar</label>
                 <div className="relative">
                   <span className={cn("absolute left-3 top-1/2 -translate-y-1/2 font-bold text-sm", isDark ? "text-slate-300" : "text-slate-600")}>$</span>
                   <input
                     type="number"
+                    inputMode="decimal"
                     value={split.amount || ''}
                     onChange={(e) => {
                       const val = Math.max(0, parseInt(e.target.value) || 0);

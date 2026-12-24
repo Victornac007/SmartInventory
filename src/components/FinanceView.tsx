@@ -280,8 +280,8 @@ export function FinanceView({
       {/* Panel de Monitoreo en Vivo de Hoy (Solo para Administradores) */}
       {(currentUserProfile?.role === 'admin' || currentUserProfile?.role === 'superadmin' || isAdmin) && (
         <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-          <div className="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1 bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 rounded-full text-[10px] font-bold tracking-wider uppercase animate-pulse">
-            <span className="w-1.5 h-1.5 bg-amber-600 dark:bg-amber-400 rounded-full"></span>
+          <div className="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1 bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 rounded-full text-[11px] font-bold tracking-wider uppercase">
+            <span className="w-1.5 h-1.5 bg-amber-600 dark:bg-amber-400 rounded-full" aria-hidden="true"></span>
             En Vivo (Hoy)
           </div>
           
@@ -705,87 +705,175 @@ export function FinanceView({
           {/* Historial de Turnos */}
           <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
             <h3 className="font-display font-bold text-lg mb-4">Historial de Turnos</h3>
+            {/* Mobile cards */}
+            <div className="grid grid-cols-1 gap-3 md:hidden">
+              {paginatedSessions.map((session) => {
+                const hasSheet = Boolean(session.managerCloseSheet);
+                const canManageSheets = Boolean(
+                  currentUserProfile && (
+                    hasRole(currentUserProfile, 'superadmin') ||
+                    hasRole(currentUserProfile, 'admin') ||
+                    hasRole(currentUserProfile, 'editor') ||
+                    (currentUserProfile.role as string) === 'manager' ||
+                    ((currentUserProfile.roles as string[]) || []).includes('manager')
+                  )
+                );
+                return (
+                  <div
+                    key={session.id}
+                    className={cn(
+                      "p-4 rounded-2xl border space-y-3",
+                      isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm tabular-nums">{new Date(session.openedAt).toLocaleDateString()}</p>
+                        <p className={cn("text-xs truncate", isDark ? "text-slate-400" : "text-slate-600")}>{session.openedByName}</p>
+                      </div>
+                      {session.variance !== undefined && (
+                        <span className={cn(
+                          "font-mono tabular-nums text-sm font-bold shrink-0",
+                          session.variance > 0 ? "text-emerald-700 dark:text-emerald-400" : session.variance < 0 ? "text-red-700 dark:text-red-400" : (isDark ? "text-slate-300" : "text-slate-600")
+                        )}>
+                          {session.variance > 0 ? '+' : ''}{formatPrice(session.variance)}
+                        </span>
+                      )}
+                    </div>
+                    <div className={cn("grid grid-cols-2 gap-x-3 gap-y-2 pt-2.5 border-t text-xs", isDark ? "border-white/10" : "border-slate-200")}>
+                      <div>
+                        <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Apertura</p>
+                        <p className="font-mono tabular-nums font-semibold">{formatPrice(session.openingAmount)}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Cierre</p>
+                        <p className="font-mono tabular-nums font-semibold">{session.closingAmount !== undefined ? formatPrice(session.closingAmount) : '—'}</p>
+                      </div>
+                      <div>
+                        <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Ventas Efec.</p>
+                        <p className="font-mono tabular-nums font-semibold text-amber-800 dark:text-brand-gold">+{formatPrice(session.reportedSalesCash || 0)}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Egresos</p>
+                        <p className="font-mono tabular-nums font-semibold text-red-700 dark:text-red-400">-{formatPrice(session.totalExpenses || 0)}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExcelTargetSessionId(session.id);
+                        setActiveTab('manager_excel');
+                      }}
+                      className={cn(
+                        "w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer",
+                        !hasSheet && canManageSheets
+                          ? "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600"
+                          : isDark
+                            ? "bg-white/5 hover:bg-white/10 text-slate-200 border-white/15"
+                            : "bg-white hover:bg-slate-100 text-slate-800 border-slate-300"
+                      )}
+                    >
+                      {!hasSheet
+                        ? (canManageSheets ? 'Rellenar planilla' : 'Sin planilla')
+                        : (canManageSheets ? 'Editar planilla' : 'Ver planilla')}
+                    </button>
+                  </div>
+                );
+              })}
+              {paginatedSessions.length === 0 && (
+                <EmptyState
+                  compact
+                  isDark={isDark}
+                  icon={<FileSpreadsheet size={20} />}
+                  title="No hay turnos cerrados todavía"
+                  description="Cuando cierres un turno de caja aparecerá aquí junto a su planilla Excel."
+                />
+              )}
+            </div>
+
             <div className="overflow-auto max-h-[58vh] custom-scrollbar">
-              <table className="w-full text-sm border-collapse">
-                <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
-                  <tr className="text-left text-xs font-semibold">
-                    <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Fecha</th>
-                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Apertura</th>
-                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Cierre</th>
-                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Ventas Efec.</th>
-                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Egresos</th>
-                    <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Descuadre</th>
-                    <th className={cn("py-3 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Planilla Excel</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200 dark:divide-white/5">
-                  {paginatedSessions.map((session) => {
-                    const hasSheet = Boolean(session.managerCloseSheet);
-                    const canManageSheets = Boolean(
-                      currentUserProfile && (
-                        hasRole(currentUserProfile, 'superadmin') ||
-                        hasRole(currentUserProfile, 'admin') ||
-                        hasRole(currentUserProfile, 'editor') ||
-                        (currentUserProfile.role as string) === 'manager' ||
-                        ((currentUserProfile.roles as string[]) || []).includes('manager')
-                      )
-                    );
-                    return (
-                    <tr key={session.id} className={cn("transition-colors", isDark ? "hover:bg-white/[0.03]" : "hover:bg-slate-50")}>
-                      <td className="py-3 pr-4 whitespace-nowrap">
-                        <div className="font-semibold tabular-nums">{new Date(session.openedAt).toLocaleDateString()}</div>
-                        <div className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>{session.openedByName}</div>
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums">{formatPrice(session.openingAmount)}</td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums">{session.closingAmount !== undefined ? formatPrice(session.closingAmount) : '—'}</td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums text-amber-800 dark:text-brand-gold">+{formatPrice(session.reportedSalesCash || 0)}</td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums text-red-700 dark:text-red-400">-{formatPrice(session.totalExpenses || 0)}</td>
-                      <td className="py-3 pr-4 text-right font-mono tabular-nums">
-                        {session.variance !== undefined ? (
-                          <span className={session.variance > 0 ? "text-emerald-700 dark:text-emerald-400 font-bold" : session.variance < 0 ? "text-red-700 dark:text-red-400 font-bold" : (isDark ? "text-slate-300" : "text-slate-600")}>
-                            {session.variance > 0 ? '+' : ''}{formatPrice(session.variance)}
-                          </span>
-                        ) : '—'}
-                      </td>
-                      <td className="py-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setExcelTargetSessionId(session.id);
-                            setActiveTab('manager_excel');
-                          }}
-                          className={cn(
-                            "px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
-                            !hasSheet && canManageSheets
-                              ? "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600"
-                              : isDark
-                                ? "bg-white/5 hover:bg-white/10 text-slate-200 border-white/15"
-                                : "bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-300"
-                          )}
-                        >
-                          {!hasSheet
-                            ? (canManageSheets ? 'Rellenar planilla' : 'Sin planilla')
-                            : (canManageSheets ? 'Editar planilla' : 'Ver planilla')}
-                        </button>
-                      </td>
+              <div className="hidden md:block">
+                <table className="w-full text-sm border-collapse">
+                  <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
+                    <tr className="text-left text-xs font-semibold">
+                      <th className={cn("py-3 pr-4", isDark ? "text-slate-300" : "text-slate-600")}>Fecha</th>
+                      <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Apertura</th>
+                      <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Cierre</th>
+                      <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Ventas Efec.</th>
+                      <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Egresos</th>
+                      <th className={cn("py-3 pr-4 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Descuadre</th>
+                      <th className={cn("py-3 text-right", isDark ? "text-slate-300" : "text-slate-600")}>Planilla Excel</th>
                     </tr>
-                    );
-                  })}
-                  {paginatedSessions.length === 0 && (
-                    <tr>
-                      <td colSpan={7}>
-                        <EmptyState
-                          compact
-                          isDark={isDark}
-                          icon={<FileSpreadsheet size={20} />}
-                          title="No hay turnos cerrados todavía"
-                          description="Cuando cierres un turno de caja aparecerá aquí junto a su planilla Excel."
-                        />
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 dark:divide-white/5">
+                    {paginatedSessions.map((session) => {
+                      const hasSheet = Boolean(session.managerCloseSheet);
+                      const canManageSheets = Boolean(
+                        currentUserProfile && (
+                          hasRole(currentUserProfile, 'superadmin') ||
+                          hasRole(currentUserProfile, 'admin') ||
+                          hasRole(currentUserProfile, 'editor') ||
+                          (currentUserProfile.role as string) === 'manager' ||
+                          ((currentUserProfile.roles as string[]) || []).includes('manager')
+                        )
+                      );
+                      return (
+                      <tr key={session.id} className={cn("transition-colors", isDark ? "hover:bg-white/[0.03]" : "hover:bg-slate-50")}>
+                        <td className="py-3 pr-4 whitespace-nowrap">
+                          <div className="font-semibold tabular-nums">{new Date(session.openedAt).toLocaleDateString()}</div>
+                          <div className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>{session.openedByName}</div>
+                        </td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums">{formatPrice(session.openingAmount)}</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums">{session.closingAmount !== undefined ? formatPrice(session.closingAmount) : '—'}</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums text-amber-800 dark:text-brand-gold">+{formatPrice(session.reportedSalesCash || 0)}</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums text-red-700 dark:text-red-400">-{formatPrice(session.totalExpenses || 0)}</td>
+                        <td className="py-3 pr-4 text-right font-mono tabular-nums">
+                          {session.variance !== undefined ? (
+                            <span className={session.variance > 0 ? "text-emerald-700 dark:text-emerald-400 font-bold" : session.variance < 0 ? "text-red-700 dark:text-red-400 font-bold" : (isDark ? "text-slate-300" : "text-slate-600")}>
+                              {session.variance > 0 ? '+' : ''}{formatPrice(session.variance)}
+                            </span>
+                          ) : '—'}
+                        </td>
+                        <td className="py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExcelTargetSessionId(session.id);
+                              setActiveTab('manager_excel');
+                            }}
+                            className={cn(
+                              "px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                              !hasSheet && canManageSheets
+                                ? "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-600"
+                                : isDark
+                                  ? "bg-white/5 hover:bg-white/10 text-slate-200 border-white/15"
+                                  : "bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-300"
+                            )}
+                          >
+                            {!hasSheet
+                              ? (canManageSheets ? 'Rellenar planilla' : 'Sin planilla')
+                              : (canManageSheets ? 'Editar planilla' : 'Ver planilla')}
+                          </button>
+                        </td>
+                      </tr>
+                      );
+                    })}
+                    {paginatedSessions.length === 0 && (
+                      <tr>
+                        <td colSpan={7}>
+                          <EmptyState
+                            compact
+                            isDark={isDark}
+                            icon={<FileSpreadsheet size={20} />}
+                            title="No hay turnos cerrados todavía"
+                            description="Cuando cierres un turno de caja aparecerá aquí junto a su planilla Excel."
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
               
               {maxSessionPage > 1 && (
                 <div className="flex justify-between items-center mt-4">
@@ -1286,7 +1374,58 @@ export function FinanceView({
           </div>
 
           <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-            <div className="overflow-auto max-h-[58vh] custom-scrollbar">
+            {/* Mobile cards */}
+            <div className="grid grid-cols-1 gap-3 md:hidden max-h-[60vh] overflow-y-auto custom-scrollbar">
+              {sortedSales.slice(0, 100).map((sale) => (
+                <div
+                  key={sale.id}
+                  className={cn(
+                    "p-4 rounded-2xl border space-y-2.5",
+                    isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="capitalize font-semibold text-sm text-brand-blue dark:text-brand-gold truncate">
+                        {sale.documentType || 'Boleta'} #{sale.ticketNumber}
+                      </p>
+                      <p className={cn("text-xs font-mono tabular-nums mt-0.5", isDark ? "text-slate-400" : "text-slate-600")}>
+                        {new Date(sale.date).toLocaleDateString()} · {new Date(sale.date).toLocaleTimeString()}
+                      </p>
+                    </div>
+                    <p className="font-mono tabular-nums font-bold text-base shrink-0">{formatPrice(sale.totalAmount)}</p>
+                  </div>
+                  <div className={cn("flex items-center justify-between gap-2 pt-2 border-t text-xs", isDark ? "border-white/10" : "border-slate-200")}>
+                    <div className="min-w-0 truncate">
+                      <span className={cn(isDark ? "text-slate-300" : "text-slate-700")}>
+                        {sale.customerData?.name || sale.customerData?.taxId || sale.userName}
+                      </span>
+                    </div>
+                    <span className={cn(
+                      "text-xs font-semibold shrink-0",
+                      (sale.paymentMethod || '').toLowerCase().includes('tarjeta') ? "text-purple-700 dark:text-purple-300" :
+                      (sale.paymentMethod || '').toLowerCase().includes('transferencia') ? "text-cyan-700 dark:text-cyan-300" :
+                      (sale.paymentMethod || '').toLowerCase().includes('llevar') ? "text-orange-700 dark:text-orange-300" :
+                      "text-emerald-700 dark:text-emerald-300"
+                    )}>
+                      {sale.paymentMethod}
+                    </span>
+                  </div>
+                </div>
+              ))}
+              {sortedSales.length === 0 && (
+                <EmptyState
+                  compact
+                  isDark={isDark}
+                  icon={<BookOpen size={20} />}
+                  title="No hay ventas registradas"
+                  description="Las boletas y facturas cobradas en el punto de venta aparecerán aquí."
+                />
+              )}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-auto max-h-[58vh] custom-scrollbar">
               <table className="w-full text-sm border-collapse">
                 <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
                   <tr className="text-left text-xs font-semibold">
@@ -1402,7 +1541,51 @@ export function FinanceView({
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display font-bold text-lg">Distribución de Propinas por Mesero</h3>
             </div>
-            <div className="overflow-auto max-h-[58vh] custom-scrollbar">
+            {/* Mobile cards */}
+            <div className="grid grid-cols-1 gap-3 md:hidden">
+              {Array.from(new Set(sales.filter(s => (s.tipAmount || 0) > 0).map(s => s.userName || 'Usuario Desconocido'))).map(userName => {
+                const userSales = sales.filter(s => (s.userName || 'Usuario Desconocido') === userName && (s.tipAmount || 0) > 0);
+                const userTotal = userSales.reduce((sum, s) => sum + (s.tipAmount || 0), 0);
+                const userCash = userSales.filter(s => s.paymentMethod === 'Efectivo').reduce((sum, s) => sum + (s.tipAmount || 0), 0);
+                const userCard = userTotal - userCash;
+                return (
+                  <div
+                    key={userName}
+                    className={cn(
+                      "p-4 rounded-2xl border space-y-2.5",
+                      isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-semibold text-sm truncate">{userName}</p>
+                      <p className="font-mono tabular-nums font-bold text-amber-800 dark:text-brand-gold shrink-0">{formatPrice(userTotal)}</p>
+                    </div>
+                    <div className={cn("grid grid-cols-2 gap-2 pt-2 border-t text-xs", isDark ? "border-white/10" : "border-slate-200")}>
+                      <div>
+                        <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>En tarjeta</p>
+                        <p className="font-mono tabular-nums font-semibold text-blue-700 dark:text-blue-400">{formatPrice(userCard)}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>En efectivo</p>
+                        <p className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">{formatPrice(userCash)}</p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              {sales.filter(s => (s.tipAmount || 0) > 0).length === 0 && (
+                <EmptyState
+                  compact
+                  isDark={isDark}
+                  icon={<HandCoins size={20} />}
+                  title="No hay propinas registradas"
+                  description="Las propinas cobradas en salón o mostrador se agruparán automáticamente por usuario."
+                />
+              )}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-auto max-h-[58vh] custom-scrollbar">
               <table className="w-full text-sm border-collapse">
                 <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
                   <tr className="text-left text-xs font-semibold">
@@ -1470,7 +1653,88 @@ export function FinanceView({
           </div>
 
           <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-            <div className="overflow-auto max-h-[58vh] custom-scrollbar">
+            {/* Mobile cards */}
+            <div className="grid grid-cols-1 gap-3 md:hidden max-h-[60vh] overflow-y-auto custom-scrollbar">
+              {(() => {
+                const stats: Record<string, { name: string, qty: number, revenue: number, cost: number }> = {};
+                sales.forEach(s => {
+                  s.items.forEach(item => {
+                    if (!stats[item.productId]) {
+                      const prod = products.find(p => p.id === item.productId);
+                      stats[item.productId] = { name: item.name, qty: 0, revenue: 0, cost: prod?.cost || 0 };
+                    }
+                    stats[item.productId].qty += item.quantity;
+                    stats[item.productId].revenue += item.price * item.quantity;
+                  });
+                });
+                const rows = Object.values(stats).sort((a, b) => b.revenue - a.revenue);
+                if (rows.length === 0) {
+                  return (
+                    <EmptyState
+                      compact
+                      isDark={isDark}
+                      icon={<BarChart3 size={20} />}
+                      title="No hay ventas para analizar costos"
+                      description="Registra ventas y asigna costos a tus productos para visualizar la rentabilidad."
+                    />
+                  );
+                }
+                return rows.map(r => {
+                  const avgPrice = r.revenue / r.qty;
+                  const totalCogs = r.qty * r.cost;
+                  const margin = r.revenue - totalCogs;
+                  const marginPercent = r.revenue > 0 ? (margin / r.revenue) * 100 : 0;
+                  let statusEl = null;
+                  if (r.cost === 0) {
+                    statusEl = <span className={cn("text-xs font-semibold", isDark ? "text-slate-300" : "text-slate-600")}>Sin costo</span>;
+                  } else if (marginPercent >= 60) {
+                    statusEl = <span className="text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1"><TrendingUp size={13}/> Estrella</span>;
+                  } else if (marginPercent >= 30) {
+                    statusEl = <span className="text-blue-700 dark:text-blue-300 text-xs font-semibold">Rentable</span>;
+                  } else {
+                    statusEl = <span className="text-red-700 dark:text-red-300 text-xs font-semibold inline-flex items-center gap-1"><TrendingDown size={13}/> Bajo margen</span>;
+                  }
+                  return (
+                    <div
+                      key={r.name}
+                      className={cn(
+                        "p-4 rounded-2xl border space-y-2.5",
+                        isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm truncate">{r.name}</p>
+                          <p className={cn("text-xs font-mono tabular-nums mt-0.5", isDark ? "text-slate-400" : "text-slate-500")}>
+                            {r.qty} uds. · Prom. {formatPrice(avgPrice)}
+                          </p>
+                        </div>
+                        <div className="shrink-0">{statusEl}</div>
+                      </div>
+                      <div className={cn("grid grid-cols-3 gap-2 pt-2 border-t text-xs", isDark ? "border-white/10" : "border-slate-200")}>
+                        <div>
+                          <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Ingreso</p>
+                          <p className="font-mono tabular-nums font-semibold text-amber-800 dark:text-[#FFB800]">{formatPrice(r.revenue)}</p>
+                        </div>
+                        <div>
+                          <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Costo</p>
+                          <p className="font-mono tabular-nums font-semibold text-red-700 dark:text-red-400">{formatPrice(totalCogs)}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className={cn("text-[11px]", isDark ? "text-slate-400" : "text-slate-500")}>Margen</p>
+                          <p className={cn("font-mono tabular-nums font-semibold", margin > 0 ? "text-emerald-700 dark:text-emerald-400" : margin < 0 ? "text-red-700 dark:text-red-400" : (isDark ? "text-slate-300" : "text-slate-600"))}>
+                            {marginPercent.toFixed(1)}%
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-auto max-h-[58vh] custom-scrollbar">
               <table className="w-full text-sm border-collapse">
                 <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
                   <tr className="text-left text-xs font-semibold">
@@ -1683,7 +1947,47 @@ export function FinanceView({
             {/* Listado OPEX */}
             <div className={cn("lg:col-span-2 p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
               <h3 className="font-display font-bold text-lg mb-4">Gastos Operativos Registrados</h3>
-              <div className="overflow-auto max-h-[58vh] custom-scrollbar">
+              {/* Mobile cards */}
+              <div className="grid grid-cols-1 gap-3 md:hidden max-h-[60vh] overflow-y-auto custom-scrollbar">
+                {operatingExpenses.slice().sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map(exp => (
+                  <div
+                    key={exp.id}
+                    className={cn(
+                      "p-4 rounded-2xl border space-y-2.5",
+                      isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm truncate">{exp.name}</p>
+                        <p className={cn("text-xs mt-0.5", isDark ? "text-slate-400" : "text-slate-600")}>
+                          {new Date(exp.date).toLocaleDateString()} · {exp.category} · <span className="capitalize">{exp.recurrence}</span>
+                        </p>
+                      </div>
+                      <p className="font-mono tabular-nums font-bold text-orange-700 dark:text-orange-400 shrink-0">-{formatPrice(exp.amount)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteOperatingExpense(exp.id)}
+                      className="w-full min-h-[40px] text-red-700 dark:text-red-400 hover:bg-red-200 dark:hover:bg-red-500/20 text-xs font-semibold px-3 py-2 bg-red-100 dark:bg-red-500/10 rounded-xl transition-colors cursor-pointer"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                ))}
+                {operatingExpenses.length === 0 && (
+                  <EmptyState
+                    compact
+                    isDark={isDark}
+                    icon={<Wallet size={20} />}
+                    title="No hay gastos operativos registrados"
+                    description="Agrega arriendos, servicios o sueldos para calcular tu utilidad neta real."
+                  />
+                )}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden md:block overflow-auto max-h-[58vh] custom-scrollbar">
                 <table className="w-full text-sm border-collapse">
                   <thead className={cn("sticky top-0 z-10 border-b", isDark ? "bg-slate-900 border-white/10" : "bg-white border-slate-200")}>
                     <tr className="text-left text-xs font-semibold">

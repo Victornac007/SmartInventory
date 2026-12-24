@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Order, Table as TableType, Product, Tenant, StoreSettings, KitchenArea } from '../types';
 import { Clock, CheckCircle, Filter, BellRing, Settings, LayoutGrid, LayoutPanelLeft, ListPlus, AlignJustify, Search, Layers } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface KitchenViewProps {
   orders: Order[];
@@ -34,6 +35,7 @@ export function KitchenView({ orders, tables, isDark, onUpdateOrderStatus, curre
   const prevPendingCount = useRef(orders.filter(o => o.status === 'pending').length);
   const [isAlerting, setIsAlerting] = useState(false);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
+  useModalAccessibility(isConfigOpen, () => setIsConfigOpen(false));
   const [tempWarningMinutes, setTempWarningMinutes] = useState(15);
   const [viewMode, setViewMode] = useState<'normal' | 'compact' | 'summary'>('normal');
   
@@ -154,7 +156,7 @@ export function KitchenView({ orders, tables, isDark, onUpdateOrderStatus, curre
     )}>
       <div className="flex flex-col xl:flex-row justify-between items-center mb-8 gap-4">
         <h2 className={cn("font-display font-black text-2xl uppercase tracking-widest flex items-center gap-3", isDark ? "text-brand-gold" : "text-gray-900")}>
-          {isAlerting ? <BellRing className={cn("animate-bounce", isDark ? "text-brand-gold" : "text-brand-blue-dark")} /> : <CheckCircle />} 
+          {isAlerting ? <BellRing className={cn(isDark ? "text-brand-gold" : "text-brand-blue-dark")} aria-hidden="true" /> : <CheckCircle aria-hidden="true" />} 
           Monitor de Preparación
         </h2>
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -183,22 +185,25 @@ export function KitchenView({ orders, tables, isDark, onUpdateOrderStatus, curre
 
           {isAdmin && (
             <button
+              type="button"
               onClick={() => {
                 setTempWarningMinutes(warningMinutesLimit);
                 setIsConfigOpen(true);
               }}
-              className={cn("p-2 rounded-xl flex-shrink-0 border transition-colors flex items-center justify-center hover:bg-brand-gold/10 hover:text-brand-gold hover:border-brand-gold", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}
+              aria-label="Configuración de KDS"
+              className={cn("min-h-[44px] min-w-[44px] p-2 rounded-xl flex-shrink-0 border transition-colors flex items-center justify-center hover:bg-brand-gold/10 hover:text-brand-gold hover:border-brand-gold cursor-pointer", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}
               title="Configuración de KDS"
             >
               <Settings size={18} />
             </button>
           )}
           <div className="relative flex items-center">
-            <Filter size={18} className="text-gray-400 absolute left-3" />
+            <Filter size={18} className={cn("absolute left-3 pointer-events-none", isDark ? "text-slate-300" : "text-slate-600")} aria-hidden="true" />
             <select 
+              aria-label="Filtrar comandas por área de preparación"
               value={selectedArea || 'all'} 
               onChange={(e) => setSelectedArea(e.target.value as Product['routingArea'] | 'all')}
-              className={cn("pl-10 pr-4 py-2 rounded-xl border appearance-none focus:outline-none focus:ring-2 font-bold focus:ring-brand-gold/50 cursor-pointer", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}
+              className={cn("pl-10 pr-4 py-2 min-h-[44px] rounded-xl border appearance-none focus:outline-none focus:ring-2 font-bold focus:ring-brand-gold/50 cursor-pointer", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}
             >
               <option value="all">Todas las Áreas</option>
               {kitchenAreas.map(ka => (
@@ -341,16 +346,23 @@ export function KitchenView({ orders, tables, isDark, onUpdateOrderStatus, curre
 
       {isConfigOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setIsConfigOpen(false)} />
-          <div className={cn(
-            "relative w-full max-w-sm rounded-3xl p-6 shadow-2xl z-10",
-            isDark ? "bg-zinc-900 border border-white/10 text-white" : "bg-white border text-gray-900"
-          )}>
-            <h3 className="font-display font-black text-xl mb-4">Configuración KDS</h3>
+          <div aria-hidden="true" className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setIsConfigOpen(false)} />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="kds-config-modal-title"
+            className={cn(
+              "relative w-full max-w-sm rounded-3xl p-6 shadow-2xl z-10",
+              isDark ? "bg-zinc-900 border border-white/10 text-white" : "bg-white border text-gray-900"
+            )}
+          >
+            <h3 id="kds-config-modal-title" className="font-display font-black text-xl mb-4">Configuración KDS</h3>
             <div className="mb-6">
-              <label className={cn("block text-sm font-bold mb-2 uppercase tracking-wider", isDark ? "text-slate-300" : "text-slate-600")}>Minutos para alerta de espera</label>
+              <label htmlFor="kds-warning-minutes" className={cn("block text-sm font-bold mb-2 uppercase tracking-wider", isDark ? "text-slate-300" : "text-slate-600")}>Minutos para alerta de espera</label>
               <input 
+                id="kds-warning-minutes"
                 type="number" 
+                inputMode="numeric"
                 value={tempWarningMinutes} 
                 onChange={(e) => setTempWarningMinutes(Number(e.target.value))} 
                 min={1} 
