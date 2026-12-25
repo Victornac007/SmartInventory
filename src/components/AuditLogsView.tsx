@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { AuditLog, AccessLog } from '../types';
 import { Search, ShieldAlert, Clock, User, FileText, Activity } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -43,30 +44,41 @@ export function AuditLogsView({ auditLogs, accessLogs = [], isDark }: AuditLogsV
 
       <div className="flex flex-col md:flex-row gap-4 mb-6">
         <div className="flex bg-black/5 dark:bg-white/5 p-1 rounded-xl">
-          <button
-            onClick={() => setActiveTab('audit')}
-            className={cn(
-              "px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-all",
-              activeTab === 'audit' 
-                ? "bg-brand-gold text-brand-blue-dark shadow-sm" 
-                : (isDark ? "text-slate-300 hover:text-white" : "text-slate-700 hover:text-slate-950")
-            )}
-          >
-            <ShieldAlert size={16} />
-            Acciones Críticas ({filteredAuditLogs.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('access')}
-            className={cn(
-              "px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-all",
-              activeTab === 'access' 
-                ? "bg-brand-gold text-brand-blue-dark shadow-sm" 
-                : (isDark ? "text-slate-300 hover:text-white" : "text-slate-700 hover:text-slate-950")
-            )}
-          >
-            <Activity size={16} />
-            Inicios de Sesión ({filteredAccessLogs.length})
-          </button>
+          {(
+            [
+              { id: 'audit', label: `Acciones Críticas (${filteredAuditLogs.length})`, icon: ShieldAlert },
+              { id: 'access', label: `Inicios de Sesión (${filteredAccessLogs.length})`, icon: Activity },
+            ] as const
+          ).map(tab => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "relative px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer",
+                  isActive
+                    ? "text-on-accent"
+                    : (isDark ? "text-slate-300 hover:text-white" : "text-slate-700 hover:text-slate-950")
+                )}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="audit-active-tab"
+                    aria-hidden="true"
+                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-lg bg-brand-gold shadow-sm"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-2">
+                  <Icon size={16} />
+                  <span>{tab.label}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex-1 relative">
@@ -86,7 +98,13 @@ export function AuditLogsView({ auditLogs, accessLogs = [], isDark }: AuditLogsV
         </div>
       </div>
 
-      <div className="flex-1">
+      <motion.div
+        key={activeTab}
+        initial={{ opacity: 0, y: 12, scale: 0.99 }}
+        animate={{ opacity: 1, y: 0, scale: 1, transitionEnd: { transform: 'none' } }}
+        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        className="flex-1"
+      >
         {activeTab === 'audit' ? (
           <>
             <PaginationWrapper 
@@ -283,7 +301,7 @@ export function AuditLogsView({ auditLogs, accessLogs = [], isDark }: AuditLogsV
             )}
           </>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 }

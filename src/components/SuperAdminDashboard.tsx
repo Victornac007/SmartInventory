@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { motion } from 'motion/react';
 import { 
   Building2, Users, Mail, Settings, LayoutDashboard, Shield, ChevronLeft, ChevronRight, LogOut, 
   Search, Plus, Trash2, Package, Activity, Utensils, TrendingUp, AlertTriangle, 
@@ -336,176 +337,50 @@ export function SuperAdminDashboard({
         </div>
 
         <nav className="flex-1 px-4 py-4 space-y-2 overflow-y-auto custom-scrollbar">
-          <button
-            onClick={() => setActiveTab('overview')}
-            title="Vista Global"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'overview' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-            )}
-          >
-            <LayoutDashboard size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Vista Global
-            </span>
-          </button>
-          
-          <button
-            onClick={() => setActiveTab('tenants')}
-            title="Negocios"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'tenants' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-            )}
-          >
-            <Building2 size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Negocios
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('users')}
-            title="Usuarios"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'users' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-            )}
-          >
-            <Users size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Usuarios
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('invites')}
-            title="Invitaciones"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'invites' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-            )}
-          >
-            <Mail size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Invitaciones
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('audits')}
-            title="Auditoría Global"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'audits' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-            )}
-          >
-            <Shield size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Auditoría Global
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('billing')}
-            title="Facturación y Planes"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'billing' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-            )}
-          >
-            <CreditCard size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Facturación
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('reports')}
-            title="Reportes Consolidados"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'reports' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-            )}
-          >
-            <BarChart3 size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Reportes Consolidados
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('notifications')}
-            title="Comunicados a Negocios"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'notifications' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-            )}
-          >
-            <Bell size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Comunicados
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('landing')}
-            title="Previsualizar Landing Page"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'landing' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-            )}
-          >
-            <Globe size={20} className="shrink-0 text-brand-gold" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Landing Web
-            </span>
-          </button>
+          {([
+            { id: 'overview', label: 'Vista Global', title: 'Vista Global', icon: LayoutDashboard },
+            { id: 'tenants', label: 'Negocios', title: 'Negocios', icon: Building2 },
+            { id: 'users', label: 'Usuarios', title: 'Usuarios', icon: Users },
+            { id: 'invites', label: 'Invitaciones', title: 'Invitaciones', icon: Mail },
+            { id: 'audits', label: 'Auditoría Global', title: 'Auditoría Global', icon: Shield },
+            { id: 'billing', label: 'Facturación', title: 'Facturación y Planes', icon: CreditCard },
+            { id: 'reports', label: 'Reportes Consolidados', title: 'Reportes Consolidados', icon: BarChart3 },
+            { id: 'notifications', label: 'Comunicados', title: 'Comunicados a Negocios', icon: Bell },
+            { id: 'landing', label: 'Landing Web', title: 'Previsualizar Landing Page', icon: Globe, accentIcon: true },
+          ] as const).map(item => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                title={item.title}
+                className={cn(
+                  "w-full flex items-center rounded-xl text-sm font-bold transition-colors duration-200 text-left px-3 py-2.5 gap-3.5 relative cursor-pointer",
+                  isActive
+                    ? (isDark ? "text-brand-gold" : "text-brand-blue-dark")
+                    : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
+                )}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="superadmin-active-tab"
+                    aria-hidden="true"
+                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-xl bg-brand-gold/10"
+                  />
+                )}
+                <Icon size={20} className={cn("relative z-10 shrink-0 transition-transform", isActive && "scale-105", 'accentIcon' in item && item.accentIcon && "text-brand-gold")} />
+                <span className={cn(
+                  "relative z-10 transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
+                  isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
+                )}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
 
           <div className="pt-2 pb-2">
             <div className={cn("h-[1px] mb-4 mx-2", isDark ? "bg-white/10" : "bg-gray-200")} />
@@ -518,62 +393,44 @@ export function SuperAdminDashboard({
             </p>
           </div>
 
-          <button
-            onClick={() => setActiveTab('demo-warehouse')}
-            title="Inventario Bodega"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'demo-warehouse' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : (isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-700 hover:text-brand-blue-dark hover:bg-gray-100")
-            )}
-          >
-            <Package size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              Inventario Bodega
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('demo-pharmacy')}
-            title="App Farmacia"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'demo-pharmacy' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : (isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-700 hover:text-brand-blue-dark hover:bg-gray-100")
-            )}
-          >
-            <Activity size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              App Farmacia
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('demo-restaurant')}
-            title="App Restaurante"
-            className={cn(
-              "w-full flex items-center rounded-xl text-sm font-bold transition-all duration-300 text-left px-3 py-2.5 gap-3.5 relative",
-              activeTab === 'demo-restaurant' 
-                ? (isDark ? "bg-brand-gold/10 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark")
-                : (isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-700 hover:text-brand-blue-dark hover:bg-gray-100")
-            )}
-          >
-            <Utensils size={20} className="shrink-0" />
-            <span className={cn(
-              "transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
-              isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
-            )}>
-              App Restaurante
-            </span>
-          </button>
+          {([
+            { id: 'demo-warehouse', label: 'Inventario Bodega', title: 'Inventario Bodega', icon: Package },
+            { id: 'demo-pharmacy', label: 'App Farmacia', title: 'App Farmacia', icon: Activity },
+            { id: 'demo-restaurant', label: 'App Restaurante', title: 'App Restaurante', icon: Utensils },
+          ] as const).map(item => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                title={item.title}
+                className={cn(
+                  "w-full flex items-center rounded-xl text-sm font-bold transition-colors duration-200 text-left px-3 py-2.5 gap-3.5 relative cursor-pointer",
+                  isActive
+                    ? (isDark ? "text-brand-gold" : "text-brand-blue-dark")
+                    : (isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-700 hover:text-brand-blue-dark hover:bg-gray-100")
+                )}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="superadmin-active-tab"
+                    aria-hidden="true"
+                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-xl bg-brand-gold/10"
+                  />
+                )}
+                <Icon size={20} className={cn("relative z-10 shrink-0 transition-transform", isActive && "scale-105")} />
+                <span className={cn(
+                  "relative z-10 transition-all duration-300 ease-in-out whitespace-nowrap overflow-hidden text-ellipsis flex-1 origin-left",
+                  isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[200px] scale-100 translate-x-0"
+                )}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
         </nav>
 
         <div className="p-4 border-t border-white/5 shrink-0">
@@ -667,7 +524,13 @@ export function SuperAdminDashboard({
           </div>
         </header>
 
-        <div className="p-8 max-w-6xl mx-auto space-y-8">
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 12, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1, transitionEnd: { transform: 'none' } }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          className="p-8 max-w-6xl mx-auto space-y-8"
+        >
           
           {/* OVERVIEW TAB */}
           {activeTab === 'overview' && (
@@ -4961,7 +4824,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
             </div>
           )}
 
-        </div>
+        </motion.div>
       </main>
 
       {/* Plan form modal */}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { motion } from 'motion/react';
 import { Order, Table as TableType, Product, Tenant, StoreSettings, KitchenArea } from '../types';
 import { Clock, CheckCircle, Filter, BellRing, Settings, LayoutGrid, LayoutPanelLeft, ListPlus, AlignJustify, Search, Layers } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -161,24 +162,46 @@ export function KitchenView({ orders, tables, isDark, onUpdateOrderStatus, curre
         </h2>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <div className={cn("flex items-center p-1 rounded-xl shadow-sm border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}>
-            <button
-              onClick={() => setViewMode('normal')}
-              className={cn("px-4 py-2 text-sm font-bold rounded-lg flex items-center gap-2 transition-all", viewMode === 'normal' ? (isDark ? "bg-white/15 text-white" : "bg-gray-100 text-brand-blue-dark") : (isDark ? "text-slate-300 hover:text-white hover:bg-white/10" : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"))}
-            >
-              <LayoutGrid size={16} /> Normal
-            </button>
-            <button
-              onClick={() => setViewMode('compact')}
-              className={cn("px-4 py-2 text-sm font-bold rounded-lg flex items-center gap-2 transition-all", viewMode === 'compact' ? (isDark ? "bg-white/15 text-white" : "bg-gray-100 text-brand-blue-dark") : (isDark ? "text-slate-300 hover:text-white hover:bg-white/10" : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"))}
-            >
-              <AlignJustify size={16} /> Compacta
-            </button>
-            <button
-              onClick={() => setViewMode('summary')}
-              className={cn("px-4 py-2 text-sm font-bold rounded-lg flex items-center gap-2 transition-all", viewMode === 'summary' ? (isDark ? "bg-brand-gold text-brand-blue-dark" : "bg-brand-blue-dark text-white shadow-md") : (isDark ? "text-slate-300 hover:text-white hover:bg-white/10" : "text-slate-700 hover:text-slate-950 hover:bg-slate-100"))}
-            >
-              <Layers size={16} /> Resumen
-            </button>
+            {(
+              [
+                { id: 'normal', label: 'Normal', icon: LayoutGrid, summary: false },
+                { id: 'compact', label: 'Compacta', icon: AlignJustify, summary: false },
+                { id: 'summary', label: 'Resumen', icon: Layers, summary: true },
+              ] as const
+            ).map(mode => {
+              const Icon = mode.icon;
+              const isActive = viewMode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setViewMode(mode.id)}
+                  className={cn(
+                    "relative px-4 py-2 text-sm font-bold rounded-lg flex items-center gap-2 transition-colors cursor-pointer",
+                    isActive
+                      ? (mode.summary ? (isDark ? "text-on-accent" : "text-white") : (isDark ? "text-white" : "text-brand-blue-dark"))
+                      : (isDark ? "text-slate-300 hover:text-white hover:bg-white/10" : "text-slate-700 hover:text-slate-950 hover:bg-slate-100")
+                  )}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="kitchen-active-view"
+                      aria-hidden="true"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      className={cn(
+                        "absolute inset-0 rounded-lg shadow-sm",
+                        mode.summary
+                          ? (isDark ? "bg-brand-gold" : "bg-brand-blue-dark shadow-md")
+                          : (isDark ? "bg-white/15" : "bg-gray-100")
+                      )}
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-2">
+                    <Icon size={16} /> {mode.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <div className={cn("h-8 w-px mx-1", isDark ? "bg-white/10" : "bg-gray-300")} />
@@ -214,12 +237,18 @@ export function KitchenView({ orders, tables, isDark, onUpdateOrderStatus, curre
         </div>
       </div>
       
-      <div className={cn(
-        "flex-1 overflow-y-auto custom-scrollbar pr-2 pb-6 grid gap-6 items-start",
-        viewMode === 'summary' 
-          ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
-          : (viewMode === 'compact' ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4")
-      )}>
+      <motion.div
+        key={`${viewMode}-${selectedArea || 'all'}`}
+        initial={{ opacity: 0, y: 12, scale: 0.99 }}
+        animate={{ opacity: 1, y: 0, scale: 1, transitionEnd: { transform: 'none' } }}
+        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        className={cn(
+          "flex-1 overflow-y-auto custom-scrollbar pr-2 pb-6 grid gap-6 items-start",
+          viewMode === 'summary' 
+            ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+            : (viewMode === 'compact' ? "grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4")
+        )}
+      >
         {viewMode === 'summary' ? (
           groupedItems.map((group, idx) => {
             const minElapsed = Math.floor((now - new Date(group.oldestTime).getTime()) / 60000);
@@ -342,7 +371,7 @@ export function KitchenView({ orders, tables, isDark, onUpdateOrderStatus, curre
              <p className="text-2xl font-black uppercase tracking-widest text-center">No hay comandas activas</p>
           </div>
         )}
-      </div>
+      </motion.div>
 
       {isConfigOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

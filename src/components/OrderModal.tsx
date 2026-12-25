@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { motion } from 'motion/react';
 import { Table, Product, Category, Order, OrderItem, UserProfile, OrderItemModifier, StoreSettings, Customer, TakeawayServiceMode, CompanyAgreement } from '../types';
 import { X, Search, Plus, Minus, Send, Tag, CreditCard, Edit2, Sliders, Sparkles, Smartphone, Monitor, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, User, Printer, Truck, Package, Zap, Clock, MapPin, Phone, Briefcase, Eye, MessageSquareText, Check } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -795,36 +796,57 @@ export function OrderModal({
                   style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                 >
                   <button
+                    type="button"
                     onClick={(e) => {
                       if (isDraggingRef.current && Math.abs((e.pageX - (categoriesScrollRef.current?.offsetLeft || 0)) - startXRef.current) > 5) return;
                       setSelectedCategory('all');
                     }}
                     className={cn(
-                      "snap-start shrink-0 px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-colors",
+                      "relative snap-start shrink-0 px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-colors cursor-pointer",
                       selectedCategory === 'all' 
-                        ? "bg-brand-gold text-brand-blue-dark" 
+                        ? "text-on-accent" 
                         : (isDark ? "bg-white/5 text-gray-300 hover:bg-white/10" : "bg-gray-100 text-gray-600 hover:bg-gray-200")
                     )}
                   >
-                    Todo
+                    {selectedCategory === 'all' && (
+                      <motion.span
+                        layoutId="order-active-category"
+                        aria-hidden="true"
+                        transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                        className="absolute inset-0 rounded-full bg-brand-gold shadow-sm"
+                      />
+                    )}
+                    <span className="relative z-10">Todo</span>
                   </button>
-                  {categories.map(cat => (
-                    <button
-                      key={cat.id}
-                      onClick={(e) => {
-                        if (isDraggingRef.current && Math.abs((e.pageX - (categoriesScrollRef.current?.offsetLeft || 0)) - startXRef.current) > 5) return;
-                        setSelectedCategory(cat.id);
-                      }}
-                      className={cn(
-                        "snap-start shrink-0 px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-colors",
-                        selectedCategory === cat.id 
-                          ? "bg-brand-gold text-brand-blue-dark" 
-                          : (isDark ? "bg-white/5 text-gray-300 hover:bg-white/10" : "bg-gray-100 text-gray-600 hover:bg-gray-200")
-                      )}
-                    >
-                      {cat.name}
-                    </button>
-                  ))}
+                  {categories.map(cat => {
+                    const isSelected = selectedCategory === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={(e) => {
+                          if (isDraggingRef.current && Math.abs((e.pageX - (categoriesScrollRef.current?.offsetLeft || 0)) - startXRef.current) > 5) return;
+                          setSelectedCategory(cat.id);
+                        }}
+                        className={cn(
+                          "relative snap-start shrink-0 px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-colors cursor-pointer",
+                          isSelected 
+                            ? "text-on-accent" 
+                            : (isDark ? "bg-white/5 text-gray-300 hover:bg-white/10" : "bg-gray-100 text-gray-600 hover:bg-gray-200")
+                        )}
+                      >
+                        {isSelected && (
+                          <motion.span
+                            layoutId="order-active-category"
+                            aria-hidden="true"
+                            transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                            className="absolute inset-0 rounded-full bg-brand-gold shadow-sm"
+                          />
+                        )}
+                        <span className="relative z-10">{cat.name}</span>
+                      </button>
+                    );
+                  })}
                 </div>
                 {showRightScroll && (
                   <button
@@ -842,7 +864,13 @@ export function OrderModal({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto p-2 sm:p-4">
-            <div className="grid gap-2 sm:gap-4 grid-cols-[repeat(auto-fill,minmax(140px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
+            <motion.div
+              key={selectedCategory}
+              initial={{ opacity: 0, y: 8, scale: 0.992 }}
+              animate={{ opacity: 1, y: 0, scale: 1, transitionEnd: { transform: 'none' } }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="grid gap-2 sm:gap-4 grid-cols-[repeat(auto-fill,minmax(140px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]"
+            >
               {filteredProducts.map(product => {
                 let availableQty = 0;
                 if (product.isFixedStock) {
@@ -923,7 +951,7 @@ export function OrderModal({
                   No hay productos en esta categoría.
                 </div>
               )}
-            </div>
+            </motion.div>
           </div>
           
           {/* Mobile bottom sticky bar */}

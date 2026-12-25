@@ -141,30 +141,44 @@ export function TablesView({
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           <div className={cn("flex rounded-xl p-1 border", isDark ? "bg-white/5 border-white/10" : "bg-gray-100 border-gray-200")}>
-            <button
-              onClick={() => setViewMode('grid')}
-              className={cn(
-                "p-2 rounded-lg transition-colors flex items-center gap-2",
-                viewMode === 'grid'
-                  ? (isDark ? "bg-brand-blue-dark text-white shadow-sm" : "bg-white text-slate-900 shadow-sm")
-                  : (isDark ? "text-slate-300 hover:text-white" : "text-slate-700 hover:text-slate-950")
-              )}
-              title="Vista Cuadrícula"
-            >
-              <Grid size={16} /> <span className="text-xs font-bold hidden sm:inline">Cuadrícula</span>
-            </button>
-            <button
-              onClick={() => setViewMode('floor')}
-              className={cn(
-                "p-2 rounded-lg transition-colors flex items-center gap-2",
-                viewMode === 'floor'
-                  ? (isDark ? "bg-brand-blue-dark text-white shadow-sm" : "bg-white text-slate-900 shadow-sm")
-                  : (isDark ? "text-slate-300 hover:text-white" : "text-slate-700 hover:text-slate-950")
-              )}
-              title="Plano Visual"
-            >
-              <MapIcon size={16} /> <span className="text-xs font-bold hidden sm:inline">Plano</span>
-            </button>
+            {(
+              [
+                { id: 'grid', label: 'Cuadrícula', title: 'Vista Cuadrícula', icon: Grid },
+                { id: 'floor', label: 'Plano', title: 'Plano Visual', icon: MapIcon },
+              ] as const
+            ).map(mode => {
+              const Icon = mode.icon;
+              const isActive = viewMode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setViewMode(mode.id)}
+                  className={cn(
+                    "relative p-2 rounded-lg transition-colors flex items-center gap-2 cursor-pointer",
+                    isActive
+                      ? (isDark ? "text-white" : "text-slate-900")
+                      : (isDark ? "text-slate-300 hover:text-white" : "text-slate-700 hover:text-slate-950")
+                  )}
+                  title={mode.title}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="tables-active-view"
+                      aria-hidden="true"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      className={cn(
+                        "absolute inset-0 rounded-lg shadow-sm",
+                        isDark ? "bg-brand-blue-dark" : "bg-white"
+                      )}
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-2">
+                    <Icon size={16} /> <span className="text-xs font-bold hidden sm:inline">{mode.label}</span>
+                  </span>
+                </button>
+              );
+            })}
             {onMergeAndPay && (
               <button
                 onClick={() => {
@@ -217,26 +231,40 @@ export function TablesView({
       )}>
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <span className={cn("text-xs font-black uppercase tracking-wider mr-2", isDark ? "text-slate-300" : "text-slate-600")}>Sectores del Local:</span>
-          {activeAreas.map((area) => (
-            <button
-              key={area.id}
-              onClick={() => setSelectedAreaId(area.id)}
-              className={cn(
-                "px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-1.5",
-                selectedAreaId === area.id
-                  ? "bg-brand-gold text-brand-blue-dark shadow-md"
-                  : (isDark ? "bg-white/10 text-slate-200 hover:bg-white/15" : "bg-gray-100 text-gray-800 hover:bg-gray-200")
-              )}
-            >
-              {area.name}
-              <span className={cn(
-                "ml-1 px-1.5 py-0.5 text-[10px] rounded-full font-mono",
-                selectedAreaId === area.id ? "bg-brand-blue-dark/15 text-brand-blue-dark" : (isDark ? "bg-white/15 text-slate-200" : "bg-black/10 text-slate-800")
-              )}>
-                {tables.filter(t => !t.isTakeaway && (t.areaId === area.id || (!t.areaId && area.id === 'default'))).length}
-              </span>
-            </button>
-          ))}
+          {activeAreas.map((area) => {
+            const isSelected = selectedAreaId === area.id;
+            return (
+              <button
+                key={area.id}
+                type="button"
+                onClick={() => setSelectedAreaId(area.id)}
+                className={cn(
+                  "relative px-4 py-2 rounded-xl text-xs font-black transition-colors flex items-center gap-1.5 cursor-pointer",
+                  isSelected
+                    ? "text-on-accent"
+                    : (isDark ? "bg-white/10 text-slate-200 hover:bg-white/15" : "bg-gray-100 text-gray-800 hover:bg-gray-200")
+                )}
+              >
+                {isSelected && (
+                  <motion.span
+                    layoutId="tables-active-area"
+                    aria-hidden="true"
+                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-xl bg-brand-gold shadow-md"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-1.5">
+                  <span>{area.name}</span>
+                  <span className={cn(
+                    "ml-1 px-1.5 py-0.5 text-[10px] rounded-full font-mono",
+                    isSelected ? "bg-black/15 text-on-accent" : (isDark ? "bg-white/15 text-slate-200" : "bg-black/10 text-slate-800")
+                  )}>
+                    {tables.filter(t => !t.isTakeaway && (t.areaId === area.id || (!t.areaId && area.id === 'default'))).length}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
         
         {canEditLayout && (
@@ -253,6 +281,12 @@ export function TablesView({
         )}
       </div>
 
+      <motion.div
+        key={`${viewMode}-${selectedAreaId}`}
+        initial={{ opacity: 0, y: 12, scale: 0.99 }}
+        animate={{ opacity: 1, y: 0, scale: 1, transitionEnd: { transform: 'none' } }}
+        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+      >
       {viewMode === 'grid' ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
           {tables.filter(t => !t.isTakeaway && (t.areaId === selectedAreaId || (!t.areaId && selectedAreaId === 'default'))).map(table => {
@@ -442,6 +476,7 @@ export function TablesView({
           )}
         </div>
       )}
+      </motion.div>
 
       {/* Mostrador / Barra (Para Llevar) Section */}
       {!hideTakeaway && (

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { motion } from 'motion/react';
 import {
   Table as TableIcon,
   Plus,
@@ -1571,51 +1572,47 @@ export function ManagerCashCloseSheet({
                 isDark ? 'bg-slate-900/90 border-slate-700' : 'bg-black/15 border-white/20'
               )}
             >
-              <button
-                type="button"
-                onClick={() => handleChangeViewMode('rows')}
-                className={cn(
-                  'px-2.5 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                  viewMode === 'rows'
-                    ? isDark
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-white text-emerald-900 shadow-xs'
-                    : 'text-white/85 hover:text-white'
-                )}
-              >
-                <Rows size={13} />
-                <span>Filas</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChangeViewMode('columns')}
-                className={cn(
-                  'px-2.5 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                  viewMode === 'columns'
-                    ? isDark
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-white text-emerald-900 shadow-xs'
-                    : 'text-white/85 hover:text-white'
-                )}
-              >
-                <Columns size={13} />
-                <span>Columnas</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChangeViewMode('multi_day')}
-                className={cn(
-                  'px-2.5 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                  viewMode === 'multi_day'
-                    ? isDark
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-white text-emerald-900 shadow-xs'
-                    : 'text-white/85 hover:text-white'
-                )}
-              >
-                <Layers size={13} />
-                <span>Libro Multi-Días</span>
-              </button>
+              {(
+                [
+                  { id: 'rows', label: 'Filas', icon: Rows },
+                  { id: 'columns', label: 'Columnas', icon: Columns },
+                  { id: 'multi_day', label: 'Libro Multi-Días', icon: Layers },
+                ] as const
+              ).map(mode => {
+                const Icon = mode.icon;
+                const isActive = viewMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => handleChangeViewMode(mode.id)}
+                    className={cn(
+                      'relative px-2.5 py-1.5 rounded-md font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                      isActive
+                        ? isDark
+                          ? 'text-white'
+                          : 'text-emerald-900'
+                        : 'text-white/85 hover:text-white'
+                    )}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="cash-sheet-active-view"
+                        aria-hidden="true"
+                        transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                        className={cn(
+                          'absolute inset-0 rounded-md',
+                          isDark ? 'bg-emerald-600' : 'bg-white shadow-xs'
+                        )}
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-1.5">
+                      <Icon size={13} />
+                      <span>{mode.label}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             {viewMode !== 'multi_day' && canEditCurrentSheet && (
@@ -2141,6 +2138,12 @@ export function ManagerCashCloseSheet({
         {/* ================================================================= */}
         {/* MAIN VIEWPORT: MULTI-DAY EXCEL LEDGER OR SINGLE-DAY SHEETS        */}
         {/* ================================================================= */}
+        <motion.div
+          key={viewMode}
+          initial={{ opacity: 0, y: 10, scale: 0.995 }}
+          animate={{ opacity: 1, y: 0, scale: 1, transitionEnd: { transform: 'none' } }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        >
         {viewMode === 'multi_day' ? (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
@@ -3774,6 +3777,7 @@ export function ManagerCashCloseSheet({
             )}
           </div>
         )}
+        </motion.div>
 
         {/* Bottom Excel Workbook Sheet Tabs Bar */}
         <div
