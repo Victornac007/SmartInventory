@@ -3892,18 +3892,19 @@ export default function App() {
                   x: tabDirection === 1 ? 24 : tabDirection === -1 ? -24 : 0,
                   y: tabDirection === 0 ? 10 : 0,
                   scale: 0.988,
-                  filter: 'blur(3px)',
                 }}
                 animate={{
                   opacity: 1,
                   x: 0,
                   y: 0,
                   scale: 1,
-                  filter: 'blur(0px)',
+                  transitionEnd: {
+                    transform: 'none',
+                  },
                 }}
                 transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                 className={cn(
-                  "w-full will-change-transform",
+                  "w-full",
                   (activeModule === 'pos' || activeModule === 'kitchen') && "h-full"
                 )}
               >

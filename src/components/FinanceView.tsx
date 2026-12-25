@@ -274,7 +274,7 @@ export function FinanceView({
     <motion.div 
       key="finances"
       initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
+      animate={{ opacity: 1, scale: 1, transitionEnd: { transform: 'none' } }}
       exit={{ opacity: 0, scale: 0.98 }}
       className="space-y-6"
     >
@@ -391,7 +391,7 @@ export function FinanceView({
       <motion.div
         key={activeTab}
         initial={{ opacity: 0, y: 12, scale: 0.99 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
+        animate={{ opacity: 1, y: 0, scale: 1, transitionEnd: { transform: 'none' } }}
         transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
       >
       {activeTab === 'customers' && (

@@ -4302,7 +4302,7 @@ Siga participando del módulo DTE.
 
                       {/* Product Modifiers Modal Overlay Popup */}
                       {isModifierModalOpen && selectedMenuProduct && (
-                        <div className="fixed inset-0 min-h-screen bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in duration-200" id="modifier-modal-overlay">
+                        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 animate-in fade-in duration-200" id="modifier-modal-overlay">
                           <div className="bg-white dark:bg-[#0d121e] border border-gray-200 dark:border-white/10 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-150" id="modifier-modal-card">
                             
                             {/* Modal Header */}
