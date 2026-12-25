@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Plus, Minus, Check, MessageSquare, AlertCircle } from 'lucide-react';
+import { X, Plus, Minus, Check, MessageSquare, AlertCircle, Scale } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { OrderItemModifier, Product } from '../types';
-import { QUICK_ORDER_NOTES } from '../lib/posCartHelpers';
+import { QUICK_ORDER_NOTES, isWeightProduct, roundWeightKg, formatSaleQuantity } from '../lib/posCartHelpers';
 import { cn } from '../lib/utils';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
@@ -34,31 +34,59 @@ export function PosItemOptionsModal({
   onConfirm,
 }: PosItemOptionsModalProps) {
   const [quantity, setQuantity] = useState(initialQuantity);
+  const [weightUnit, setWeightUnit] = useState<'g' | 'kg'>('g');
+  const [weightInput, setWeightInput] = useState('');
   const [selectedMods, setSelectedMods] = useState<OrderItemModifier[]>(initialModifiers);
   const [notes, setNotes] = useState(initialNotes);
   const [validationError, setValidationError] = useState('');
+  const byWeight = isWeightProduct(product);
   useModalAccessibility(isOpen, onClose);
 
   useEffect(() => {
     if (isOpen && product) {
-      setQuantity(initialQuantity);
+      const productByWeight = isWeightProduct(product);
+      if (productByWeight) {
+        const initKg = mode === 'edit' && initialQuantity > 0 ? roundWeightKg(initialQuantity) : 0.25;
+        setQuantity(initKg);
+        if (initKg < 1) {
+          setWeightUnit('g');
+          setWeightInput(String(Math.round(initKg * 1000)));
+        } else {
+          setWeightUnit('kg');
+          setWeightInput(String(initKg));
+        }
+      } else {
+        setQuantity(initialQuantity);
+        setWeightInput('');
+      }
       setSelectedMods(initialModifiers || []);
       setNotes(initialNotes || '');
       setValidationError('');
     }
-  }, [isOpen, product, initialQuantity, initialModifiers, initialNotes]);
+  }, [isOpen, product, mode, initialQuantity, initialModifiers, initialNotes]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  const applyWeightValue = (raw: string, unit: 'g' | 'kg') => {
+    setWeightInput(raw);
+    setValidationError('');
+    const normalized = raw.replace(',', '.');
+    const num = parseFloat(normalized);
+    if (!Number.isFinite(num) || num <= 0) {
+      setQuantity(0);
+      return;
+    }
+    const kg = unit === 'g' ? num / 1000 : num;
+    setQuantity(roundWeightKg(kg));
+  };
+
+  const switchWeightUnit = (nextUnit: 'g' | 'kg') => {
+    if (nextUnit === weightUnit) return;
+    setWeightUnit(nextUnit);
+    if (quantity > 0) {
+      setWeightInput(nextUnit === 'g' ? String(Math.round(quantity * 1000)) : String(roundWeightKg(quantity)));
+    } else {
+      setWeightInput('');
+    }
+  };
 
   const groups = useMemo(
     () => (product?.modifierGroups || []).filter(g => g.options && g.options.length > 0),
@@ -116,6 +144,19 @@ export function PosItemOptionsModal({
       setValidationError(`Selecciona al menos una opción en "${missingRequiredGroup.name}".`);
       return;
     }
+    if (byWeight) {
+      const kg = roundWeightKg(quantity);
+      if (kg <= 0) {
+        setValidationError('Ingresa un peso mayor a 0.');
+        return;
+      }
+      onConfirm({
+        quantity: kg,
+        modifiers: selectedMods,
+        notes: notes.trim(),
+      });
+      return;
+    }
     onConfirm({
       quantity: Math.max(1, quantity),
       modifiers: selectedMods,
@@ -154,11 +195,13 @@ export function PosItemOptionsModal({
             <div className={cn('shrink-0 px-5 py-4 border-b flex items-start justify-between gap-3', isDark ? 'border-white/10 bg-brand-blue-dark/40' : 'border-slate-100 bg-slate-50')}>
               <div className="min-w-0">
                 <p className={cn('text-[11px] font-bold uppercase tracking-wider mb-0.5', isDark ? 'text-brand-gold' : 'text-amber-700')}>
-                  {mode === 'edit' ? 'Editar producto en boleta' : 'Elegir variantes y nota'}
+                  {byWeight
+                    ? (mode === 'edit' ? 'Editar peso en boleta' : 'Ingresar peso o gramos')
+                    : (mode === 'edit' ? 'Editar producto en boleta' : 'Elegir variantes y nota')}
                 </p>
                 <h3 id="pos-item-options-title" className="font-display font-bold text-lg leading-tight break-words">{product.name}</h3>
                 <p className={cn('text-xs font-mono tabular-nums mt-0.5', isDark ? 'text-slate-300' : 'text-slate-600')}>
-                  Base: ${fmt(product.price || 0)}
+                  {byWeight ? `Precio por kg: $${fmt(product.price || 0)}/kg` : `Base: $${fmt(product.price || 0)}`}
                 </p>
               </div>
               <button
@@ -173,6 +216,95 @@ export function PosItemOptionsModal({
 
             {/* Scrollable Body */}
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5 space-y-5">
+              {byWeight && (
+                <div className={cn('p-4 rounded-2xl border space-y-3', isDark ? 'bg-brand-gold/10 border-brand-gold/30' : 'bg-amber-50 border-amber-200')}>
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="pos-weight-input" className="font-bold text-sm flex items-center gap-2">
+                      <Scale size={16} className="text-brand-gold" aria-hidden="true" />
+                      Peso a vender
+                    </label>
+                    <div className={cn('inline-flex p-0.5 rounded-xl border', isDark ? 'bg-black/30 border-white/15' : 'bg-white border-slate-200')}>
+                      <button
+                        type="button"
+                        onClick={() => switchWeightUnit('g')}
+                        className={cn(
+                          'px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer',
+                          weightUnit === 'g' ? 'bg-brand-gold text-brand-blue-dark' : (isDark ? 'text-slate-300' : 'text-slate-600')
+                        )}
+                      >
+                        Gramos (g)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => switchWeightUnit('kg')}
+                        className={cn(
+                          'px-3 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer',
+                          weightUnit === 'kg' ? 'bg-brand-gold text-brand-blue-dark' : (isDark ? 'text-slate-300' : 'text-slate-600')
+                        )}
+                      >
+                        Kilos (kg)
+                      </button>
+                    </div>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="pos-weight-input"
+                      type="text"
+                      inputMode="decimal"
+                      autoFocus
+                      value={weightInput}
+                      onChange={e => applyWeightValue(e.target.value, weightUnit)}
+                      placeholder={weightUnit === 'g' ? 'Ej: 250' : 'Ej: 1.5'}
+                      className={cn(
+                        'w-full px-4 py-3 pr-14 rounded-xl border text-2xl font-mono font-black tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-gold/60',
+                        isDark ? 'bg-black/30 border-white/20 text-white' : 'bg-white border-slate-300 text-slate-900'
+                      )}
+                    />
+                    <span className={cn('absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold uppercase pointer-events-none', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                      {weightUnit}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: '100 g', kg: 0.1 },
+                      { label: '250 g', kg: 0.25 },
+                      { label: '500 g', kg: 0.5 },
+                      { label: '750 g', kg: 0.75 },
+                      { label: '1 kg', kg: 1 },
+                      { label: '2 kg', kg: 2 },
+                    ].map(preset => {
+                      const active = Math.abs(quantity - preset.kg) < 0.0005;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            setQuantity(preset.kg);
+                            setValidationError('');
+                            if (preset.kg < 1) {
+                              setWeightUnit('g');
+                              setWeightInput(String(Math.round(preset.kg * 1000)));
+                            } else {
+                              setWeightUnit('kg');
+                              setWeightInput(String(preset.kg));
+                            }
+                          }}
+                          className={cn(
+                            'px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer min-h-[36px]',
+                            active
+                              ? 'bg-brand-gold text-brand-blue-dark border-brand-gold'
+                              : isDark
+                                ? 'bg-white/5 border-white/15 text-slate-200 hover:bg-white/10'
+                                : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+                          )}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               {groups.map(group => {
                 const satisfied = selectedMods.some(m => m.groupName === group.name);
                 return (
@@ -298,32 +430,39 @@ export function PosItemOptionsModal({
 
             {/* Pinned Footer */}
             <div className={cn('shrink-0 px-5 py-4 border-t flex items-center gap-3', isDark ? 'border-white/10 bg-brand-blue-dark/50' : 'border-slate-200 bg-white')}>
-              <div className={cn('flex items-center rounded-xl border p-1 shrink-0', isDark ? 'bg-white/5 border-white/10' : 'bg-slate-100 border-slate-200')}>
-                <button
-                  type="button"
-                  aria-label="Reducir cantidad"
-                  onClick={() => setQuantity(q => Math.max(1, q - 1))}
-                  className={cn('w-9 h-9 rounded-lg flex items-center justify-center font-bold cursor-pointer', isDark ? 'hover:bg-white/10' : 'hover:bg-white')}
-                >
-                  <Minus size={16} />
-                </button>
-                <span className="w-9 text-center font-bold font-mono tabular-nums text-sm">{quantity}</span>
-                <button
-                  type="button"
-                  aria-label="Aumentar cantidad"
-                  onClick={() => setQuantity(q => q + 1)}
-                  className={cn('w-9 h-9 rounded-lg flex items-center justify-center font-bold cursor-pointer', isDark ? 'hover:bg-white/10' : 'hover:bg-white')}
-                >
-                  <Plus size={16} />
-                </button>
-              </div>
+              {byWeight ? (
+                <div className={cn('px-3 py-2 rounded-xl border shrink-0 text-center min-w-[78px]', isDark ? 'bg-white/5 border-white/10' : 'bg-slate-100 border-slate-200')}>
+                  <p className={cn('text-[11px] uppercase font-bold leading-none mb-0.5', isDark ? 'text-slate-300' : 'text-slate-600')}>Peso</p>
+                  <p className="font-mono font-black text-sm tabular-nums leading-tight">{quantity > 0 ? formatSaleQuantity(quantity, true) : '—'}</p>
+                </div>
+              ) : (
+                <div className={cn('flex items-center rounded-xl border p-1 shrink-0', isDark ? 'bg-white/5 border-white/10' : 'bg-slate-100 border-slate-200')}>
+                  <button
+                    type="button"
+                    aria-label="Reducir cantidad"
+                    onClick={() => setQuantity(q => Math.max(1, q - 1))}
+                    className={cn('w-9 h-9 rounded-lg flex items-center justify-center font-bold cursor-pointer', isDark ? 'hover:bg-white/10' : 'hover:bg-white')}
+                  >
+                    <Minus size={16} />
+                  </button>
+                  <span className="w-9 text-center font-bold font-mono tabular-nums text-sm">{quantity}</span>
+                  <button
+                    type="button"
+                    aria-label="Aumentar cantidad"
+                    onClick={() => setQuantity(q => q + 1)}
+                    className={cn('w-9 h-9 rounded-lg flex items-center justify-center font-bold cursor-pointer', isDark ? 'hover:bg-white/10' : 'hover:bg-white')}
+                  >
+                    <Plus size={16} />
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={handleConfirm}
-                className="flex-1 py-3 px-4 rounded-xl bg-brand-gold text-brand-blue-dark font-bold text-sm shadow-lg hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer flex items-center justify-between gap-2"
+                className="flex-1 py-3 px-4 rounded-xl bg-brand-gold text-brand-blue-dark font-bold text-sm shadow-lg hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer flex items-center justify-between gap-2 min-h-[44px]"
               >
                 <span>{mode === 'edit' ? 'Guardar cambios' : 'Agregar a boleta'}</span>
-                <span className="font-mono tabular-nums font-black">${fmt(unitPrice * quantity)}</span>
+                <span className="font-mono tabular-nums font-black">${fmt(Math.round(unitPrice * quantity))}</span>
               </button>
             </div>
           </motion.div>

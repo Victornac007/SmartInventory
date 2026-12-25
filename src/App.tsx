@@ -68,7 +68,8 @@ import {
   MonitorPlay,
   Send,
   MessageSquare,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Scale
 } from 'lucide-react';
 const LandingPage = lazy(() => import('./components/LandingPage').then(m => ({ default: m.LandingPage })));
 import { 
@@ -105,9 +106,11 @@ import {
   cartItemsToOrderItems,
   countUnsentCartUnits,
   formatElapsedSince,
+  formatSaleQuantity,
   getCartItemKey,
   getCartItemUnitPrice,
   getModifiersSignature,
+  isWeightProduct,
   mergeCartItem,
   orderItemsToCartItems,
   productHasVariants,
@@ -502,12 +505,12 @@ export default function App() {
   );
 
   const handlePosProductSelect = useCallback((product: Product, forceOptions = false) => {
-    if (forceOptions || productHasVariants(product)) {
+    if (forceOptions || productHasVariants(product) || isWeightProduct(product)) {
       setPosOptionsModal({
         isOpen: true,
         product,
         mode: 'add',
-        initialQuantity: 1,
+        initialQuantity: isWeightProduct(product) ? 0.25 : 1,
         initialModifiers: [],
         initialNotes: '',
       });
@@ -809,10 +812,12 @@ export default function App() {
       const itemsToPrint = payload.items && payload.items.length > 0 ? payload.items : order.items;
       const mappedItems = itemsToPrint.map((item: any) => {
         const modsPrice = item.modifiers?.reduce((s: number, m: any) => s + (m.priceModifier || 0), 0) || 0;
+        const catalogProd = products.find(p => p.id === item.productId);
         return {
           quantity: item.quantity,
           name: item.name,
           unitPrice: (item.price || 0) + modsPrice,
+          saleByWeight: Boolean(item.saleByWeight ?? catalogProd?.saleByWeight),
           modifiers: item.modifiers,
           notes: item.notes,
         };
@@ -1383,6 +1388,7 @@ export default function App() {
   const [modalPrice, setModalPrice] = useState<number>(0);
   const [selectedRecipeItems, setSelectedRecipeItems] = useState<RecipeItem[]>([]);
   const [modalDestType, setModalDestType] = useState<string>('insumo');
+  const [modalSaleByWeight, setModalSaleByWeight] = useState(false);
   const [showNewCategoryInput, setShowNewCategoryInput] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
 
@@ -1392,6 +1398,7 @@ export default function App() {
       setModalPrice(editingProduct?.price || 0);
       setSelectedRecipeItems(editingProduct?.recipe || []);
       setModalDestType(editingProduct?.type || 'insumo');
+      setModalSaleByWeight(Boolean(editingProduct?.saleByWeight));
       setShowNewCategoryInput(false);
       setNewCategoryName('');
 
@@ -1649,7 +1656,8 @@ export default function App() {
         laboratory,
         presentation,
         routingArea,
-        routingArea2
+        routingArea2,
+        saleByWeight: modalSaleByWeight
       };
 
       const previousCost = editingProduct?.cost || 0;
@@ -2484,11 +2492,11 @@ export default function App() {
     },
     {
       id: 'printers',
-      label: 'Configuración de Impresoras',
+      label: 'Impresoras y Boletas',
       icon: <Printer size={20} />,
       mobileIcon: <Printer size={22} />,
       mobileLabel: 'Impresoras',
-      visible: currentTenant?.type === 'restaurant' && (isAdmin || canManageUsers || canViewKitchen) && isModuleEnabled('printers'),
+      visible: (currentTenant?.type === 'restaurant' || currentTenant?.type === 'generic' || !currentTenant?.type) && (isAdmin || canManageUsers || canViewKitchen) && isModuleEnabled('printers'),
     },
     {
       id: 'signage',
@@ -2563,7 +2571,7 @@ export default function App() {
                 {currentTenant?.name || 'SI360'}
               </h1>
               <p className={cn("text-[10px] uppercase tracking-widest font-semibold truncate", isDark ? "text-brand-gold" : "text-brand-gold")}>
-                {currentTenant?.type === 'restaurant' ? 'Restaurante' : currentTenant?.type === 'pharmacy' ? 'Farmacia' : 'Manager'}
+                {currentTenant?.type === 'restaurant' ? 'Restaurante' : currentTenant?.type === 'pharmacy' ? 'Farmacia' : 'Mini Market'}
               </p>
             </div>
           </div>
@@ -2734,7 +2742,7 @@ export default function App() {
                   <label className={cn("block text-xs font-bold mb-1 uppercase tracking-wider", isDark ? "text-gray-300" : "text-gray-600")}>Rubro / Tipo de Negocio</label>
                   <div className="grid grid-cols-1 gap-2">
                     {[
-                      { id: 'generic', label: 'Tienda / Comercio General', icon: '🏪' },
+                      { id: 'generic', label: 'Tienda / Mini Market', icon: '🏪' },
                       { id: 'pharmacy', label: 'Farmacia', icon: '⚕️' },
                       { id: 'restaurant', label: 'Restaurante / Comida', icon: '🍽️' },
                     ].map(t => (
@@ -3468,8 +3476,8 @@ export default function App() {
               <span className="hidden sm:inline">{isOffline ? 'Sin conexión' : 'En línea'}</span>
             </div>
 
-            {/* Printer Status Indicator for Restaurants */}
-            {currentTenant?.type === 'restaurant' && isModuleEnabled('printers') && (
+            {/* Printer Status Indicator for Restaurants & Mini Market */}
+            {(currentTenant?.type === 'restaurant' || currentTenant?.type === 'generic' || !currentTenant?.type) && isModuleEnabled('printers') && (
               <button 
                 type="button"
                 onClick={() => setShowPrinterSettings(true)}
@@ -4149,6 +4157,11 @@ export default function App() {
                                       <SlidersHorizontal size={11} /> Opciones
                                     </span>
                                   )}
+                                  {product.saleByWeight && (
+                                    <span className={cn("inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold shrink-0", isDark ? "bg-sky-500/20 text-sky-300" : "bg-sky-100 text-sky-800")}>
+                                      <Scale size={11} /> Peso
+                                    </span>
+                                  )}
                                   {product.requiresPrescription && (
                                     <span className={cn("inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold shrink-0", isDark ? "bg-rose-500/20 text-rose-300" : "bg-rose-100 text-rose-800")}>
                                       <ShieldAlert size={11} /> Receta
@@ -4163,10 +4176,11 @@ export default function App() {
                               <div className="flex items-end justify-between gap-2 pt-1">
                                 <p className="font-bold text-base sm:text-lg font-mono tabular-nums text-brand-gold leading-none">
                                   ${product.price?.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 }) || '0'}
+                                  {product.saleByWeight && <span className={cn("text-[11px] font-semibold ml-0.5", isDark ? "text-slate-300" : "text-slate-600")}>/kg</span>}
                                 </p>
                                 {catName && !product.imageUrl && (
                                   <span className={cn("text-[11px] font-mono tabular-nums shrink-0", lowStock ? (isDark ? "text-rose-300" : "text-rose-700") : (isDark ? "text-slate-400" : "text-slate-500"))}>
-                                    {product.currentStock} {product.unit || 'un'}
+                                    {product.currentStock} {product.saleByWeight ? 'kg' : (product.unit || 'un')}
                                   </span>
                                 )}
                               </div>
@@ -4276,7 +4290,7 @@ export default function App() {
                                )}
                              </div>
                              <p className={cn("text-xs font-mono tabular-nums mt-0.5", isDark ? "text-slate-400" : "text-slate-500")}>
-                               ${itemUnitPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })} c/u
+                               ${itemUnitPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}{item.product.saleByWeight ? '/kg' : ' c/u'}
                              </p>
                              {item.modifiers && item.modifiers.length > 0 && (
                                <div className={cn("mt-1 text-xs space-y-0.5", isDark ? "text-slate-300" : "text-slate-600")}>
@@ -4300,17 +4314,31 @@ export default function App() {
                                )}
                              >
                                <Edit2 size={11} />
-                               {productHasVariants(item.product) ? 'Variantes / nota' : (item.notes ? 'Editar nota' : 'Agregar nota')}
+                               {item.product.saleByWeight
+                                 ? 'Editar peso / nota'
+                                 : productHasVariants(item.product) ? 'Variantes / nota' : (item.notes ? 'Editar nota' : 'Agregar nota')}
                              </button>
                           </div>
                           <div className="flex flex-col items-end gap-1.5 shrink-0">
-                             <p className="font-bold text-sm min-w-[64px] text-right font-mono tabular-nums">${itemTotalPrice.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
+                             <p className="font-bold text-sm min-w-[64px] text-right font-mono tabular-nums">${Math.round(itemTotalPrice).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
                               <div className="flex items-center gap-1 font-sans">
-                                <div className={cn("flex items-center rounded-lg p-0.5 border", isDark ? "bg-[#162036] border-white/10" : "bg-slate-100 border-slate-200")}>
-                                  <button type="button" aria-label={`Reducir cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: Math.max(1, i.quantity - 1) } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/15 rounded-md transition-colors text-sm cursor-pointer">-</button>
-                                  <span className="w-6 text-center text-xs font-bold tabular-nums">{item.quantity}</span>
-                                  <button type="button" aria-label={`Aumentar cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: i.quantity + 1 } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/15 rounded-md transition-colors text-sm cursor-pointer">+</button>
-                                </div>
+                                {item.product.saleByWeight ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePosEditCartLine(item)}
+                                    aria-label={`Cambiar peso de ${item.product.name}`}
+                                    className={cn("inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border text-xs font-bold font-mono tabular-nums cursor-pointer", isDark ? "bg-[#162036] border-white/15 text-sky-300 hover:border-brand-gold" : "bg-sky-50 border-sky-200 text-sky-900 hover:border-amber-400")}
+                                  >
+                                    <Scale size={12} />
+                                    {formatSaleQuantity(item.quantity, true)}
+                                  </button>
+                                ) : (
+                                  <div className={cn("flex items-center rounded-lg p-0.5 border", isDark ? "bg-[#162036] border-white/10" : "bg-slate-100 border-slate-200")}>
+                                    <button type="button" aria-label={`Reducir cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: Math.max(1, i.quantity - 1) } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/15 rounded-md transition-colors text-sm cursor-pointer">-</button>
+                                    <span className="w-6 text-center text-xs font-bold tabular-nums">{item.quantity}</span>
+                                    <button type="button" aria-label={`Aumentar cantidad de ${item.product.name}`} onClick={() => setCart(prev => prev.map(i => getCartItemKey(i) === lineKey ? { ...i, quantity: i.quantity + 1 } : i))} className="w-7 h-7 flex items-center justify-center font-bold hover:bg-white dark:hover:bg-white/15 rounded-md transition-colors text-sm cursor-pointer">+</button>
+                                  </div>
+                                )}
                                 <button type="button" aria-label={`Quitar ${item.product.name} del carrito`} onClick={() => setCart(prev => prev.filter(i => getCartItemKey(i) !== lineKey))} className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 p-1.5 rounded-lg transition-colors cursor-pointer">
                                    <Trash2 size={15} />
                                 </button>
@@ -5636,6 +5664,7 @@ export default function App() {
                   onUpdateSettings={updateStoreSettings}
                   products={products}
                   inline={true}
+                  businessType={currentTenant?.type || 'generic'}
                 />
               </motion.div>
             )}
@@ -5839,6 +5868,33 @@ export default function App() {
                       <option value="Botella" />
                       <option value="Galón" />
                     </datalist>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label
+                      className={cn(
+                        "flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors",
+                        modalSaleByWeight
+                          ? (isDark ? "bg-sky-500/15 border-sky-400/40" : "bg-sky-50 border-sky-300")
+                          : (isDark ? "bg-white/[0.03] border-white/10 hover:bg-white/5" : "bg-slate-50 border-slate-200 hover:bg-slate-100")
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        name="saleByWeight"
+                        checked={modalSaleByWeight}
+                        onChange={(e) => setModalSaleByWeight(e.target.checked)}
+                        className="mt-1 w-4 h-4 accent-brand-gold cursor-pointer"
+                      />
+                      <div className="space-y-0.5">
+                        <span className="text-sm font-bold flex items-center gap-1.5">
+                          <Scale size={15} className="text-brand-gold" aria-hidden="true" />
+                          Venta por peso (kg / gramos)
+                        </span>
+                        <p className={cn("text-xs", isDark ? "text-slate-300" : "text-slate-600")}>
+                          El precio de venta se toma por kilogramo (kg). En caja podrás ingresar el peso exacto en gramos o kilos (ej: 250 g o 1,5 kg).
+                        </p>
+                      </div>
+                    </label>
                   </div>
                   <div className="sm:col-span-2 space-y-2">
                     <input 
@@ -6129,22 +6185,28 @@ export default function App() {
                   {!(currentTenant?.type === 'restaurant' && modalDestType === 'final') ? (
                     <>
                       <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-gray-600 dark:text-gray-300">Stock Crítico (Min)</label>
+                        <label className="text-xs font-bold uppercase tracking-widest text-gray-600 dark:text-gray-300">
+                          {modalSaleByWeight ? 'Stock Crítico (kg)' : 'Stock Crítico (Min)'}
+                        </label>
                         <input 
                           name="minStock"
                           type="number" 
-                          inputMode="numeric"
+                          inputMode={modalSaleByWeight ? 'decimal' : 'numeric'}
+                          step={modalSaleByWeight ? '0.001' : '1'}
                           required
                           defaultValue={editingProduct?.minStock || 10}
                           className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none font-bold", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
                         />
                       </div>
                       <div className="space-y-2">
-                        <label className="text-xs font-bold uppercase tracking-widest text-gray-600 dark:text-gray-300">Stock Actual</label>
+                        <label className="text-xs font-bold uppercase tracking-widest text-gray-600 dark:text-gray-300">
+                          {modalSaleByWeight ? 'Stock Actual (kg)' : 'Stock Actual'}
+                        </label>
                         <input 
                           name="currentStock"
                           type="number" 
-                          inputMode="numeric"
+                          inputMode={modalSaleByWeight ? 'decimal' : 'numeric'}
+                          step={modalSaleByWeight ? '0.001' : '1'}
                           required
                           defaultValue={editingProduct?.currentStock || 0}
                           className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none font-bold", isDark ? "bg-brand-blue-dark border-white/15 text-white" : "bg-gray-50 border-gray-300 text-gray-900")}
@@ -6164,7 +6226,7 @@ export default function App() {
                       <input type="hidden" name="currentStock" value="0" />
                     </div>
                   )}
-                  {currentTenant?.type === 'pharmacy' && (
+                  {(currentTenant?.type === 'pharmacy' || currentTenant?.type === 'generic' || !currentTenant?.type) && (
                     <>
                       <div className="space-y-2">
                         <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Lote (Ingreso Actual)</label>
@@ -6186,7 +6248,9 @@ export default function App() {
                     </>
                   )}
                   <div className="col-span-1 space-y-2">
-                    <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Costo de Compra</label>
+                    <label className="text-xs font-bold uppercase tracking-widest text-gray-500">
+                      {modalSaleByWeight ? 'Costo por Kg' : 'Costo de Compra'}
+                    </label>
                     <input 
                       name="cost"
                       type="number" 
@@ -6198,7 +6262,9 @@ export default function App() {
                     />
                   </div>
                   <div className="col-span-1 space-y-2">
-                    <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Precio de Venta</label>
+                    <label className="text-xs font-bold uppercase tracking-widest text-gray-500">
+                      {modalSaleByWeight ? 'Precio de Venta por Kg' : 'Precio de Venta'}
+                    </label>
                     <input 
                       name="price"
                       type="number" 
@@ -7362,6 +7428,7 @@ export default function App() {
             storeSettings={storeSettings}
             onUpdateSettings={updateStoreSettings}
             products={products}
+            businessType={currentTenant?.type || 'generic'}
           />
         </Suspense>
       )}
@@ -7747,6 +7814,7 @@ export default function App() {
             quantity: item.quantity,
             name: item.product.name,
             unitPrice: (item.product.price || 0) + (item.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0),
+            saleByWeight: Boolean(item.product.saleByWeight),
             modifiers: item.modifiers,
             notes: item.notes,
           }));

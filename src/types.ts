@@ -168,6 +168,7 @@ export interface Product {
   recipe?: RecipeItem[];
   isFixedStock?: boolean;
   modifierGroups?: MenuItemModifierGroup[];
+  saleByWeight?: boolean; // Price is per kg; allows selling by kg or grams
 }
 
 export type TableStatus = 'available' | 'occupied';

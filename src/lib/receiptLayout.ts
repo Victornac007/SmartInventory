@@ -319,6 +319,7 @@ export interface EscPosReceiptInput {
     quantity: number;
     name: string;
     unitPrice: number;
+    saleByWeight?: boolean;
     modifiers?: Array<{ optionName: string }>;
     notes?: string;
   }>;
@@ -389,14 +390,20 @@ export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
       out.push('\x1B\x61\x00');
       input.items.forEach(item => {
         const lineTotal = item.unitPrice * item.quantity;
+        const cleanQty = Math.round(item.quantity * 1000) / 1000;
+        const qtyLabel = item.saleByWeight
+          ? (cleanQty > 0 && cleanQty < 1
+              ? `${Math.round(cleanQty * 1000)}g`
+              : `${cleanQty.toLocaleString('es-CL', { minimumFractionDigits: 0, maximumFractionDigits: 3 })}kg`)
+          : `${item.quantity}x`;
         if (cfg.itemLayout === 'single_line') {
-          out.push(formatRow(`${item.quantity}x ${item.name}`, fmt(lineTotal), cfg.cols));
+          out.push(formatRow(`${qtyLabel} ${item.name}`, fmt(lineTotal), cfg.cols));
         } else if (cfg.itemLayout === 'two_line') {
-          out.push(`${item.quantity}x ${item.name}\n`);
-          out.push(formatRow(`  ${fmt(item.unitPrice)} c/u`, fmt(lineTotal), cfg.cols));
+          out.push(`${qtyLabel} ${item.name}\n`);
+          out.push(formatRow(`  ${fmt(item.unitPrice)}${item.saleByWeight ? '/kg' : ' c/u'}`, fmt(lineTotal), cfg.cols));
         } else {
-          out.push(`${item.quantity}x ${item.name}\n`);
-          out.push(formatRow(`  ${item.quantity} x ${fmt(item.unitPrice)}`, fmt(lineTotal), cfg.cols));
+          out.push(`${qtyLabel} ${item.name}\n`);
+          out.push(formatRow(`  ${item.saleByWeight ? qtyLabel : item.quantity} x ${fmt(item.unitPrice)}${item.saleByWeight ? '/kg' : ''}`, fmt(lineTotal), cfg.cols));
         }
         if (cfg.showItemModifiers && item.modifiers && item.modifiers.length > 0) {
           if (cfg.density === 'ultra' || cfg.density === 'compact') {

@@ -3,10 +3,13 @@ import { StoreSettings } from '../types';
 import { resolveReceiptConfig, ResolvedReceiptConfig } from '../lib/receiptLayout';
 import { cn } from '../lib/utils';
 
+import { formatSaleQuantity } from '../lib/posCartHelpers';
+
 export interface ReceiptViewItem {
   quantity: number;
   name: string;
   unitPrice: number;
+  saleByWeight?: boolean;
   modifiers?: Array<{ optionName: string }>;
   notes?: string;
 }
@@ -183,6 +186,7 @@ export function ReceiptTemplateView({
           <div className={cn(cfg.density === 'ultra' ? 'space-y-0.5' : cfg.density === 'compact' ? 'space-y-1' : 'space-y-1.5')}>
             {items.map((item, idx) => {
               const lineTotal = item.unitPrice * item.quantity;
+              const qtyLabel = formatSaleQuantity(item.quantity, item.saleByWeight);
               const modsText =
                 cfg.showItemModifiers && item.modifiers && item.modifiers.length > 0
                   ? item.modifiers.map(m => m.optionName).join(', ')
@@ -193,20 +197,20 @@ export function ReceiptTemplateView({
                   {cfg.itemLayout === 'single_line' ? (
                     <div className="flex justify-between items-baseline gap-2">
                       <span className="font-medium break-words">
-                        <strong className="font-bold">{item.quantity}x</strong> {item.name}
+                        <strong className="font-bold">{qtyLabel}</strong> {item.name}
                       </span>
                       <span className="font-mono tabular-nums font-bold shrink-0">${fmt(lineTotal)}</span>
                     </div>
                   ) : (
                     <div>
                       <div className="font-bold break-words">
-                        {item.quantity}x {item.name}
+                        {qtyLabel} {item.name}
                       </div>
                       <div className="flex justify-between items-baseline text-[10px] text-black/75 pl-2">
                         <span className="font-mono tabular-nums">
                           {cfg.itemLayout === 'detailed'
-                            ? `${item.quantity} x $${fmt(item.unitPrice)}`
-                            : `$${fmt(item.unitPrice)} c/u`}
+                            ? `${item.saleByWeight ? qtyLabel : item.quantity} x $${fmt(item.unitPrice)}${item.saleByWeight ? '/kg' : ''}`
+                            : `$${fmt(item.unitPrice)}${item.saleByWeight ? '/kg' : ' c/u'}`}
                         </span>
                         <span className="font-mono tabular-nums font-bold text-black">${fmt(lineTotal)}</span>
                       </div>

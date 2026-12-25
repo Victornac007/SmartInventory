@@ -45,6 +45,26 @@ export function productHasVariants(product?: Product | null): boolean {
   return Boolean(product?.modifierGroups && product.modifierGroups.some(g => g.options && g.options.length > 0));
 }
 
+export function isWeightProduct(product?: Pick<Product, 'saleByWeight'> | null): boolean {
+  return Boolean(product?.saleByWeight);
+}
+
+export function roundWeightKg(qty: number): number {
+  return Math.round(qty * 1000) / 1000;
+}
+
+/** Human-readable quantity for POS cart, receipts, and printed tickets */
+export function formatSaleQuantity(quantity: number, saleByWeight?: boolean, suffixForUnit = 'x'): string {
+  if (saleByWeight) {
+    const clean = roundWeightKg(quantity);
+    if (clean > 0 && clean < 1) {
+      return `${Math.round(clean * 1000)} g`;
+    }
+    return `${clean.toLocaleString('es-CL', { minimumFractionDigits: 0, maximumFractionDigits: 3 })} kg`;
+  }
+  return `${quantity}${suffixForUnit}`;
+}
+
 /** Add a product/variant/note into cart, stacking only when product + variants + notes match */
 export function mergeCartItem(prev: CartItem[], incoming: CartItem): CartItem[] {
   const incomingKey = buildCartLineKey(incoming.product.id, incoming.modifiers, incoming.notes);
@@ -52,7 +72,13 @@ export function mergeCartItem(prev: CartItem[], incoming: CartItem): CartItem[] 
   if (existingIdx !== -1) {
     return prev.map((item, idx) =>
       idx === existingIdx
-        ? { ...item, quantity: item.quantity + incoming.quantity, lineKey: incomingKey }
+        ? {
+            ...item,
+            quantity: item.product.saleByWeight
+              ? roundWeightKg(item.quantity + incoming.quantity)
+              : item.quantity + incoming.quantity,
+            lineKey: incomingKey,
+          }
         : item
     );
   }

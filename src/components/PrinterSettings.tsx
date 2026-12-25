@@ -38,6 +38,7 @@ interface PrinterSettingsProps {
   onUpdateSettings: (val: Partial<StoreSettings>) => void;
   products?: Product[];
   inline?: boolean;
+  businessType?: 'generic' | 'pharmacy' | 'restaurant';
 }
 
 const availableKitchenBlocks: Record<string, string> = {
@@ -61,10 +62,16 @@ const SAMPLE_LONG_ITEMS: ReceiptViewItem[] = [
   { quantity: 1, name: 'Brownie Casero', unitPrice: 2200 },
 ];
 
-export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus, storeSettings, onUpdateSettings, products = [], inline = false }: PrinterSettingsProps) {
+export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus, storeSettings, onUpdateSettings, products = [], inline = false, businessType = 'restaurant' }: PrinterSettingsProps) {
+  const isRestaurantMode = businessType === 'restaurant';
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'connection' | 'areas' | 'kitchen' | 'receipt' | 'cashier' | 'logs'>('connection');
   useModalAccessibility(!inline, onClose);
+  useEffect(() => {
+    if (!isRestaurantMode && !['connection', 'receipt', 'cashier'].includes(activeTab)) {
+      setActiveTab('connection');
+    }
+  }, [isRestaurantMode, activeTab]);
   const [receiptPreviewMode, setReceiptPreviewMode] = useState<'short' | 'long'>('long');
   const [showPosGuide, setShowPosGuide] = useState(true);
   const [message, setMessage] = useState('');
@@ -704,36 +711,47 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
           >
             Conexión Física
           </button>
+          {isRestaurantMode && (
+            <>
+              <button 
+                type="button"
+                onClick={() => setActiveTab('areas')}
+                className={cn("px-4 py-2 font-bold rounded-lg transition-colors cursor-pointer", activeTab === 'areas' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
+              >
+                Áreas de Trabajo
+              </button>
+              <button 
+                type="button"
+                onClick={() => setActiveTab('kitchen')}
+                className={cn("px-4 py-2 font-bold rounded-lg transition-colors cursor-pointer", activeTab === 'kitchen' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
+              >
+                Diseño de Comanda
+              </button>
+            </>
+          )}
           <button 
-            onClick={() => setActiveTab('areas')}
-            className={cn("px-4 py-2 font-bold rounded-lg transition-colors", activeTab === 'areas' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
-          >
-            Áreas de Trabajo 🍳
-          </button>
-          <button 
-            onClick={() => setActiveTab('kitchen')}
-            className={cn("px-4 py-2 font-bold rounded-lg transition-colors", activeTab === 'kitchen' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
-          >
-            Diseño de Comanda
-          </button>
-          <button 
+            type="button"
             onClick={() => setActiveTab('receipt')}
-            className={cn("px-4 py-2 font-bold rounded-lg transition-colors", activeTab === 'receipt' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
+            className={cn("px-4 py-2 font-bold rounded-lg transition-colors cursor-pointer", activeTab === 'receipt' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
           >
             Diseño de Boleta
           </button>
           <button 
+            type="button"
             onClick={() => setActiveTab('cashier')}
-            className={cn("px-4 py-2 font-bold rounded-lg transition-colors flex items-center gap-2", activeTab === 'cashier' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
+            className={cn("px-4 py-2 font-bold rounded-lg transition-colors flex items-center gap-2 cursor-pointer", activeTab === 'cashier' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
           >
             Caja / Gaveta
           </button>
-          <button 
-            onClick={() => setActiveTab('logs')}
-            className={cn("px-4 py-2 font-bold rounded-lg transition-colors flex items-center gap-2", activeTab === 'logs' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
-          >
-            Historial (Logs)
-          </button>
+          {isRestaurantMode && (
+            <button 
+              type="button"
+              onClick={() => setActiveTab('logs')}
+              className={cn("px-4 py-2 font-bold rounded-lg transition-colors flex items-center gap-2 cursor-pointer", activeTab === 'logs' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
+            >
+              Historial (Logs)
+            </button>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">

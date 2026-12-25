@@ -140,12 +140,12 @@ export function UserSettingsModal({
     },
     {
       id: 'printers',
-      name: 'Impresión de Comandas y QZ Tray',
+      name: 'Impresoras y Diseño de Boletas',
       category: 'Impresión Térmica',
       icon: <Printer size={20} className="text-sky-500" />,
-      description: 'Conexión silenciosa con impresoras térmicas de cocina, barra y boletas mediante QZ Tray o estación central en la nube.',
-      impact: 'Mantenlo ENCENDIDO si imprimes comandas por QZ Tray. Apágalo solo si operas 100% digital sin impresoras para desconectar la cola de impresión.',
-      showFor: ['restaurant'],
+      description: 'Conexión con impresoras térmicas (QZ Tray), personalización de boletas, gaveta de caja y comandas según el rubro.',
+      impact: 'Mantenlo ENCENDIDO si imprimes boletas o comandas térmicas. Apágalo solo si operas 100% digital sin impresoras.',
+      showFor: ['generic', 'restaurant'],
     },
     {
       id: 'dashboard',
@@ -464,10 +464,10 @@ export function UserSettingsModal({
       showFor: ['generic', 'restaurant', 'pharmacy']
     },
     printers: {
-      label: 'Impresoras (QZ Tray)',
+      label: 'Impresoras y Boletas',
       icon: <Printer size={18} className="text-brand-gold" />,
-      info: 'Comandas térmicas y estación de impresión.',
-      showFor: ['restaurant']
+      info: 'Impresoras térmicas, boletas y gaveta de caja.',
+      showFor: ['generic', 'restaurant']
     },
     signage: {
       label: 'Exhibición (TV/Monitores)',
