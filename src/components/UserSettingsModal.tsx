@@ -756,33 +756,52 @@ export function UserSettingsModal({
               Tema Visual
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => theme !== 'light' && onToggleTheme()}
-                className={cn(
-                  "flex flex-col items-center gap-3 p-4 rounded-2xl border transition-all cursor-pointer font-bold",
-                  theme === 'light'
-                    ? "border-brand-gold bg-brand-gold/15 text-amber-800 dark:text-brand-gold shadow-sm ring-1 ring-brand-gold/30"
-                    : (isDark ? "border-white/15 hover:border-white/30 text-slate-200 bg-white/5" : "border-gray-200 hover:bg-gray-50 text-slate-700 bg-transparent")
-                )}
-              >
-                <Sun size={24} className={theme === 'light' ? "text-amber-700 dark:text-brand-gold" : (isDark ? "text-slate-300" : "text-slate-600")} />
-                <span className="text-sm">Modo Claro</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => theme !== 'dark' && onToggleTheme()}
-                className={cn(
-                  "flex flex-col items-center gap-3 p-4 rounded-2xl border transition-all cursor-pointer font-bold",
-                  theme === 'dark'
-                    ? "border-brand-gold bg-brand-gold/20 text-brand-gold shadow-sm ring-1 ring-brand-gold/30"
-                    : (isDark ? "border-white/15 hover:border-white/30 text-slate-200 bg-white/5" : "border-gray-200 hover:bg-gray-50 text-slate-700 bg-transparent")
-                )}
-              >
-                <Moon size={24} className={theme === 'dark' ? "text-brand-gold" : (isDark ? "text-slate-300" : "text-slate-600")} />
-                <span className="text-sm">Modo Oscuro</span>
-              </button>
+              {(
+                [
+                  { id: 'light', label: 'Modo Claro', icon: Sun },
+                  { id: 'dark', label: 'Modo Oscuro', icon: Moon },
+                ] as const
+              ).map(option => {
+                const Icon = option.icon;
+                const isSelected = theme === option.id;
+                return (
+                  <motion.button
+                    key={option.id}
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => theme !== option.id && onToggleTheme()}
+                    className={cn(
+                      "relative flex flex-col items-center gap-3 p-4 rounded-2xl border transition-colors cursor-pointer font-bold overflow-hidden",
+                      isSelected
+                        ? (option.id === 'light'
+                            ? "border-brand-gold text-amber-800 dark:text-brand-gold shadow-sm"
+                            : "border-brand-gold text-brand-gold shadow-sm")
+                        : (isDark ? "border-white/15 hover:border-white/30 text-slate-200 bg-white/5" : "border-gray-200 hover:bg-gray-50 text-slate-700 bg-transparent")
+                    )}
+                  >
+                    {isSelected && (
+                      <motion.span
+                        layoutId="settings-theme-active"
+                        aria-hidden="true"
+                        transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                        className="absolute inset-0 bg-brand-gold/15 ring-1 ring-inset ring-brand-gold/30 rounded-2xl"
+                      />
+                    )}
+                    <Icon
+                      key={`${option.id}-${isSelected ? 'on' : 'off'}`}
+                      size={24}
+                      className={cn(
+                        "relative z-10",
+                        isSelected && "icon-swap-in",
+                        isSelected
+                          ? (option.id === 'light' ? "text-amber-700 dark:text-brand-gold" : "text-brand-gold")
+                          : (isDark ? "text-slate-300" : "text-slate-600")
+                      )}
+                    />
+                    <span className="relative z-10 text-sm">{option.label}</span>
+                  </motion.button>
+                );
+              })}
             </div>
           </div>
 
@@ -829,21 +848,28 @@ export function UserSettingsModal({
                         style={{ backgroundColor: activeCanvas }}
                       >
                         <span
-                          className="w-6 h-6 rounded-lg flex items-center justify-center shadow-xs"
-                          style={{ backgroundColor: activeAccent }}
+                          className="w-6 h-6 rounded-lg flex items-center justify-center shadow-xs transition-transform duration-200"
+                          style={{ backgroundColor: activeAccent, transform: isSelected ? 'scale(1.06)' : 'scale(1)' }}
                         >
                           {isSelected && (
-                            <Check
-                              size={14}
-                              strokeWidth={3}
-                              style={{
-                                color: isDark
-                                  ? '#0f172a'
-                                  : palette.id === 'classic-gold'
-                                    ? '#050a1a'
-                                    : '#ffffff',
-                              }}
-                            />
+                            <motion.span
+                              initial={{ scale: 0, rotate: -25 }}
+                              animate={{ scale: 1, rotate: 0 }}
+                              transition={{ type: "spring", stiffness: 520, damping: 24 }}
+                              className="flex items-center justify-center"
+                            >
+                              <Check
+                                size={14}
+                                strokeWidth={3}
+                                style={{
+                                  color: isDark
+                                    ? '#0f172a'
+                                    : palette.id === 'classic-gold'
+                                      ? '#050a1a'
+                                      : '#ffffff',
+                                }}
+                              />
+                            </motion.span>
                           )}
                         </span>
                       </span>
@@ -1516,16 +1542,15 @@ export function UserSettingsModal({
                             aria-checked={isEnabled}
                             onClick={() => handleToggleModule(mod.id)}
                             className={cn(
-                              "relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none shadow-inner",
-                              isEnabled ? "bg-emerald-500" : "bg-gray-400 dark:bg-zinc-600"
+                              "switch-track relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent focus:outline-none shadow-inner",
+                              isEnabled ? "bg-emerald-500 justify-end" : "bg-gray-400 dark:bg-zinc-600 justify-start"
                             )}
                             title={isEnabled ? `Apagar ${mod.name}` : `Encender ${mod.name}`}
                           >
-                            <span
-                              className={cn(
-                                "pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out",
-                                isEnabled ? "translate-x-5" : "translate-x-0"
-                              )}
+                            <motion.span
+                              layout
+                              transition={{ type: "spring", stiffness: 560, damping: 29 }}
+                              className="pointer-events-none inline-block h-6 w-6 rounded-full bg-white shadow-md ring-0"
                             />
                           </button>
                         </div>

@@ -499,7 +499,9 @@ export function SuperAdminDashboard({
                 )}
                 title={isDark ? "Cambiar a Modo Claro" : "Cambiar a Modo Oscuro"}
               >
-                {isDark ? <Sun size={20} /> : <Moon size={20} />}
+                <span key={isDark ? 'sa-sun' : 'sa-moon'} className="icon-swap-in flex items-center justify-center">
+                  {isDark ? <Sun size={20} /> : <Moon size={20} />}
+                </span>
               </button>
               {activeTab === 'tenants' && (
                 <button 

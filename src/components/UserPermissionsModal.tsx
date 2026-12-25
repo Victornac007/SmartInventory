@@ -168,11 +168,12 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
                 {AVAILABLE_ROLES.map(role => {
                   const isActive = selectedRoles.includes(role.id);
                   return (
-                    <div 
+                    <motion.div 
                       key={role.id}
                       role="checkbox"
                       aria-checked={isActive}
                       tabIndex={0}
+                      whileTap={{ scale: 0.98 }}
                       onClick={() => toggleRole(role.id)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
@@ -181,17 +182,36 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
                         }
                       }}
                       className={cn(
-                        "p-3 rounded-xl border cursor-pointer transition-all flex items-center gap-3 min-h-[44px]",
+                        "p-3 rounded-xl border cursor-pointer transition-colors duration-200 flex items-center gap-3 min-h-[44px]",
                         isActive 
-                          ? (isDark ? "bg-brand-gold/10 border-brand-gold" : "bg-brand-gold/10 border-brand-gold")
+                          ? "bg-brand-gold/10 border-brand-gold"
                           : (isDark ? "bg-black/20 border-white/5 hover:border-brand-gold/50" : "bg-white border-gray-200 hover:border-brand-gold/50")
                       )}
                     >
-                      <div className={cn("w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center border transition-colors", isActive ? "bg-brand-gold border-brand-gold text-brand-blue" : "border-gray-500")}>
-                        {isActive && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="w-3 h-3"><polyline points="20 6 9 17 4 12"></polyline></svg>}
+                      <div className={cn("w-5 h-5 rounded-full flex-shrink-0 flex items-center justify-center border transition-all duration-200", isActive ? "bg-brand-gold border-brand-gold text-on-accent scale-105" : "border-gray-500")}>
+                        <AnimatePresence initial={false}>
+                          {isActive && (
+                            <motion.svg
+                              key="check"
+                              initial={{ scale: 0, rotate: -25 }}
+                              animate={{ scale: 1, rotate: 0 }}
+                              exit={{ scale: 0, rotate: 20 }}
+                              transition={{ type: "spring", stiffness: 540, damping: 24 }}
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="3"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="w-3 h-3"
+                            >
+                              <polyline points="20 6 9 17 4 12"></polyline>
+                            </motion.svg>
+                          )}
+                        </AnimatePresence>
                       </div>
                       <span className="font-bold text-sm">{role.label}</span>
-                    </div>
+                    </motion.div>
                   );
                 })}
               </div>
@@ -222,11 +242,12 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
                       {perms.map(perm => {
                         const isActive = selectedPermissions.includes(perm.id);
                         return (
-                          <div 
+                          <motion.div 
                             key={perm.id}
                             role="checkbox"
                             aria-checked={isActive}
                             tabIndex={0}
+                            whileTap={{ scale: 0.985 }}
                             onClick={() => togglePermission(perm.id)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
@@ -235,20 +256,39 @@ export function UserPermissionsModal({ isOpen, onClose, user, isDark, onSave }: 
                               }
                             }}
                             className={cn(
-                              "p-4 rounded-xl border cursor-pointer transition-all flex items-start gap-3 min-h-[44px]",
+                              "p-4 rounded-xl border cursor-pointer transition-colors duration-200 flex items-start gap-3 min-h-[44px]",
                               isActive 
-                                ? (isDark ? "bg-brand-gold/10 border-brand-gold" : "bg-brand-gold/10 border-brand-gold")
+                                ? "bg-brand-gold/10 border-brand-gold"
                                 : (isDark ? "bg-white/5 border-white/5 hover:border-brand-gold/50" : "bg-gray-50 border-gray-200 hover:border-brand-gold/50")
                             )}
                           >
-                            <div className={cn("w-5 h-5 rounded flex-shrink-0 flex items-center justify-center border mt-0.5 transition-colors", isActive ? "bg-brand-gold border-brand-gold text-brand-blue" : "border-gray-500")}>
-                              {isActive && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="w-3 h-3"><polyline points="20 6 9 17 4 12"></polyline></svg>}
+                            <div className={cn("w-5 h-5 rounded flex-shrink-0 flex items-center justify-center border mt-0.5 transition-all duration-200", isActive ? "bg-brand-gold border-brand-gold text-on-accent scale-105" : "border-gray-500")}>
+                              <AnimatePresence initial={false}>
+                                {isActive && (
+                                  <motion.svg
+                                    key="check"
+                                    initial={{ scale: 0, rotate: -25 }}
+                                    animate={{ scale: 1, rotate: 0 }}
+                                    exit={{ scale: 0, rotate: 20 }}
+                                    transition={{ type: "spring", stiffness: 540, damping: 24 }}
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="3"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="w-3 h-3"
+                                  >
+                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                  </motion.svg>
+                                )}
+                              </AnimatePresence>
                             </div>
                             <div>
                               <p className="font-bold text-sm leading-tight">{perm.label}</p>
                               <p className={cn("text-xs mt-1", isDark ? "text-gray-300" : "text-gray-600")}>{perm.description}</p>
                             </div>
-                          </div>
+                          </motion.div>
                         )
                       })}
                     </div>

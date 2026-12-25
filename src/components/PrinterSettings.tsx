@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import * as qz from 'qz-tray';
 import { X, Printer, Usb, Wifi, Settings as SettingsIcon, AlertCircle, CheckCircle, Save, GripVertical, MonitorSmartphone, Minus, Plus, Type, Eye, EyeOff, RotateCcw, Scissors, LayoutTemplate, ArrowUp, ArrowDown, Info } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
@@ -783,25 +783,38 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                     </div>
                   </div>
                   <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isCloudPrintServer}
+                    aria-label="Activar modo Estación de Impresión en la Nube"
                     onClick={() => handleCloudPrintServerChange(!isCloudPrintServer)}
                     className={cn(
-                      "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
-                      isCloudPrintServer ? "bg-amber-500" : "bg-gray-300 dark:bg-gray-600"
+                      "switch-track relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent focus:outline-none",
+                      isCloudPrintServer ? "bg-amber-500 justify-end" : "bg-gray-300 dark:bg-gray-600 justify-start"
                     )}
                   >
-                    <span
-                      className={cn(
-                        "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-                        isCloudPrintServer ? "translate-x-5" : "translate-x-0"
-                      )}
+                    <motion.span
+                      layout
+                      transition={{ type: "spring", stiffness: 560, damping: 30 }}
+                      className="pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm ring-0"
                     />
                   </button>
                 </div>
-                {isCloudPrintServer && (
-                  <div className="text-xs bg-amber-500/10 p-3 rounded-xl border border-amber-500/20 text-amber-800 dark:text-amber-300 font-medium">
-                    ⚡ Modo Estación Activo: Escuchando la cola de comandas en la nube en tiempo real. Mantenga abierta esta ventana para procesar impresiones de los mozos.
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {isCloudPrintServer && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0, y: -4 }}
+                      animate={{ opacity: 1, height: 'auto', y: 0 }}
+                      exit={{ opacity: 0, height: 0, y: -4 }}
+                      transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="text-xs bg-amber-500/10 p-3 rounded-xl border border-amber-500/20 text-amber-800 dark:text-amber-300 font-medium">
+                        ⚡ Modo Estación Activo: Escuchando la cola de comandas en la nube en tiempo real. Mantenga abierta esta ventana para procesar impresiones de los mozos.
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
                 <div className="flex justify-between items-center">
@@ -971,19 +984,27 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                     <h5 className="font-bold text-sm">Keep-Alive (Ping TCP/IP)</h5>
                     <p className={cn("text-xs mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Mantiene las conexiones LAN abiertas para evitar desconexiones por timeout del router.</p>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input 
-                      type="checkbox" 
-                      className="sr-only peer"
-                      checked={printConfig.networkKeepAlive || false}
-                      onChange={(e) => {
-                        const updated = { ...printConfig, networkKeepAlive: e.target.checked };
-                        setPrintConfig(updated);
-                        onUpdateSettings({ printSettings: updated });
-                      }}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(printConfig.networkKeepAlive)}
+                    aria-label="Activar Keep-Alive Ping TCP/IP"
+                    onClick={() => {
+                      const updated = { ...printConfig, networkKeepAlive: !printConfig.networkKeepAlive };
+                      setPrintConfig(updated);
+                      onUpdateSettings({ printSettings: updated });
+                    }}
+                    className={cn(
+                      "switch-track relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent focus:outline-none focus:ring-2 focus:ring-brand-gold",
+                      printConfig.networkKeepAlive ? "bg-emerald-500 justify-end" : "bg-gray-300 dark:bg-gray-700 justify-start"
+                    )}
+                  >
+                    <motion.span
+                      layout
+                      transition={{ type: "spring", stiffness: 560, damping: 30 }}
+                      className="pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm"
                     />
-                    <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-brand-gold rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-emerald-500"></div>
-                  </label>
+                  </button>
                 </div>
 
                 <div className="grid md:grid-cols-2 gap-4">
