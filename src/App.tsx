@@ -69,7 +69,8 @@ import {
   Send,
   MessageSquare,
   SlidersHorizontal,
-  Scale
+  Scale,
+  Camera
 } from 'lucide-react';
 const LandingPage = lazy(() => import('./components/LandingPage').then(m => ({ default: m.LandingPage })));
 import { 
@@ -162,6 +163,13 @@ const AgreementsView = lazy(() => import('./components/AgreementsView'));
 const LoyaltyCampaignsView = lazy(() => import('./components/LoyaltyCampaignsView').then(m => ({ default: m.LoyaltyCampaignsView })));
 import { loadQzTray, isQzActive, withQzTimeout, withCrossTabPrintLock } from './services/printService';
 import { useBarcodeScanner, playBarcodeBeep } from './hooks/useBarcodeScanner';
+import type { CameraScanResult } from './components/CameraBarcodeScannerModal';
+const CameraBarcodeScannerModal = lazy(() =>
+  import('./components/CameraBarcodeScannerModal').then(m => ({ default: m.CameraBarcodeScannerModal }))
+);
+const InvoiceImportModal = lazy(() =>
+  import('./components/InvoiceImportModal').then(m => ({ default: m.InvoiceImportModal }))
+);
 
 const SuperAdminDashboard = lazy(() => import('./components/SuperAdminDashboard').then(m => ({ default: m.SuperAdminDashboard })));
 const AuditLogsView = lazy(() => import('./components/AuditLogsView').then(m => ({ default: m.AuditLogsView })));
@@ -1447,6 +1455,88 @@ export default function App() {
 
   const [scannedBarcodePending, setScannedBarcodePending] = useState<string | null>(null);
   const [scannerFlash, setScannerFlash] = useState(false);
+  const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
+  const [cameraScannerEverOpened, setCameraScannerEverOpened] = useState(false);
+  const [cameraScannerMode, setCameraScannerMode] = useState<'pos' | 'inventory' | 'fill'>('pos');
+  const [invoiceImportOpen, setInvoiceImportOpen] = useState(false);
+  const [invoiceImportEverOpened, setInvoiceImportEverOpened] = useState(false);
+  const openInvoiceImport = useCallback(() => {
+    setInvoiceImportEverOpened(true);
+    setInvoiceImportOpen(true);
+  }, []);
+  const barcodeInputRef = useRef<HTMLInputElement | null>(null);
+  const openCameraScanner = useCallback((mode: 'pos' | 'inventory' | 'fill') => {
+    setCameraScannerMode(mode);
+    setCameraScannerEverOpened(true);
+    setCameraScannerOpen(true);
+  }, []);
+  const handleCameraBarcodeDetect = useCallback((rawBarcode: string): CameraScanResult => {
+    const barcode = rawBarcode.trim();
+    const product = products.find(
+      p => p.barcode?.trim().toLowerCase() === barcode.toLowerCase() || p.id === barcode
+    );
+
+    if (cameraScannerMode === 'fill') {
+      if (barcodeInputRef.current) {
+        barcodeInputRef.current.value = barcode;
+      }
+      setScannedBarcodePending(barcode);
+      return {
+        matched: true,
+        title: 'Código capturado',
+        subtitle: barcode,
+        closeModal: true,
+      };
+    }
+
+    if (cameraScannerMode === 'pos') {
+      if (!product) {
+        return {
+          matched: false,
+          title: 'Producto no encontrado',
+          subtitle: `Código: ${barcode}`,
+        };
+      }
+      const needsModal = productHasVariants(product) || isWeightProduct(product);
+      const formattedPrice = new Intl.NumberFormat('es-CL', {
+        style: 'currency',
+        currency: 'CLP',
+        maximumFractionDigits: storeSettings?.currencyDecimals ?? 0,
+      }).format(product.price ?? 0);
+      handlePosProductSelect(product);
+      setScannerFlash(true);
+      setTimeout(() => setScannerFlash(false), 380);
+      return {
+        matched: true,
+        title: product.name,
+        subtitle: needsModal ? 'Selecciona peso o variante' : `${formattedPrice} · Agregado`,
+        closeModal: needsModal,
+      };
+    }
+
+    // Inventory lookup mode
+    setScannerFlash(true);
+    setTimeout(() => setScannerFlash(false), 450);
+    if (product) {
+      setEditingProduct(product);
+      setShowProductModal(true);
+      return {
+        matched: true,
+        title: product.name,
+        subtitle: 'Abriendo ficha del producto',
+        closeModal: true,
+      };
+    }
+    setScannedBarcodePending(barcode);
+    setEditingProduct(null);
+    setShowProductModal(true);
+    return {
+      matched: false,
+      title: 'Código nuevo',
+      subtitle: 'Abriendo registro de producto',
+      closeModal: true,
+    };
+  }, [cameraScannerMode, products, storeSettings?.currencyDecimals, handlePosProductSelect]);
   const [dialogState, setDialogState] = useState<{
     isOpen: boolean;
     type: 'confirm' | 'error';
@@ -1600,7 +1690,7 @@ export default function App() {
   // Firebase syncs everything automatically
   
   useBarcodeScanner((barcode) => {
-    if (showProductModal || showHistoryModal || showCategoriesModal || showSupplierModal || dialogState.isOpen || showWhatsAppModal) {
+    if (cameraScannerOpen || invoiceImportOpen || showProductModal || showHistoryModal || showCategoriesModal || showSupplierModal || dialogState.isOpen || showWhatsAppModal) {
        return;
     }
     setScannerFlash(true);
@@ -3413,16 +3503,25 @@ export default function App() {
               </div>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto mt-2 md:mt-0">
+              <button
+                type="button"
+                onClick={() => openCameraScanner('inventory')}
+                className="px-6 py-3 rounded-xl font-bold transition-all text-sm whitespace-nowrap bg-brand-gold text-on-accent hover:brightness-105 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+              >
+                <Camera size={16} />
+                Escanear con Cámara
+              </button>
               <button 
+                type="button"
                 onClick={() => {
                   setDialogState({
                     isOpen: true,
                     type: 'confirm',
                     title: 'Guía de Uso del Escáner',
-                    message: '1. No necesita hacer clic en ningún campo, solo escanee en cualquier parte de la página.\n2. Si el sistema encuentra un producto con ese código de barras o UID, abrirá su historial de stock.\n3. Si es un código nuevo, abrirá la ventana para agregar un nuevo producto con el código ya pre-llenado.',
+                    message: '1. Usa tu cámara con el botón "Escanear con Cámara" o un lector USB/Bluetooth.\n2. Si el sistema encuentra un producto con ese código de barras o UID, abrirá su ficha para editarlo.\n3. Si es un código nuevo, abrirá la ventana para registrar el producto con el código ya pre-llenado.',
                   });
                 }}
-                className={cn("px-6 py-3 rounded-xl font-bold transition-all text-sm whitespace-nowrap border", isDark ? "bg-white/10 hover:bg-white/20 border-white/10" : "bg-white border-gray-200 hover:bg-gray-50")}
+                className={cn("px-6 py-3 rounded-xl font-bold transition-all text-sm whitespace-nowrap border cursor-pointer", isDark ? "bg-white/10 hover:bg-white/20 border-white/10" : "bg-white border-gray-200 hover:bg-gray-50")}
               >
                 Ver Guía Rápida
               </button>
@@ -4196,16 +4295,24 @@ export default function App() {
                           isDark={isDark} 
                         />
                       </div>
-                      <span
-                        title="Modo escáner de código de barras activo"
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => openCameraScanner('pos')}
+                        aria-label="Escanear código de barras con la cámara"
+                        title="Escanear productos con la cámara"
                         className={cn(
-                          "hidden lg:inline-flex items-center gap-1.5 px-3 py-3 rounded-xl border text-[11px] font-semibold shrink-0",
-                          isDark ? "bg-[#162036] border-white/10 text-slate-300" : "bg-slate-50 border-slate-200 text-slate-600"
+                          "inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl border text-xs font-bold shrink-0 transition-all cursor-pointer whitespace-nowrap shadow-xs",
+                          currentTenant?.type !== 'restaurant'
+                            ? "bg-brand-gold text-on-accent border-brand-gold hover:brightness-105"
+                            : isDark
+                              ? "bg-[#162036] border-white/15 text-slate-100 hover:bg-white/10"
+                              : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
                         )}
                       >
-                        <Barcode size={15} className="text-brand-gold" />
-                        Escáner
-                      </span>
+                        <Camera size={16} />
+                        <span className="hidden sm:inline">Cámara</span>
+                      </motion.button>
                       <button 
                         type="button"
                         onClick={() => {
@@ -4609,6 +4716,33 @@ export default function App() {
                     isDark={isDark}
                     placeholder="Buscar por producto o proveedor..."
                   />
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.95 }}
+                    onClick={() => openCameraScanner('inventory')}
+                    aria-label="Buscar o registrar producto con la cámara"
+                    className="w-full md:w-auto px-4 py-3 rounded-xl bg-brand-gold text-on-accent font-bold text-sm flex items-center justify-center gap-2 shrink-0 hover:brightness-105 transition-all cursor-pointer shadow-xs"
+                  >
+                    <Camera size={16} />
+                    <span>Escanear</span>
+                  </motion.button>
+                  {!isReadOnly && (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.95 }}
+                      onClick={openInvoiceImport}
+                      aria-label="Importar factura de proveedor para actualizar inventario"
+                      className={cn(
+                        "w-full md:w-auto px-4 py-3 rounded-xl border font-bold text-sm flex items-center justify-center gap-2 shrink-0 transition-all cursor-pointer",
+                        isDark
+                          ? "border-brand-gold/40 bg-brand-gold/10 text-brand-gold hover:bg-brand-gold/20"
+                          : "border-brand-gold/50 bg-brand-gold/10 text-slate-900 hover:bg-brand-gold/20"
+                      )}
+                    >
+                      <Receipt size={16} className="text-brand-gold" />
+                      <span>Importar Factura</span>
+                    </motion.button>
+                  )}
                   <div className="flex items-center gap-3 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
                     <div className={cn(
                       "flex items-center gap-2 px-4 py-3 rounded-xl border transition-all shrink-0",
@@ -6057,13 +6191,27 @@ export default function App() {
                     </label>
                   </div>
                   <div className="sm:col-span-2 space-y-2">
-                    <input 
-                      name="barcode"
-                      type="text" 
-                      defaultValue={editingProduct?.barcode || (scannedBarcodePending || '')}
-                      placeholder="Escanea o escribe el código de barras"
-                      className={cn("w-full px-5 py-3 rounded-xl border focus:outline-none focus:border-brand-blue", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
-                    />
+                    <div className="flex items-center gap-2">
+                      <input 
+                        ref={barcodeInputRef}
+                        name="barcode"
+                        type="text" 
+                        defaultValue={editingProduct?.barcode || (scannedBarcodePending || '')}
+                        placeholder="Escanea o escribe el código de barras"
+                        className={cn("flex-1 min-w-0 px-5 py-3 rounded-xl border focus:outline-none focus:border-brand-blue", isDark ? "bg-brand-blue-dark border-white/10" : "bg-gray-50")}
+                      />
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        onClick={() => openCameraScanner('fill')}
+                        aria-label="Capturar código de barras con la cámara"
+                        title="Capturar código con la cámara"
+                        className="px-4 py-3 rounded-xl bg-brand-gold text-on-accent font-bold text-xs flex items-center gap-1.5 hover:brightness-105 transition-all cursor-pointer shrink-0 shadow-xs"
+                      >
+                        <Camera size={16} />
+                        <span className="hidden sm:inline">Cámara</span>
+                      </motion.button>
+                    </div>
                   </div>
                   {currentTenant?.type === 'pharmacy' && (
                     <>
@@ -8423,21 +8571,63 @@ export default function App() {
       })()}
 
       <AnimatePresence>
-        {activeModule === 'inventory' && isModuleEnabled('inventory') && !showProductModal && !showHistoryModal && (
-          <motion.div
+        {activeModule === 'inventory' && isModuleEnabled('inventory') && !showProductModal && !showHistoryModal && !cameraScannerOpen && !invoiceImportOpen && (
+          <motion.button
+            type="button"
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
+            whileTap={{ scale: 0.94 }}
+            onClick={() => openCameraScanner('inventory')}
+            title="Abrir cámara para escanear producto"
             className={cn(
-              "fixed right-6 flex items-center gap-2 px-4 py-3 rounded-full bg-slate-900 dark:bg-brand-blue text-white shadow-2xl z-40 border border-brand-gold/40",
+              "fixed right-6 flex items-center gap-2 px-4 py-3 rounded-full bg-slate-900 dark:bg-brand-blue text-white shadow-2xl z-40 border border-brand-gold/40 hover:border-brand-gold cursor-pointer transition-colors",
               navigationStyle === 'fixed' ? "bottom-24 md:bottom-8" : "bottom-8"
             )}
           >
-            <div className="w-2 h-2 rounded-full bg-green-500" aria-hidden="true" />
-            <span className="font-bold text-xs tracking-tight uppercase">Lector Activo</span>
-          </motion.div>
+            <Camera size={15} className="text-brand-gold" aria-hidden="true" />
+            <span className="font-bold text-xs tracking-tight uppercase">Escanear</span>
+          </motion.button>
         )}
       </AnimatePresence>
+
+      {cameraScannerEverOpened && (
+        <Suspense fallback={<ModalLoadingSkeleton isDark={isDark} label="Cargando escáner..." />}>
+          <CameraBarcodeScannerModal
+            isOpen={cameraScannerOpen}
+            onClose={() => setCameraScannerOpen(false)}
+            onDetect={handleCameraBarcodeDetect}
+            mode={cameraScannerMode}
+            isDark={isDark}
+          />
+        </Suspense>
+      )}
+
+      {invoiceImportEverOpened && (
+        <Suspense fallback={<ModalLoadingSkeleton isDark={isDark} label="Cargando lector de facturas..." />}>
+          <InvoiceImportModal
+            isOpen={invoiceImportOpen}
+            onClose={() => setInvoiceImportOpen(false)}
+            isDark={isDark}
+            products={products}
+            categories={categories}
+            suppliers={suppliers}
+            businessType={currentTenant?.type || 'generic'}
+            currencyDecimals={storeSettings?.currencyDecimals ?? 0}
+            addProduct={addProduct}
+            updateProduct={updateProduct}
+            addSupplier={addSupplier}
+            addCategory={addCategory}
+            addMovement={addMovement}
+            onComplete={(summary) => {
+              appToast(
+                `Inventario actualizado: ${summary.updated} actualizados, ${summary.created} nuevos (+${summary.unitsAdded} un.).`,
+                'success'
+              );
+            }}
+          />
+        </Suspense>
+      )}
 
       <Suspense fallback={<ModalLoadingSkeleton isDark={isDark} label="Cargando configuración..." />}>
       {showUserSettingsModal && (

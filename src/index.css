@@ -390,6 +390,25 @@ input[type="radio"]:checked:not(:disabled) {
   animation: icon-spin-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+/* Smooth vertical laser sweep for camera barcode scanner */
+@keyframes barcode-laser-sweep {
+  0%, 100% {
+    top: 0%;
+    opacity: 0.72;
+  }
+  50% {
+    top: calc(100% - 2px);
+    opacity: 1;
+  }
+}
+
+.barcode-laser-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  animation: barcode-laser-sweep 2.1s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
 @supports (padding-bottom: env(safe-area-inset-bottom)) {
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom);
