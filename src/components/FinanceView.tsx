@@ -8,6 +8,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { PaginationWrapper } from './PaginationWrapper';
 import { SubscriptionPaywall } from './SubscriptionPaywall';
 import { EmptyState } from './EmptyState';
+import { ModuleLoadingSkeleton, InlineSectionSkeleton } from './LoadingSkeleton';
 import { computeSyncedFinanceMetrics, FinanceDataSourceMode, DailyChartPoint } from '../lib/financeSync';
 const CustomersView = lazy(() => import('./CustomersView').then(m => ({ default: m.CustomersView })));
 const ManagerCashCloseSheet = lazy(() => import('./ManagerCashCloseSheet').then(m => ({ default: m.ManagerCashCloseSheet })));
@@ -338,119 +339,64 @@ export function FinanceView({
       )}
 
       <div className="flex flex-wrap gap-2 border-b border-gray-200 dark:border-white/10 mb-6 pb-3">
-        <button 
-          onClick={() => setActiveTab('manager_excel')}
-          className={cn(
-            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
-            activeTab === 'manager_excel' 
-              ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20" 
-              : "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
-          )}
-        >
-          <FileSpreadsheet size={16} />
-          <span>Cierre de Caja Encargado (Excel)</span>
-        </button>
-        <button 
-          onClick={() => setActiveTab('cash_drawer')}
-          className={cn(
-            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
-            activeTab === 'cash_drawer' 
-              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
-              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
-          )}
-        >
-          <Wallet size={16} />
-          <span>Ajuste de Caja</span>
-        </button>
-        <button 
-          onClick={() => setActiveTab('kpis')}
-          className={cn(
-            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
-            activeTab === 'kpis' 
-              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
-              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
-          )}
-        >
-          <TrendingUp size={16} />
-          <span>Métricas y Configuración</span>
-        </button>
-        <button 
-          onClick={() => setActiveTab('reports')}
-          className={cn(
-            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
-            activeTab === 'reports' 
-              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
-              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
-          )}
-        >
-          <Landmark size={16} />
-          <span>Reportes y Auditoría</span>
-        </button>
-        <button 
-          onClick={() => setActiveTab('tips')}
-          className={cn(
-            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
-            activeTab === 'tips' 
-              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
-              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
-          )}
-        >
-          <HandCoins size={16} />
-          <span>Propinas (Tips)</span>
-        </button>
-        <button 
-          onClick={() => setActiveTab('cogs')}
-          className={cn(
-            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
-            activeTab === 'cogs' 
-              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
-              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
-          )}
-        >
-          <Percent size={16} />
-          <span>COGS & Rentabilidad</span>
-        </button>
-        <button 
-          onClick={() => setActiveTab('opex')}
-          className={cn(
-            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
-            activeTab === 'opex' 
-              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
-              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
-          )}
-        >
-          <TrendingDown size={16} />
-          <span>OPEX & Flujo Neto</span>
-        </button>
-        <button 
-          onClick={() => setActiveTab('analytics')}
-          className={cn(
-            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
-            activeTab === 'analytics' 
-              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
-              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
-          )}
-        >
-          <PieChartIcon size={16} />
-          <span>Analítica Pro</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('customers')}
-          className={cn(
-            "px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer",
-            activeTab === 'customers' 
-              ? "bg-brand-gold text-brand-blue-dark shadow-md" 
-              : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
-          )}
-        >
-          <BookOpen size={16} />
-          <span>Cartera de Clientes</span>
-        </button>
+        {(
+          [
+            { id: 'manager_excel', label: 'Cierre de Caja Encargado (Excel)', icon: <FileSpreadsheet size={16} />, excel: true },
+            { id: 'cash_drawer', label: 'Ajuste de Caja', icon: <Wallet size={16} /> },
+            { id: 'kpis', label: 'Métricas y Configuración', icon: <TrendingUp size={16} /> },
+            { id: 'reports', label: 'Reportes y Auditoría', icon: <Landmark size={16} /> },
+            { id: 'tips', label: 'Propinas (Tips)', icon: <HandCoins size={16} /> },
+            { id: 'cogs', label: 'COGS & Rentabilidad', icon: <Percent size={16} /> },
+            { id: 'opex', label: 'OPEX & Flujo Neto', icon: <TrendingDown size={16} /> },
+            { id: 'analytics', label: 'Analítica Pro', icon: <PieChartIcon size={16} /> },
+            { id: 'customers', label: 'Cartera de Clientes', icon: <BookOpen size={16} /> },
+          ] as const
+        ).map(tab => {
+          const isActive = activeTab === tab.id;
+          const isExcel = 'excel' in tab && tab.excel;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                "relative px-4 py-2 text-xs md:text-sm font-bold rounded-xl transition-colors flex items-center gap-2 cursor-pointer",
+                isActive
+                  ? (isExcel ? "text-white" : "text-on-accent")
+                  : isExcel
+                    ? "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                    : "hover:bg-black/5 dark:hover:bg-white/5 text-gray-600 dark:text-gray-300"
+              )}
+            >
+              {isActive && (
+                <motion.span
+                  layoutId="finance-active-tab"
+                  aria-hidden="true"
+                  transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                  className={cn(
+                    "absolute inset-0 rounded-xl shadow-md",
+                    isExcel ? "bg-emerald-600 shadow-emerald-600/20" : "bg-brand-gold"
+                  )}
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-2">
+                {tab.icon}
+                <span>{tab.label}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
+      <motion.div
+        key={activeTab}
+        initial={{ opacity: 0, y: 12, scale: 0.99 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+      >
       {activeTab === 'customers' && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <Suspense fallback={<div className="p-12 text-center text-sm opacity-70">Cargando cartera de clientes...</div>}>
+          <Suspense fallback={<ModuleLoadingSkeleton isDark={isDark} variant="table" />}>
             <CustomersView 
               customers={customers}
               isDark={isDark}
@@ -465,7 +411,7 @@ export function FinanceView({
 
       {activeTab === 'manager_excel' && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <Suspense fallback={<div className="p-12 text-center text-sm opacity-70">Cargando planilla de cierre...</div>}>
+          <Suspense fallback={<InlineSectionSkeleton isDark={isDark} rows={5} />}>
             <ManagerCashCloseSheet
               isDark={isDark}
               currentUserProfile={currentUserProfile}
@@ -2169,6 +2115,7 @@ export function FinanceView({
         </div>
         )
       )}
+      </motion.div>
 
     </motion.div>
   );

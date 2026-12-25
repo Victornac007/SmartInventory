@@ -4,6 +4,7 @@ import { Plus, Search, Edit2, Wallet, Trash2, X, DollarSign, UserCheck } from 'l
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { appToast } from './AppFeedbackProvider';
+import { useGenieMotion } from '../lib/genieMotion';
 
 interface CustomersViewProps {
   customers: Customer[];
@@ -26,6 +27,8 @@ export function CustomersView({
   const [showModal, setShowModal] = useState(false);
   const [showPayModal, setShowPayModal] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const customerGenie = useGenieMotion(showModal);
+  const payGenie = useGenieMotion(showPayModal);
 
   const [formData, setFormData] = useState<Partial<Customer>>({
     name: '', documentId: '', email: '', phone: '', address: '', creditBalance: 0, creditLimit: 0
@@ -154,7 +157,7 @@ export function CustomersView({
       <AnimatePresence>
         {showModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className={cn("w-full max-w-lg p-6 rounded-2xl shadow-xl", isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100")}>
+            <motion.div {...customerGenie.panelProps} initial={customerGenie.panelInitial} animate={customerGenie.panelAnimate} exit={customerGenie.panelExit} className={cn("w-full max-w-lg p-6 rounded-2xl shadow-xl", isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100")}>
               <h3 className="text-xl font-black mb-4">{editingCustomer ? 'Editar Cliente' : 'Nuevo Cliente'}</h3>
               <div className="space-y-4">
                 <input placeholder="RUT / NIT" value={formData.documentId} onChange={e => setFormData({...formData, documentId: e.target.value})} className={cn("w-full px-3 py-2.5 rounded-xl border focus:outline-none", isDark ? "bg-black/30 border-white/10" : "bg-gray-50 border-gray-200")} />
@@ -181,7 +184,7 @@ export function CustomersView({
       <AnimatePresence>
         {showPayModal && editingCustomer && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm">
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className={cn("w-full max-w-sm p-6 rounded-2xl shadow-xl text-center", isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100")}>
+            <motion.div {...payGenie.panelProps} initial={payGenie.panelInitial} animate={payGenie.panelAnimate} exit={payGenie.panelExit} className={cn("w-full max-w-sm p-6 rounded-2xl shadow-xl text-center", isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100")}>
               <div className="w-16 h-16 bg-red-500/10 text-red-600 dark:text-red-400 rounded-full flex items-center justify-center mx-auto mb-4"><DollarSign size={32}/></div>
               <h3 className="text-xl font-black mb-1">Abonar Deuda</h3>
               <p className={cn("text-sm mb-6", isDark ? "text-slate-300" : "text-slate-600")}>{editingCustomer.name}</p>

@@ -1,14 +1,16 @@
 import React from 'react';
-import { 
+import { motion } from 'motion/react';
+import {
   X, Sun, Moon, Layout, Sidebar, AlertCircle, ShieldAlert,
-  LayoutDashboard, MessageCircle, BellRing, ShoppingCart, BookOpen, 
+  LayoutDashboard, MessageCircle, BellRing, ShoppingCart, BookOpen,
   Package, Truck, Wallet, Users, ArrowUp, ArrowDown, RefreshCw, Download,
   Utensils, Store, Activity, Star, CheckCircle2, CreditCard, Smartphone, Monitor,
-  Power, Zap, Layers, Printer, Briefcase, UserCheck, Gift, MonitorPlay
+  Power, Zap, Layers, Printer, Briefcase, UserCheck, Gift, MonitorPlay, Palette, Check
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Theme, StoreSettings, BusinessType, SubscriptionPlan, Tenant } from '../types';
 import { defaultPlans } from '../lib/plans';
+import { COLOR_PALETTES, ColorPaletteId, DEFAULT_COLOR_PALETTE } from '../lib/colorPalettes';
 import { appPrompt, appToast } from './AppFeedbackProvider';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
@@ -18,6 +20,8 @@ interface UserSettingsModalProps {
   isDark: boolean;
   theme: Theme;
   onToggleTheme: () => void;
+  colorPalette?: ColorPaletteId;
+  onUpdateColorPalette?: (palette: ColorPaletteId) => void;
   navigationStyle: 'fixed' | 'collapsible' | 'top';
   onUpdateNavigationStyle: (style: 'fixed' | 'collapsible' | 'top') => void;
   userEmail: string;
@@ -40,6 +44,8 @@ export function UserSettingsModal({
   isDark,
   theme,
   onToggleTheme,
+  colorPalette = DEFAULT_COLOR_PALETTE,
+  onUpdateColorPalette,
   navigationStyle,
   onUpdateNavigationStyle,
   userEmail,
@@ -570,42 +576,75 @@ export function UserSettingsModal({
             
             <div className="flex flex-wrap gap-2">
               <button
+                type="button"
                 onClick={() => setActiveTab('general')}
                 className={cn(
-                  "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer",
-                  activeTab === 'general' ? "bg-brand-gold text-brand-blue-dark shadow-sm font-black" : isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+                  "relative px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer",
+                  activeTab === 'general' ? "text-on-accent font-black" : isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
                 )}
               >
-                <Layout size={14} />
-                Configuración General
+                {activeTab === 'general' && (
+                  <motion.span
+                    layoutId="user-settings-active-tab"
+                    aria-hidden="true"
+                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-xl bg-brand-gold shadow-sm"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-2">
+                  <Layout size={14} />
+                  Configuración General
+                </span>
               </button>
               {isAdmin && (
                 <button
+                  type="button"
                   onClick={() => setActiveTab('features')}
                   className={cn(
-                    "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer relative",
-                    activeTab === 'features' ? "bg-brand-gold text-brand-blue-dark shadow-sm font-black" : isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+                    "relative px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer",
+                    activeTab === 'features' ? "text-on-accent font-black" : isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
                   )}
                 >
-                  <Power size={14} />
-                  Módulos y Funciones
-                  {disabledVisibleCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white">
-                      {disabledVisibleCount} off
-                    </span>
+                  {activeTab === 'features' && (
+                    <motion.span
+                      layoutId="user-settings-active-tab"
+                      aria-hidden="true"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 rounded-xl bg-brand-gold shadow-sm"
+                    />
                   )}
+                  <span className="relative z-10 flex items-center gap-2">
+                    <Power size={14} />
+                    Módulos y Funciones
+                    {disabledVisibleCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-600 text-white">
+                        {disabledVisibleCount} off
+                      </span>
+                    )}
+                  </span>
                 </button>
               )}
               {isAdmin && (
                 <button
+                  type="button"
                   onClick={() => setActiveTab('subscription')}
                   className={cn(
-                    "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer",
-                    activeTab === 'subscription' ? "bg-brand-gold text-brand-blue-dark shadow-sm font-black" : isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+                    "relative px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 cursor-pointer",
+                    activeTab === 'subscription' ? "text-on-accent font-black" : isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
                   )}
                 >
-                  <Wallet size={14} />
-                  Mi Suscripción
+                  {activeTab === 'subscription' && (
+                    <motion.span
+                      layoutId="user-settings-active-tab"
+                      aria-hidden="true"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 rounded-xl bg-brand-gold shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-2">
+                    <Wallet size={14} />
+                    Mi Suscripción
+                  </span>
                 </button>
               )}
             </div>
@@ -613,6 +652,12 @@ export function UserSettingsModal({
         </div>
 
         <div className="p-6 md:p-8 overflow-y-auto custom-scrollbar">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 12, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          >
           {activeTab === 'general' && (
             <div className="space-y-6">
               {/* Sincronización de Local / Código del Restaurante */}
@@ -740,6 +785,87 @@ export function UserSettingsModal({
               </button>
             </div>
           </div>
+
+          {/* Industry Color Palette Selector */}
+          {onUpdateColorPalette && (
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <label className={cn("text-xs font-black uppercase tracking-wider flex items-center gap-1.5", isDark ? "text-slate-300" : "text-slate-600")}>
+                  <Palette size={14} className="text-brand-gold" />
+                  Paleta de Colores
+                </label>
+                <span className={cn("text-[11px] font-medium", isDark ? "text-slate-400" : "text-slate-500")}>
+                  {isAdmin ? 'Se aplica a todo el local' : 'Vista previa en este equipo'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Paleta de colores del local">
+                {COLOR_PALETTES.map((palette) => {
+                  const isSelected = colorPalette === palette.id;
+                  const isRecommended = palette.recommendedFor.includes(businessType);
+                  const activeCanvas = isDark ? palette.swatches.darkCanvas : palette.swatches.lightCanvas;
+                  const activeAccent = isDark ? palette.swatches.darkAccent : palette.swatches.lightAccent;
+                  return (
+                    <button
+                      key={palette.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() => onUpdateColorPalette(palette.id)}
+                      className={cn(
+                        "text-left flex items-center gap-3 p-3 rounded-2xl border transition-all cursor-pointer",
+                        isSelected
+                          ? "border-brand-gold bg-brand-gold/10 ring-1 ring-brand-gold/30"
+                          : isDark
+                            ? "border-white/10 hover:border-white/25 bg-white/5"
+                            : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 bg-white"
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "w-11 h-11 rounded-xl shrink-0 border flex items-center justify-center overflow-hidden shadow-xs",
+                          isDark ? "border-white/15" : "border-slate-200"
+                        )}
+                        style={{ backgroundColor: activeCanvas }}
+                      >
+                        <span
+                          className="w-6 h-6 rounded-lg flex items-center justify-center shadow-xs"
+                          style={{ backgroundColor: activeAccent }}
+                        >
+                          {isSelected && (
+                            <Check
+                              size={14}
+                              strokeWidth={3}
+                              style={{
+                                color: isDark
+                                  ? '#0f172a'
+                                  : palette.id === 'classic-gold'
+                                    ? '#050a1a'
+                                    : '#ffffff',
+                              }}
+                            />
+                          )}
+                        </span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className={cn("block text-sm font-bold leading-tight truncate", isDark ? "text-white" : "text-slate-900")}>
+                          {palette.name}
+                        </span>
+                        <span className={cn("block text-[11px] leading-snug mt-0.5 line-clamp-2", isDark ? "text-slate-300" : "text-slate-600")}>
+                          {palette.subtitle}
+                        </span>
+                        {isRecommended && (
+                          <span className="block text-[11px] font-semibold text-brand-gold mt-0.5">
+                            Sugerida para tu rubro
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Navigation Style Selector */}
           <div>
@@ -1614,6 +1740,7 @@ export function UserSettingsModal({
               </div>
             </div>
           )}
+          </motion.div>
         </div>
 
         {/* Footer actions */}

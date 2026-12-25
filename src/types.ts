@@ -484,6 +484,7 @@ export interface StoreSettings {
   modalWidthMode?: 'compact' | 'medium' | 'large' | 'full';
   cashRegisters?: CashRegister[];
   cashCloseModalities?: CashCloseModalityConfig[];
+  colorPalette?: 'classic-gold' | 'bistro-terracotta' | 'market-emerald' | 'pharmacy-teal' | 'modern-indigo';
 }
 
 export interface StockMovement {

@@ -5,6 +5,7 @@ import { OrderItemModifier, Product } from '../types';
 import { QUICK_ORDER_NOTES, isWeightProduct, roundWeightKg, formatSaleQuantity } from '../lib/posCartHelpers';
 import { cn } from '../lib/utils';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
+import { useGenieMotion } from '../lib/genieMotion';
 
 export interface PosItemOptionsModalProps {
   isOpen: boolean;
@@ -41,6 +42,7 @@ export function PosItemOptionsModal({
   const [validationError, setValidationError] = useState('');
   const byWeight = isWeightProduct(product);
   useModalAccessibility(isOpen, onClose);
+  const genie = useGenieMotion(isOpen);
 
   useEffect(() => {
     if (isOpen && product) {
@@ -174,18 +176,18 @@ export function PosItemOptionsModal({
           aria-labelledby="pos-item-options-title"
         >
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            initial={genie.backdropInitial}
+            animate={genie.backdropAnimate}
+            exit={genie.backdropExit}
             onClick={onClose}
             aria-hidden="true"
             className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm"
           />
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            transition={{ duration: 0.15 }}
+            {...genie.panelProps}
+            initial={genie.panelInitial}
+            animate={genie.panelAnimate}
+            exit={genie.panelExit}
             className={cn(
               'relative w-full max-w-lg max-h-[90vh] rounded-3xl shadow-2xl border flex flex-col overflow-hidden',
               isDark ? 'bg-brand-blue border-white/10 text-white' : 'bg-white border-slate-200 text-slate-900'

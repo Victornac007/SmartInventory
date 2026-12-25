@@ -2,9 +2,14 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
+:root,
+:root[data-palette="classic-gold"] {
   --app-brand-gold: #f59e0b; /* Vibrant amber-gold for UI elements and primary actions */
   --app-brand-gold-text: #92400e; /* Deep amber with >6.7:1 contrast on light surfaces */
+  --app-on-accent: #050a1a;
+  --app-brand-blue: #0A1128;
+  --app-brand-blue-light: #1C2541;
+  --app-brand-blue-dark: #050A1A;
   --app-bg: #f1f5f9;
   --app-surface: #ffffff;
   --app-surface-muted: #f8fafc;
@@ -14,9 +19,14 @@
   --app-text-muted: #475569;
   color-scheme: light;
 }
-.dark {
+.dark,
+.dark[data-palette="classic-gold"] {
   --app-brand-gold: #FFB800; /* Luminous gold for dark mode */
   --app-brand-gold-text: #FFB800;
+  --app-on-accent: #050a1a;
+  --app-brand-blue: #0A1128;
+  --app-brand-blue-light: #1C2541;
+  --app-brand-blue-dark: #050A1A;
   --app-bg: #070d1f;
   --app-surface: #0f172a;
   --app-surface-muted: #162036;
@@ -27,12 +37,131 @@
   color-scheme: dark;
 }
 
+/* Terracota Bistró — Restaurantes, cafeterías y panaderías */
+:root[data-palette="bistro-terracotta"] {
+  --app-brand-gold: #c2410c;
+  --app-brand-gold-text: #9a3412;
+  --app-on-accent: #ffffff;
+  --app-brand-blue: #1c1411;
+  --app-brand-blue-light: #2c1f1a;
+  --app-brand-blue-dark: #120c0a;
+  --app-bg: #f7f3ef;
+  --app-surface: #ffffff;
+  --app-surface-muted: #faf7f4;
+  --app-surface-subtle: #f1ebe4;
+  --app-border: #e6ddd3;
+}
+.dark[data-palette="bistro-terracotta"] {
+  --app-brand-gold: #fb923c;
+  --app-brand-gold-text: #fdba74;
+  --app-on-accent: #1c120d;
+  --app-brand-blue: #1c1411;
+  --app-brand-blue-light: #2c1f1a;
+  --app-brand-blue-dark: #120c0a;
+  --app-bg: #130e0b;
+  --app-surface: #1e1612;
+  --app-surface-muted: #281d17;
+  --app-surface-subtle: #33251e;
+  --app-border: rgba(255, 237, 213, 0.1);
+}
+
+/* Verde Mercado — Mini markets, tiendas frescas y almacenes */
+:root[data-palette="market-emerald"] {
+  --app-brand-gold: #047857;
+  --app-brand-gold-text: #065f46;
+  --app-on-accent: #ffffff;
+  --app-brand-blue: #0a1a15;
+  --app-brand-blue-light: #132a22;
+  --app-brand-blue-dark: #06110e;
+  --app-bg: #f2f7f4;
+  --app-surface: #ffffff;
+  --app-surface-muted: #f6faf8;
+  --app-surface-subtle: #e7f0eb;
+  --app-border: #d5e4dc;
+}
+.dark[data-palette="market-emerald"] {
+  --app-brand-gold: #34d399;
+  --app-brand-gold-text: #6ee7b7;
+  --app-on-accent: #052e16;
+  --app-brand-blue: #0a1a15;
+  --app-brand-blue-light: #132a22;
+  --app-brand-blue-dark: #06110e;
+  --app-bg: #071310;
+  --app-surface: #0f201b;
+  --app-surface-muted: #162b24;
+  --app-surface-subtle: #1d362e;
+  --app-border: rgba(209, 250, 229, 0.1);
+}
+
+/* Azul Clínico — Farmacias, salud y cuidado personal */
+:root[data-palette="pharmacy-teal"] {
+  --app-brand-gold: #0e7490;
+  --app-brand-gold-text: #155e75;
+  --app-on-accent: #ffffff;
+  --app-brand-blue: #091920;
+  --app-brand-blue-light: #122a35;
+  --app-brand-blue-dark: #050e13;
+  --app-bg: #f0f6f8;
+  --app-surface: #ffffff;
+  --app-surface-muted: #f5f9fb;
+  --app-surface-subtle: #e4eff3;
+  --app-border: #d1e3ea;
+}
+.dark[data-palette="pharmacy-teal"] {
+  --app-brand-gold: #22d3ee;
+  --app-brand-gold-text: #67e8f9;
+  --app-on-accent: #083344;
+  --app-brand-blue: #091920;
+  --app-brand-blue-light: #122a35;
+  --app-brand-blue-dark: #050e13;
+  --app-bg: #061116;
+  --app-surface: #0d1f28;
+  --app-surface-muted: #142c38;
+  --app-surface-subtle: #1b3847;
+  --app-border: rgba(207, 250, 254, 0.1);
+}
+
+/* Índigo Estudio — Retail moderno, boutiques y servicios */
+:root[data-palette="modern-indigo"] {
+  --app-brand-gold: #4338ca;
+  --app-brand-gold-text: #3730a3;
+  --app-on-accent: #ffffff;
+  --app-brand-blue: #0f1024;
+  --app-brand-blue-light: #1d1f3d;
+  --app-brand-blue-dark: #080917;
+  --app-bg: #f3f4fa;
+  --app-surface: #ffffff;
+  --app-surface-muted: #f7f8fc;
+  --app-surface-subtle: #e7eaf6;
+  --app-border: #d8ddf0;
+}
+.dark[data-palette="modern-indigo"] {
+  --app-brand-gold: #818cf8;
+  --app-brand-gold-text: #a5b4fc;
+  --app-on-accent: #11132e;
+  --app-brand-blue: #0f1024;
+  --app-brand-blue-light: #1d1f3d;
+  --app-brand-blue-dark: #080917;
+  --app-bg: #090a19;
+  --app-surface: #12142b;
+  --app-surface-muted: #1a1d3a;
+  --app-surface-subtle: #23274a;
+  --app-border: rgba(224, 231, 255, 0.11);
+}
+
 /* Ensure high-contrast readable text for text-brand-gold in both themes */
 :root:not(.dark) .text-brand-gold {
   color: var(--app-brand-gold-text);
 }
 .dark .text-brand-gold {
   color: var(--app-brand-gold-text);
+}
+
+/* Ensure solid accent buttons and active nav items always keep high-contrast foreground text */
+.bg-brand-gold.text-brand-blue-dark,
+.active-nav-item,
+.text-on-accent {
+  color: var(--app-on-accent) !important;
 }
 
 @layer base {
@@ -77,14 +206,15 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-brand-gold: var(--app-brand-gold);
-  --color-brand-blue: #0A1128; /* Deep Night Blue */
-  --color-brand-blue-light: #1C2541;
-  --color-brand-blue-dark: #050A1A;
+  --color-brand-blue: var(--app-brand-blue);
+  --color-brand-blue-light: var(--app-brand-blue-light);
+  --color-brand-blue-dark: var(--app-brand-blue-dark);
 }
 
 @layer base {
   body {
     @apply font-sans antialiased transition-colors duration-200;
+    background-color: var(--app-bg);
   }
 
   .font-mono {
@@ -106,7 +236,9 @@
 
 /* Single-elevation flat surfaces with subtle hairline borders */
 .glass-card {
-  @apply bg-[#0f172a] border border-white/10 rounded-2xl;
+  background-color: var(--app-surface);
+  border: 1px solid var(--app-border);
+  @apply rounded-2xl;
 }
 
 .glass-card-light {
@@ -114,7 +246,9 @@
 }
 
 .active-nav-item {
-  @apply bg-brand-gold text-brand-blue-dark shadow-sm;
+  background-color: var(--app-brand-gold);
+  color: var(--app-on-accent);
+  @apply shadow-sm;
 }
 
 .mode-transition {
@@ -127,6 +261,68 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  .skeleton-shimmer::after {
+    display: none !important;
+  }
+}
+
+/* Smooth directional shimmer wave for skeleton loading states */
+@keyframes skeleton-shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: rgba(148, 163, 184, 0.22);
+}
+
+.dark .skeleton-shimmer {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.58) 50%,
+    transparent 100%
+  );
+  animation: skeleton-shimmer-sweep 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.dark .skeleton-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.14) 50%,
+    transparent 100%
+  );
+}
+
+/* Dedicated non-interactive layer for genie modal exit ghosts */
+.genie-exit-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.genie-exit-ghost {
+  pointer-events: none !important;
+  user-select: none !important;
 }
 
 @supports (padding-bottom: env(safe-area-inset-bottom)) {
@@ -227,7 +423,8 @@
     overflow: visible !important;
   }
 
-  .no-print, .no-print * {
+  .no-print, .no-print *,
+  .genie-exit-layer, .genie-exit-layer * {
     display: none !important;
     visibility: hidden !important;
     height: 0 !important;

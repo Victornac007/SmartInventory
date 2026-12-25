@@ -93,7 +93,20 @@ import { Product, Category, Supplier, StockMovement, ProductType, Theme, Movemen
 import { SearchBar } from './components/Inventory/SearchBar';
 import { AuthGuard } from './components/AuthGuard';
 import { BrandLogo } from './components/BrandLogo';
-import { ModuleLoadingSkeleton, FullScreenSkeleton } from './components/LoadingSkeleton';
+import {
+  ModuleLoadingSkeleton,
+  FullScreenSkeleton,
+  ModalLoadingSkeleton,
+  getSkeletonVariantForModule,
+  type SkeletonVariant,
+} from './components/LoadingSkeleton';
+import { useGenieMotion } from './lib/genieMotion';
+import {
+  type ColorPaletteId,
+  applyColorPaletteToDocument,
+  getStoredColorPalette,
+  resolveColorPalette,
+} from './lib/colorPalettes';
 import { EmptyState } from './components/EmptyState';
 import { buildEscPosReceiptData } from './lib/receiptLayout';
 import { ReceiptTemplateView } from './components/ReceiptTemplateView';
@@ -154,8 +167,8 @@ const SuperAdminDashboard = lazy(() => import('./components/SuperAdminDashboard'
 const AuditLogsView = lazy(() => import('./components/AuditLogsView').then(m => ({ default: m.AuditLogsView })));
 import { PaginationWrapper } from './components/PaginationWrapper';
 
-function ModuleLoadingFallback({ isDark }: { isDark?: boolean }) {
-  return <ModuleLoadingSkeleton isDark={isDark} />;
+function ModuleLoadingFallback({ isDark, variant = 'dashboard' }: { isDark?: boolean; variant?: SkeletonVariant }) {
+  return <ModuleLoadingSkeleton isDark={isDark} variant={variant} />;
 }
 
 export default function App() {
@@ -351,6 +364,31 @@ export default function App() {
     if (user && updateUserProfile) {
       updateUserProfile({ navigationStyle: style }).catch(err => {
         console.error("Error setting navigationStyle persistent in Firestore: ", err);
+      });
+    }
+  };
+
+  const [colorPalette, setColorPalette] = useState<ColorPaletteId>(() => getStoredColorPalette());
+
+  useEffect(() => {
+    if (storeSettings?.colorPalette) {
+      const next = resolveColorPalette(storeSettings.colorPalette);
+      setColorPalette(next);
+      applyColorPaletteToDocument(next);
+    }
+  }, [storeSettings?.colorPalette]);
+
+  useEffect(() => {
+    applyColorPaletteToDocument(colorPalette);
+  }, [colorPalette]);
+
+  const updateColorPalette = (nextPalette: ColorPaletteId) => {
+    const safePalette = resolveColorPalette(nextPalette);
+    setColorPalette(safePalette);
+    applyColorPaletteToDocument(safePalette);
+    if (updateStoreSettings && (isAdmin || isSuperAdmin)) {
+      updateStoreSettings({ colorPalette: safePalette }).catch(err => {
+        console.error("Error saving colorPalette in Firestore: ", err);
       });
     }
   };
@@ -1416,6 +1454,84 @@ export default function App() {
     message: string;
     onConfirm?: () => void;
   }>({ isOpen: false, type: 'confirm', title: '', message: '' });
+
+  // Button-origin Genie animations for inline modals
+  const productGenie = useGenieMotion(showProductModal);
+  const supplierGenie = useGenieMotion(showSupplierModal);
+  const historyGenie = useGenieMotion(showHistoryModal && Boolean(historyProduct));
+  const whatsAppGenie = useGenieMotion(showWhatsAppModal);
+  const categoriesGenie = useGenieMotion(showCategoriesModal);
+  const printGenie = useGenieMotion(showPrintModal);
+  const dialogGenie = useGenieMotion(dialogState.isOpen);
+
+  // Non-blocking directional transition + shimmer reveal overlay on module switches
+  const [isModuleSkeletonVisible, setIsModuleSkeletonVisible] = useState(false);
+  const [moduleSkeletonOpacity, setModuleSkeletonOpacity] = useState(0);
+  const [tabDirection, setTabDirection] = useState<1 | -1 | 0>(0);
+  const prevActiveModuleRef = useRef<string>(activeModule);
+  const mainContentScrollRef = useRef<HTMLDivElement | null>(null);
+  const hasMountedModuleRef = useRef(false);
+  useEffect(() => {
+    if (!hasMountedModuleRef.current) {
+      hasMountedModuleRef.current = true;
+      prevActiveModuleRef.current = activeModule;
+      return;
+    }
+
+    const prevMod = prevActiveModuleRef.current;
+    prevActiveModuleRef.current = activeModule;
+
+    // Reset viewport scroll position when changing tabs
+    if (mainContentScrollRef.current) {
+      mainContentScrollRef.current.scrollTo({ top: 0 });
+    }
+
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setTabDirection(0);
+      setIsModuleSkeletonVisible(false);
+      setModuleSkeletonOpacity(0);
+      return;
+    }
+
+    const moduleSequence = [
+      'dashboard', 'pos', 'tables', 'mostrador', 'monitor', 'kitchen',
+      'menu', 'inventory', 'suppliers', 'customers', 'agreements',
+      'loyalty', 'finances', 'printers', 'signage', 'auditLogs', 'users', 'landing_preview'
+    ];
+    const prevIdx = moduleSequence.indexOf(prevMod);
+    const nextIdx = moduleSequence.indexOf(activeModule);
+    if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+      setTabDirection(nextIdx > prevIdx ? 1 : -1);
+    } else {
+      setTabDirection(0);
+    }
+
+    const isFastOpView =
+      activeModule === 'pos' ||
+      activeModule === 'tables' ||
+      activeModule === 'mostrador' ||
+      activeModule === 'kitchen' ||
+      activeModule === 'monitor';
+
+    // Show a brief non-blocking shimmer overlay while the new tab mounts ONCE underneath
+    setIsModuleSkeletonVisible(true);
+    setModuleSkeletonOpacity(0.92);
+    let fadeRaf2 = 0;
+    const fadeRaf1 = window.requestAnimationFrame(() => {
+      fadeRaf2 = window.requestAnimationFrame(() => {
+        setModuleSkeletonOpacity(0);
+      });
+    });
+    const timer = window.setTimeout(() => {
+      setIsModuleSkeletonVisible(false);
+    }, isFastOpView ? 180 : 240);
+
+    return () => {
+      window.cancelAnimationFrame(fadeRaf1);
+      if (fadeRaf2) window.cancelAnimationFrame(fadeRaf2);
+      window.clearTimeout(timer);
+    };
+  }, [activeModule]);
 
   const DEFAULT_DASHBOARD_LAYOUT = ['stats', 'finance_overview', 'trend', 'critical', 'cost_alerts', 'expiry_alerts', 'scanner'];
   const [dashboardLayout, setDashboardLayout] = useState<string[]>(DEFAULT_DASHBOARD_LAYOUT);
@@ -2599,6 +2715,7 @@ export default function App() {
                 icon={m.icon} 
                 label={m.id === 'pos' ? `${m.label} [F1]` : m.label} 
                 active={activeModule === m.id} 
+                layoutId={isDrawerSetting ? 'drawer-active-nav' : 'sidebar-active-nav'}
                 onClick={() => {
                   setActiveModule(m.id as any);
                   if (isDrawerSetting) setIsDrawerOpen(false);
@@ -2610,6 +2727,7 @@ export default function App() {
             icon={<Settings size={20} />} 
             label="Opciones de Usuario" 
             active={showUserSettingsModal} 
+            layoutId={isDrawerSetting ? 'drawer-active-nav' : 'sidebar-active-nav'}
             onClick={() => { setShowUserSettingsModal(true); if (isDrawerSetting) setIsDrawerOpen(false); }}
             isDark={isDark}
           />
@@ -3359,7 +3477,7 @@ export default function App() {
     <AuthGuard user={user} loading={loading} authError={authError}>
       <div className={cn(
         "min-h-screen flex mode-transition relative",
-        isDark ? "bg-brand-blue-dark text-white" : "bg-gray-50 text-gray-900",
+        isDark ? "bg-[var(--app-bg)] text-white" : "bg-[var(--app-bg)] text-gray-900",
         scannerFlash ? "ring-4 ring-inset ring-green-500 shadow-[inset_0_0_20px_rgba(34,197,94,0.5)] transition-all duration-75" : "duration-500"
       )}>
       <a
@@ -3660,7 +3778,7 @@ export default function App() {
                   className={cn(
                     "relative flex items-center gap-2.5 px-3 md:px-4 py-2.5 rounded-xl whitespace-nowrap text-sm font-semibold transition-colors duration-300",
                     activeModule === m.id
-                      ? "text-brand-blue-dark"
+                      ? "text-on-accent"
                       : isDark
                         ? "bg-transparent hover:bg-white/10 text-slate-300 hover:text-white"
                         : "bg-transparent hover:bg-slate-100 text-slate-700 hover:text-slate-950"
@@ -3671,7 +3789,7 @@ export default function App() {
                       layoutId="top-navbar-active"
                       className="absolute inset-0 bg-brand-gold shadow-sm rounded-xl"
                       initial={false}
-                      transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
                     />
                   )}
                   <div className="relative z-10 flex items-center gap-2.5">
@@ -3758,12 +3876,37 @@ export default function App() {
         </AnimatePresence>
 
         {/* Scrollable Content */}
-        <div className={cn(
-          "flex-1 p-4 sm:p-5 lg:p-6 pb-24 md:pb-8 custom-scrollbar",
-          (activeModule === 'pos' || activeModule === 'kitchen') ? "overflow-y-auto md:overflow-hidden" : "overflow-y-auto"
-        )}>
-          <Suspense fallback={<ModuleLoadingFallback isDark={isDark} />}>
-          <AnimatePresence mode="wait">
+        <div className="relative flex-1 min-h-0 flex flex-col">
+          <div
+            ref={mainContentScrollRef}
+            className={cn(
+              "flex-1 p-4 sm:p-5 lg:p-6 pb-24 md:pb-8 custom-scrollbar",
+              (activeModule === 'pos' || activeModule === 'kitchen') ? "overflow-y-auto md:overflow-hidden" : "overflow-y-auto"
+            )}
+          >
+            <Suspense fallback={<ModuleLoadingFallback isDark={isDark} variant={getSkeletonVariantForModule(activeModule)} />}>
+              <motion.div
+                key={activeModule}
+                initial={{
+                  opacity: 0,
+                  x: tabDirection === 1 ? 24 : tabDirection === -1 ? -24 : 0,
+                  y: tabDirection === 0 ? 10 : 0,
+                  scale: 0.988,
+                  filter: 'blur(3px)',
+                }}
+                animate={{
+                  opacity: 1,
+                  x: 0,
+                  y: 0,
+                  scale: 1,
+                  filter: 'blur(0px)',
+                }}
+                transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                className={cn(
+                  "w-full will-change-transform",
+                  (activeModule === 'pos' || activeModule === 'kitchen') && "h-full"
+                )}
+              >
             {activeModule === 'dashboard' && isModuleEnabled('dashboard') && (
               <motion.div 
                 key="dashboard"
@@ -5668,8 +5811,21 @@ export default function App() {
                 />
               </motion.div>
             )}
-          </AnimatePresence>
-          </Suspense>
+              </motion.div>
+            </Suspense>
+          </div>
+          {isModuleSkeletonVisible && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 z-20 p-4 sm:p-5 lg:p-6 pointer-events-none overflow-hidden transition-opacity duration-200 ease-out"
+              style={{ opacity: moduleSkeletonOpacity, backgroundColor: 'var(--app-bg)' }}
+            >
+              <ModuleLoadingSkeleton
+                isDark={isDark}
+                variant={getSkeletonVariantForModule(activeModule)}
+              />
+            </div>
+          )}
         </div>
       </main>
 
@@ -5678,16 +5834,17 @@ export default function App() {
         {showProductModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
             <motion.div 
-              initial={{ opacity: 0 }} 
-              animate={{ opacity: 1 }} 
-              exit={{ opacity: 0 }}
+              initial={productGenie.backdropInitial}
+              animate={productGenie.backdropAnimate}
+              exit={productGenie.backdropExit}
               onClick={() => { setScannedBarcodePending(null); setShowProductModal(false); }}
               className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm"
             />
             <motion.div 
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              {...productGenie.panelProps}
+              initial={productGenie.panelInitial}
+              animate={productGenie.panelAnimate}
+              exit={productGenie.panelExit}
               className={cn(
                 "relative w-full max-w-xl max-h-[90vh] flex flex-col rounded-3xl shadow-2xl overflow-hidden",
                 isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
@@ -6421,16 +6578,17 @@ export default function App() {
         {showSupplierModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
             <motion.div 
-              initial={{ opacity: 0 }} 
-              animate={{ opacity: 1 }} 
-              exit={{ opacity: 0 }}
+              initial={supplierGenie.backdropInitial}
+              animate={supplierGenie.backdropAnimate}
+              exit={supplierGenie.backdropExit}
               onClick={() => setShowSupplierModal(false)}
               className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm"
             />
             <motion.div 
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              {...supplierGenie.panelProps}
+              initial={supplierGenie.panelInitial}
+              animate={supplierGenie.panelAnimate}
+              exit={supplierGenie.panelExit}
               className={cn(
                 "relative w-full max-w-lg p-5 md:p-8 rounded-3xl shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar",
                 isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
@@ -6514,16 +6672,17 @@ export default function App() {
         {showHistoryModal && historyProduct && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
             <motion.div 
-              initial={{ opacity: 0 }} 
-              animate={{ opacity: 1 }} 
-              exit={{ opacity: 0 }}
+              initial={historyGenie.backdropInitial}
+              animate={historyGenie.backdropAnimate}
+              exit={historyGenie.backdropExit}
               onClick={() => setShowHistoryModal(false)}
               className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm"
             />
             <motion.div 
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              {...historyGenie.panelProps}
+              initial={historyGenie.panelInitial}
+              animate={historyGenie.panelAnimate}
+              exit={historyGenie.panelExit}
               className={cn(
                 "relative w-full max-w-2xl p-5 md:p-8 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]",
                 isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
@@ -6779,16 +6938,17 @@ export default function App() {
         {showWhatsAppModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
             <motion.div 
-              initial={{ opacity: 0 }} 
-              animate={{ opacity: 1 }} 
-              exit={{ opacity: 0 }}
+              initial={whatsAppGenie.backdropInitial}
+              animate={whatsAppGenie.backdropAnimate}
+              exit={whatsAppGenie.backdropExit}
               onClick={() => setShowWhatsAppModal(false)}
               className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm"
             />
             <motion.div 
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              {...whatsAppGenie.panelProps}
+              initial={whatsAppGenie.panelInitial}
+              animate={whatsAppGenie.panelAnimate}
+              exit={whatsAppGenie.panelExit}
               className={cn(
                 "relative w-full max-w-2xl p-5 md:p-8 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]",
                 isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
@@ -6898,16 +7058,17 @@ export default function App() {
         {showCategoriesModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
             <motion.div 
-              initial={{ opacity: 0 }} 
-              animate={{ opacity: 1 }} 
-              exit={{ opacity: 0 }}
+              initial={categoriesGenie.backdropInitial}
+              animate={categoriesGenie.backdropAnimate}
+              exit={categoriesGenie.backdropExit}
               onClick={() => setShowCategoriesModal(false)}
               className="absolute inset-0 bg-brand-blue-dark/80 backdrop-blur-sm"
             />
             <motion.div 
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              {...categoriesGenie.panelProps}
+              initial={categoriesGenie.panelInitial}
+              animate={categoriesGenie.panelAnimate}
+              exit={categoriesGenie.panelExit}
               className={cn(
                 "relative w-full max-w-lg p-5 md:p-8 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]",
                 isDark ? "bg-brand-blue border border-white/10" : "bg-white border border-gray-100"
@@ -7001,7 +7162,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton isDark={isDark} label="Cargando pedido..." />}>
       {/* Tables Order Modal */}
       {activeTableForOrder && (
         <OrderModal
@@ -7419,7 +7580,7 @@ export default function App() {
 
       {/* Printer Settings */}
       {showPrinterSettings && isModuleEnabled('printers') && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton isDark={isDark} label="Cargando impresoras..." />}>
           <PrinterSettings
             isDark={isDark}
             currentStatus={printerStatus}
@@ -7822,9 +7983,9 @@ export default function App() {
           return (
             <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6">
               <motion.div 
-                initial={{ opacity: 0 }} 
-                animate={{ opacity: 1 }} 
-                exit={{ opacity: 0 }}
+                initial={printGenie.backdropInitial}
+                animate={printGenie.backdropAnimate}
+                exit={printGenie.backdropExit}
                 onClick={() => {
                   setShowPrintModal(false);
                   setLastReceiptSnapshot(null);
@@ -7832,10 +7993,10 @@ export default function App() {
                 className="no-print absolute inset-0 bg-brand-blue-dark/90 backdrop-blur-md"
               />
               <motion.div 
-                initial={{ scale: 0.94, opacity: 0, y: 12 }}
-                animate={{ scale: 1, opacity: 1, y: 0 }}
-                exit={{ scale: 0.94, opacity: 0, y: 12 }}
-                transition={{ duration: 0.16 }}
+                {...printGenie.panelProps}
+                initial={printGenie.panelInitial}
+                animate={printGenie.panelAnimate}
+                exit={printGenie.panelExit}
                 className={cn(
                   "receipt-print-modal-shell relative w-full max-w-md max-h-[92vh] rounded-3xl shadow-2xl border flex flex-col overflow-hidden",
                   isDark ? "bg-brand-blue border-white/10 text-white" : "bg-white border-slate-200 text-slate-900"
@@ -7925,16 +8086,17 @@ export default function App() {
         {dialogState.isOpen && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
             <motion.div 
-              initial={{ opacity: 0 }} 
-              animate={{ opacity: 1 }} 
-              exit={{ opacity: 0 }} 
+              initial={dialogGenie.backdropInitial}
+              animate={dialogGenie.backdropAnimate}
+              exit={dialogGenie.backdropExit}
               className="absolute inset-0 bg-black/60 backdrop-blur-sm"
               onClick={() => setDialogState(prev => ({ ...prev, isOpen: false }))}
             />
             <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 20 }} 
-              animate={{ opacity: 1, scale: 1, y: 0 }} 
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              {...dialogGenie.panelProps}
+              initial={dialogGenie.panelInitial}
+              animate={dialogGenie.panelAnimate}
+              exit={dialogGenie.panelExit}
               className={cn(
                 "w-full max-w-sm rounded-3xl relative overflow-hidden shadow-2xl p-5 md:p-8 z-10",
                 isDark ? "bg-brand-blue-dark border border-white/10" : "bg-white border border-gray-200"
@@ -8063,7 +8225,9 @@ export default function App() {
                     )}
                   >
                     {isActive && (
-                      <span
+                      <motion.span
+                        layoutId="mobile-bottom-active-bar"
+                        transition={{ type: "spring", stiffness: 500, damping: 34 }}
                         aria-hidden="true"
                         className={cn(
                           "absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-b-full",
@@ -8071,7 +8235,13 @@ export default function App() {
                         )}
                       />
                     )}
-                    <span className="shrink-0">{m.mobileIcon}</span>
+                    <motion.span
+                      animate={{ scale: isActive ? 1.1 : 1, y: isActive ? -1 : 0 }}
+                      transition={{ type: "spring", stiffness: 460, damping: 28 }}
+                      className="shrink-0"
+                    >
+                      {m.mobileIcon}
+                    </motion.span>
                     <span className="text-[11px] font-semibold leading-none truncate max-w-full">
                       {m.mobileLabel}
                     </span>
@@ -8264,7 +8434,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<ModalLoadingSkeleton isDark={isDark} label="Cargando configuración..." />}>
       {showUserSettingsModal && (
       <UserSettingsModal
         isOpen={showUserSettingsModal}
@@ -8272,6 +8442,8 @@ export default function App() {
         isDark={isDark}
         theme={theme}
         onToggleTheme={toggleTheme}
+        colorPalette={colorPalette}
+        onUpdateColorPalette={updateColorPalette}
         navigationStyle={navigationStyle}
         onUpdateNavigationStyle={updateNavigationStyle}
         userEmail={user?.email || 'admin@si360.com'}
@@ -8321,23 +8493,45 @@ export default function App() {
 
 // --- Components ---
 
-function NavItem({ icon, label, active, onClick, isDark }: { icon: React.ReactNode, label: string, active: boolean, onClick: () => void, isDark: boolean }) {
+function NavItem({
+  icon,
+  label,
+  active,
+  onClick,
+  isDark,
+  layoutId = 'sidebar-active-nav',
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  isDark: boolean;
+  layoutId?: string;
+}) {
   return (
     <button 
       type="button"
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
       className={cn(
-        "w-full min-h-[44px] flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-colors duration-200 cursor-pointer",
+        "relative w-full min-h-[44px] flex items-center gap-3 px-4 py-2.5 rounded-xl font-semibold transition-colors duration-200 cursor-pointer",
         active 
-          ? "active-nav-item" 
+          ? "text-on-accent" 
           : cn(isDark ? "text-slate-300 hover:text-white hover:bg-white/10" : "text-slate-700 hover:text-slate-950 hover:bg-slate-100")
       )}
     >
-      <span className={cn("transition-colors shrink-0", active ? "text-brand-blue-dark" : "text-current")}>
+      {active && (
+        <motion.span
+          layoutId={layoutId}
+          aria-hidden="true"
+          transition={{ type: "spring", stiffness: 460, damping: 34 }}
+          className="absolute inset-0 rounded-xl bg-brand-gold shadow-sm"
+        />
+      )}
+      <span className={cn("relative z-10 transition-transform duration-200 shrink-0", active ? "text-on-accent scale-105" : "text-current")}>
         {icon}
       </span>
-      <span className="text-sm tracking-tight truncate">{label}</span>
+      <span className="relative z-10 text-sm tracking-tight truncate">{label}</span>
     </button>
   );
 }

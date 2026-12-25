@@ -12,6 +12,7 @@ import { UserProfile, Tenant, SubscriptionPlan } from '../types';
 import { auth } from '../firebase';
 const LandingPage = lazy(() => import('./LandingPage').then(m => ({ default: m.LandingPage })));
 import { BrandLogo } from './BrandLogo';
+import { ModuleLoadingSkeleton } from './LoadingSkeleton';
 
 import { defaultPlans } from '../lib/plans';
 import { appConfirm, appPrompt, appToast } from './AppFeedbackProvider';
@@ -2135,7 +2136,7 @@ export function SuperAdminDashboard({
                 PREVISUALIZACIÓN DE LANDING PAGE CON ACCESO GOOGLE AUTH SINCRONIZADO
               </div>
               <div className="relative">
-                <Suspense fallback={<div className="p-12 text-center text-sm opacity-70">Cargando vista previa...</div>}>
+                <Suspense fallback={<ModuleLoadingSkeleton isDark={true} variant="dashboard" />}>
                   <LandingPage error={null} />
                 </Suspense>
               </div>

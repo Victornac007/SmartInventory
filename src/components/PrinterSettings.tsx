@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
 import * as qz from 'qz-tray';
 import { X, Printer, Usb, Wifi, Settings as SettingsIcon, AlertCircle, CheckCircle, Save, GripVertical, MonitorSmartphone, Minus, Plus, Type, Eye, EyeOff, RotateCcw, Scissors, LayoutTemplate, ArrowUp, ArrowDown, Info } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
@@ -705,57 +706,50 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
       </div>
 
       <div className="flex flex-wrap gap-2 mb-6 border-b border-gray-200 dark:border-white/10 pb-4 shrink-0">
-          <button 
-            onClick={() => setActiveTab('connection')}
-            className={cn("px-4 py-2 font-bold rounded-lg transition-colors", activeTab === 'connection' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
-          >
-            Conexión Física
-          </button>
-          {isRestaurantMode && (
-            <>
-              <button 
-                type="button"
-                onClick={() => setActiveTab('areas')}
-                className={cn("px-4 py-2 font-bold rounded-lg transition-colors cursor-pointer", activeTab === 'areas' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
-              >
-                Áreas de Trabajo
-              </button>
-              <button 
-                type="button"
-                onClick={() => setActiveTab('kitchen')}
-                className={cn("px-4 py-2 font-bold rounded-lg transition-colors cursor-pointer", activeTab === 'kitchen' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
-              >
-                Diseño de Comanda
-              </button>
-            </>
-          )}
-          <button 
-            type="button"
-            onClick={() => setActiveTab('receipt')}
-            className={cn("px-4 py-2 font-bold rounded-lg transition-colors cursor-pointer", activeTab === 'receipt' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
-          >
-            Diseño de Boleta
-          </button>
-          <button 
-            type="button"
-            onClick={() => setActiveTab('cashier')}
-            className={cn("px-4 py-2 font-bold rounded-lg transition-colors flex items-center gap-2 cursor-pointer", activeTab === 'cashier' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
-          >
-            Caja / Gaveta
-          </button>
-          {isRestaurantMode && (
-            <button 
-              type="button"
-              onClick={() => setActiveTab('logs')}
-              className={cn("px-4 py-2 font-bold rounded-lg transition-colors flex items-center gap-2 cursor-pointer", activeTab === 'logs' ? "bg-brand-gold text-brand-blue-dark" : "hover:bg-black/5 dark:hover:bg-white/5")}
-            >
-              Historial (Logs)
-            </button>
-          )}
+          {(
+            [
+              { id: 'connection', label: 'Conexión Física', visible: true },
+              { id: 'areas', label: 'Áreas de Trabajo', visible: isRestaurantMode },
+              { id: 'kitchen', label: 'Diseño de Comanda', visible: isRestaurantMode },
+              { id: 'receipt', label: 'Diseño de Boleta', visible: true },
+              { id: 'cashier', label: 'Caja / Gaveta', visible: true },
+              { id: 'logs', label: 'Historial (Logs)', visible: isRestaurantMode },
+            ] as const
+          )
+            .filter(t => t.visible)
+            .map(tab => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={cn(
+                    "relative px-4 py-2 font-bold rounded-lg transition-colors cursor-pointer",
+                    isActive ? "text-on-accent" : "hover:bg-black/5 dark:hover:bg-white/5"
+                  )}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="printer-active-tab"
+                      aria-hidden="true"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                      className="absolute inset-0 rounded-lg bg-brand-gold shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
         </div>
 
         <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
-          
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 12, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          >
           {activeTab === 'connection' && (
             <div className="space-y-6">
               {/* Contenido existente de conexión */}
@@ -2114,6 +2108,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
             </div>
           )}
 
+          </motion.div>
         </div>
       </>
     );

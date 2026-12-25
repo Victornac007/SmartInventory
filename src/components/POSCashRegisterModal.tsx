@@ -1,10 +1,12 @@
 import React, { useState, useMemo, lazy, Suspense } from 'react';
+import { motion } from 'motion/react';
 import { X, HandCoins, AlertCircle, History, Info, TrendingUp, ArrowDownLeft, ArrowUpRight, ArrowRight, User, Calendar, CircleDollarSign, FileSpreadsheet } from 'lucide-react';
 import { CashSession, CashTransaction, Sale, StoreSettings, UserProfile, Order } from '../types';
 import { hasRole } from '../lib/permissions';
 import { cn } from '../lib/utils';
 import { appToast } from './AppFeedbackProvider';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
+import { InlineSectionSkeleton } from './LoadingSkeleton';
 const ManagerCashCloseSheet = lazy(() => import('./ManagerCashCloseSheet').then(m => ({ default: m.ManagerCashCloseSheet })));
 
 interface POSCashRegisterModalProps {
@@ -361,42 +363,42 @@ export function POSCashRegisterModal({
 
         {/* Tab Selection */}
         <div className="flex border-b border-gray-200 dark:border-white/10 shrink-0">
-          <button
-            onClick={() => setActiveTab('control')}
-            className={cn(
-              "flex-1 py-4 font-bold text-sm tracking-wide border-b-2 transition-all flex items-center justify-center gap-2 cursor-pointer",
-              activeTab === 'control' 
-                ? "border-brand-gold text-brand-gold bg-brand-gold/5" 
-                : "border-transparent opacity-60 hover:opacity-100"
-            )}
-          >
-            <TrendingUp size={16} />
-            Arqueo de Turno Activo
-          </button>
-          <button
-            onClick={() => setActiveTab('manager_excel')}
-            className={cn(
-              "flex-1 py-4 font-bold text-sm tracking-wide border-b-2 transition-all flex items-center justify-center gap-2 cursor-pointer",
-              activeTab === 'manager_excel' 
-                ? "border-emerald-500 text-emerald-500 bg-emerald-500/10" 
-                : "border-transparent text-emerald-600 dark:text-emerald-400 opacity-85 hover:opacity-100"
-            )}
-          >
-            <FileSpreadsheet size={16} />
-            Cierre Encargado (Excel)
-          </button>
-          <button
-            onClick={() => setActiveTab('history')}
-            className={cn(
-              "flex-1 py-4 font-bold text-sm tracking-wide border-b-2 transition-all flex items-center justify-center gap-2 cursor-pointer",
-              activeTab === 'history' 
-                ? "border-brand-gold text-brand-gold bg-brand-gold/5" 
-                : "border-transparent opacity-60 hover:opacity-100"
-            )}
-          >
-            <History size={16} />
-            Historial de Turnos
-          </button>
+          {(
+            [
+              { id: 'control', label: 'Arqueo de Turno Activo', icon: <TrendingUp size={16} />, excel: false },
+              { id: 'manager_excel', label: 'Cierre Encargado (Excel)', icon: <FileSpreadsheet size={16} />, excel: true },
+              { id: 'history', label: 'Historial de Turnos', icon: <History size={16} />, excel: false },
+            ] as const
+          ).map(tab => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "relative flex-1 py-4 font-bold text-sm tracking-wide transition-colors flex items-center justify-center gap-2 cursor-pointer",
+                  isActive
+                    ? (tab.excel ? "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10" : "text-brand-gold bg-brand-gold/5")
+                    : (tab.excel ? "text-emerald-600 dark:text-emerald-400 opacity-80 hover:opacity-100" : "opacity-65 hover:opacity-100")
+                )}
+              >
+                {tab.icon}
+                {tab.label}
+                {isActive && (
+                  <motion.span
+                    layoutId="cash-modal-active-bar"
+                    aria-hidden="true"
+                    transition={{ type: "spring", stiffness: 480, damping: 34 }}
+                    className={cn(
+                      "absolute bottom-0 left-0 right-0 h-0.5",
+                      tab.excel ? "bg-emerald-500" : "bg-brand-gold"
+                    )}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Messages */}
@@ -419,6 +421,12 @@ export function POSCashRegisterModal({
 
         {/* Content Body */}
         <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 12, scale: 0.99 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          >
           {activeTab === 'control' ? (
             !activeSession ? (
               // Closed State - Open Cash Form
@@ -863,7 +871,7 @@ export function POSCashRegisterModal({
               </div>
             )
           ) : activeTab === 'manager_excel' ? (
-            <Suspense fallback={<div className="p-12 text-center text-sm opacity-70">Cargando planilla de cierre...</div>}>
+            <Suspense fallback={<InlineSectionSkeleton isDark={isDark} rows={5} />}>
               <ManagerCashCloseSheet
                 isDark={isDark}
                 currentUserProfile={currentUserProfile}
@@ -1087,6 +1095,7 @@ export function POSCashRegisterModal({
               </div>
             </div>
           )}
+          </motion.div>
         </div>
         
         {/* Footer info lock badge */}

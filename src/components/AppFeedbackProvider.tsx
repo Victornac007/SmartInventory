@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { useGenieMotion } from '../lib/genieMotion';
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'error';
 
@@ -137,6 +138,8 @@ export function AppFeedbackProvider({ children }: { children: React.ReactNode })
   const [promptValue, setPromptValue] = useState('');
   const promptInputRef = useRef<HTMLInputElement | null>(null);
   const timersRef = useRef<Map<string, number>>(new Map());
+  const confirmGenie = useGenieMotion(Boolean(activeConfirm));
+  const promptGenie = useGenieMotion(Boolean(activePrompt));
 
   const dismissToast = useCallback((id: string) => {
     const timer = timersRef.current.get(id);
@@ -322,18 +325,17 @@ export function AppFeedbackProvider({ children }: { children: React.ReactNode })
             aria-labelledby="app-confirm-title"
           >
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
+              initial={confirmGenie.backdropInitial}
+              animate={confirmGenie.backdropAnimate}
+              exit={confirmGenie.backdropExit}
               onClick={() => handleCloseConfirm(false)}
               className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px]"
             />
             <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 10 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              {...confirmGenie.panelProps}
+              initial={confirmGenie.panelInitial}
+              animate={confirmGenie.panelAnimate}
+              exit={confirmGenie.panelExit}
               className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xl p-6 space-y-5"
             >
               <div className="flex items-start gap-3">
@@ -405,18 +407,17 @@ export function AppFeedbackProvider({ children }: { children: React.ReactNode })
             aria-labelledby="app-prompt-title"
           >
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
+              initial={promptGenie.backdropInitial}
+              animate={promptGenie.backdropAnimate}
+              exit={promptGenie.backdropExit}
               onClick={() => handleClosePrompt(null)}
               className="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px]"
             />
             <motion.form
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 10 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              {...promptGenie.panelProps}
+              initial={promptGenie.panelInitial}
+              animate={promptGenie.panelAnimate}
+              exit={promptGenie.panelExit}
               onSubmit={e => {
                 e.preventDefault();
                 if (activePrompt.required && !promptValue.trim()) return;

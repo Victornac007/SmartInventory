@@ -4,6 +4,7 @@ import { Plus, Edit2, Trash2, Gift, Search, Tag, AlertCircle } from 'lucide-reac
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { appConfirm } from './AppFeedbackProvider';
+import { useGenieMotion } from '../lib/genieMotion';
 
 interface LoyaltyCampaignsViewProps {
   campaigns: LoyaltyCampaign[];
@@ -17,6 +18,7 @@ interface LoyaltyCampaignsViewProps {
 export function LoyaltyCampaignsView({ campaigns, products, onAdd, onUpdate, onDelete, isDark }: LoyaltyCampaignsViewProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const campaignGenie = useGenieMotion(isEditing);
   const [currentCampaign, setCurrentCampaign] = useState<Partial<LoyaltyCampaign>>({
     name: '',
     description: '',
@@ -133,15 +135,16 @@ export function LoyaltyCampaignsView({ campaigns, products, onAdd, onUpdate, onD
       <AnimatePresence>
         {isEditing && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            initial={campaignGenie.backdropInitial}
+            animate={campaignGenie.backdropAnimate}
+            exit={campaignGenie.backdropExit}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
           >
             <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
+              {...campaignGenie.panelProps}
+              initial={campaignGenie.panelInitial}
+              animate={campaignGenie.panelAnimate}
+              exit={campaignGenie.panelExit}
               className={cn(
                 "w-full max-w-lg p-6 rounded-2xl shadow-2xl",
                 isDark ? "bg-gray-900 border border-white/10" : "bg-white"
