@@ -374,20 +374,27 @@ input[type="radio"]:checked:not(:disabled) {
   transform: scale(0.95);
 }
 
-/* Subtle spring animation for toggle-driven icon swaps (e.g. Sun/Moon) */
+/* Subtle spring + blur-out animation for toggle-driven icon swaps (e.g. Sun/Moon) */
 @keyframes icon-spin-pop {
   0% {
     opacity: 0;
-    transform: rotate(-70deg) scale(0.65);
+    filter: blur(3px);
+    transform: rotate(-80deg) scale(0.55);
   }
   100% {
     opacity: 1;
+    filter: blur(0px);
     transform: rotate(0deg) scale(1);
   }
 }
 
 .icon-swap-in {
-  animation: icon-spin-pop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: icon-spin-pop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Keep the theme switch crisp & animated above the page-wide circular reveal */
+.theme-switch-live {
+  view-transition-name: theme-switch;
 }
 
 /* Smooth circular reveal, glowing edge wave & color crossfade for light/dark switching */
@@ -401,9 +408,9 @@ input[type="radio"]:checked:not(:disabled) {
 }
 
 html.theme-view-transition,
-html.theme-view-transition *,
-html.theme-view-transition *::before,
-html.theme-view-transition *::after {
+html.theme-view-transition *:not(.theme-switch-live):not(.theme-switch-live *),
+html.theme-view-transition *:not(.theme-switch-live):not(.theme-switch-live *)::before,
+html.theme-view-transition *:not(.theme-switch-live):not(.theme-switch-live *)::after {
   transition: none !important;
 }
 
@@ -421,6 +428,19 @@ html.theme-view-transition::view-transition-old(root) {
 html.theme-view-transition::view-transition-new(root) {
   z-index: 2;
   animation: theme-circle-reveal 720ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+html.theme-view-transition::view-transition-group(theme-switch) {
+  z-index: 20;
+  animation: none;
+}
+
+html.theme-view-transition::view-transition-old(theme-switch) {
+  display: none;
+}
+
+html.theme-view-transition::view-transition-new(theme-switch) {
+  animation: none;
 }
 
 @keyframes theme-wave-expand {

@@ -358,6 +358,14 @@ function ThemeSwitchButton({
   onToggle: () => void;
   ariaLabel: string;
 }) {
+  const prefersReduced = useReducedMotion();
+  const [toggleCount, setToggleCount] = useState(0);
+
+  const handleClick = () => {
+    setToggleCount((c) => c + 1);
+    onToggle();
+  };
+
   return (
     <button
       type="button"
@@ -365,46 +373,177 @@ function ThemeSwitchButton({
       aria-checked={isDark}
       aria-label={ariaLabel}
       title={ariaLabel}
-      onClick={onToggle}
+      onClick={handleClick}
       className={cn(
-        'switch-track relative inline-flex h-9 w-[62px] shrink-0 items-center rounded-full border p-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
+        'theme-switch-live relative inline-flex h-9 w-[64px] shrink-0 items-center rounded-full border p-1 overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.95] transition-transform duration-150',
         isDark
-          ? 'bg-slate-800 border-white/15 focus-visible:ring-white/40 focus-visible:ring-offset-[#080c15]'
-          : 'bg-slate-200/90 border-slate-300/80 focus-visible:ring-slate-400 focus-visible:ring-offset-white'
+          ? 'border-indigo-300/25 focus-visible:ring-indigo-300/50 focus-visible:ring-offset-[#080c15]'
+          : 'border-sky-300/80 focus-visible:ring-amber-400/70 focus-visible:ring-offset-white'
       )}
     >
-      {/* Subtle background icons for visual affordance */}
-      <Sun
-        size={12}
-        className={cn(
-          'absolute left-2 transition-opacity duration-200',
-          isDark ? 'text-slate-500 opacity-60' : 'opacity-0'
-        )}
-      />
-      <Moon
-        size={12}
-        className={cn(
-          'absolute right-2 transition-opacity duration-200',
-          isDark ? 'opacity-0' : 'text-slate-500 opacity-60'
-        )}
+      {/* Daylight sky backdrop */}
+      <motion.span
+        aria-hidden="true"
+        initial={false}
+        animate={{ opacity: isDark ? 0 : 1 }}
+        transition={{ duration: prefersReduced ? 0 : 0.48, ease: [0.22, 1, 0.36, 1] }}
+        className="absolute inset-0 bg-gradient-to-br from-sky-200 via-sky-100 to-amber-100"
       />
 
-      {/* Spring-animated thumb containing active icon */}
-      <span
-        style={
+      {/* Deep twilight sky backdrop */}
+      <motion.span
+        aria-hidden="true"
+        initial={false}
+        animate={{ opacity: isDark ? 1 : 0 }}
+        transition={{ duration: prefersReduced ? 0 : 0.48, ease: [0.22, 1, 0.36, 1] }}
+        className="absolute inset-0 bg-gradient-to-br from-[#0b132b] via-[#132043] to-[#1e293b]"
+      />
+
+      {/* Subtle cloud wisps (visible in light mode) */}
+      <motion.span
+        aria-hidden="true"
+        initial={false}
+        animate={
           isDark
-            ? { backgroundColor: 'var(--lp-accent)', color: 'var(--lp-on-accent)' }
-            : { backgroundColor: '#ffffff', color: '#d97706' }
+            ? { opacity: 0, x: 8, y: 2, scale: 0.75 }
+            : { opacity: 1, x: 0, y: 0, scale: 1 }
         }
-        className={cn(
-          'switch-thumb relative z-10 flex h-[26px] w-[26px] items-center justify-center rounded-full shadow-sm',
-          isDark ? 'translate-x-[26px]' : 'translate-x-0'
-        )}
+        transition={{ duration: prefersReduced ? 0 : 0.42, ease: [0.22, 1, 0.36, 1] }}
+        className="pointer-events-none absolute right-[9px] top-1/2 -translate-y-1/2 flex flex-col items-end gap-[3px]"
       >
-        <span key={isDark ? 'moon-active' : 'sun-active'} className="icon-swap-in flex items-center justify-center">
-          {isDark ? <Moon size={13} /> : <Sun size={13} />}
-        </span>
-      </span>
+        <span className="h-[4px] w-[14px] rounded-full bg-white/90 shadow-xs" />
+        <span className="h-[3.5px] w-[10px] rounded-full bg-white/75 mr-[2px]" />
+      </motion.span>
+
+      {/* Subtle twinkling stars (visible in dark mode) */}
+      <motion.span
+        aria-hidden="true"
+        initial={false}
+        animate={isDark ? { opacity: 1 } : { opacity: 0 }}
+        transition={{ duration: prefersReduced ? 0 : 0.36 }}
+        className="pointer-events-none absolute left-[8px] inset-y-0 w-6"
+      >
+        <motion.span
+          animate={
+            prefersReduced
+              ? { opacity: isDark ? 1 : 0 }
+              : isDark
+                ? { opacity: [0.5, 1, 0.65], scale: [0.85, 1.15, 1] }
+                : { opacity: 0, scale: 0.2 }
+          }
+          transition={
+            isDark && !prefersReduced
+              ? { duration: 2.2, repeat: Infinity, ease: 'easeInOut' }
+              : { duration: 0.25 }
+          }
+          className="absolute left-[2px] top-[9px] h-[3px] w-[3px] rounded-full bg-amber-100 shadow-[0_0_5px_rgba(254,243,199,0.9)]"
+        />
+        <motion.span
+          animate={
+            prefersReduced
+              ? { opacity: isDark ? 0.9 : 0 }
+              : isDark
+                ? { opacity: [0.4, 0.95, 0.5], scale: [0.8, 1.1, 0.9] }
+                : { opacity: 0, scale: 0.2 }
+          }
+          transition={
+            isDark && !prefersReduced
+              ? { duration: 2.6, delay: 0.35, repeat: Infinity, ease: 'easeInOut' }
+              : { duration: 0.25 }
+          }
+          className="absolute left-[11px] top-[20px] h-[2.5px] w-[2.5px] rounded-full bg-indigo-100 shadow-[0_0_4px_rgba(224,231,255,0.85)]"
+        />
+        <motion.span
+          animate={
+            prefersReduced
+              ? { opacity: isDark ? 0.75 : 0 }
+              : isDark
+                ? { opacity: [0.3, 0.85, 0.4], scale: [0.7, 1.1, 0.8] }
+                : { opacity: 0, scale: 0.2 }
+          }
+          transition={
+            isDark && !prefersReduced
+              ? { duration: 2.9, delay: 0.65, repeat: Infinity, ease: 'easeInOut' }
+              : { duration: 0.25 }
+          }
+          className="absolute left-[14px] top-[9px] h-[2px] w-[2px] rounded-full bg-white"
+        />
+      </motion.span>
+
+      {/* Spring-sliding celestial orb with elastic stretch & blur-out icon morph */}
+      <motion.span
+        initial={false}
+        animate={{
+          x: isDark ? 28 : 0,
+        }}
+        transition={
+          prefersReduced
+            ? { duration: 0 }
+            : { type: 'spring', stiffness: 420, damping: 28, mass: 0.85 }
+        }
+        className="relative z-10 h-[26px] w-[26px] shrink-0"
+      >
+        {/* Inner pulse & squash-stretch wrapper triggered on each toggle */}
+        <motion.span
+          key={toggleCount}
+          initial={false}
+          animate={
+            prefersReduced || toggleCount === 0
+              ? { scaleX: 1, scaleY: 1 }
+              : {
+                  scaleX: [1, 1.22, 0.94, 1],
+                  scaleY: [1, 0.86, 1.06, 1],
+                }
+          }
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+          className={cn(
+            'relative flex h-full w-full items-center justify-center rounded-full shadow-sm overflow-hidden transition-[background,box-shadow] duration-300',
+            isDark
+              ? 'bg-gradient-to-br from-slate-100 via-indigo-100 to-slate-300 text-[#0f172a] shadow-[0_0_12px_rgba(165,180,252,0.55)]'
+              : 'bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 text-white shadow-[0_0_12px_rgba(245,158,11,0.55)]'
+          )}
+        >
+          {/* Subtle inner radial glow flash on toggle */}
+          {!prefersReduced && toggleCount > 0 && (
+            <motion.span
+              aria-hidden="true"
+              initial={{ opacity: 0.75, scale: 0.4 }}
+              animate={{ opacity: 0, scale: 1.9 }}
+              transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+              className={cn(
+                'pointer-events-none absolute inset-0 rounded-full',
+                isDark ? 'bg-indigo-200' : 'bg-white'
+              )}
+            />
+          )}
+
+          {/* Simultaneous blur-out & rotation morph between Sun and Moon */}
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={isDark ? 'moon-active' : 'sun-active'}
+              initial={
+                prefersReduced
+                  ? { opacity: 0 }
+                  : { opacity: 0, rotate: isDark ? -90 : 90, scale: 0.35, filter: 'blur(3px)' }
+              }
+              animate={
+                prefersReduced
+                  ? { opacity: 1 }
+                  : { opacity: 1, rotate: 0, scale: 1, filter: 'blur(0px)' }
+              }
+              exit={
+                prefersReduced
+                  ? { opacity: 0 }
+                  : { opacity: 0, rotate: isDark ? 90 : -90, scale: 0.35, filter: 'blur(3px)' }
+              }
+              transition={{ duration: prefersReduced ? 0.1 : 0.36, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 flex items-center justify-center"
+            >
+              {isDark ? <Moon size={13} strokeWidth={2.2} /> : <Sun size={14} strokeWidth={2.2} />}
+            </motion.span>
+          </AnimatePresence>
+        </motion.span>
+      </motion.span>
     </button>
   );
 }
