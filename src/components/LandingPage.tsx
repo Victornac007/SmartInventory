@@ -37,6 +37,9 @@ import {
   Sun,
   Moon,
   Globe,
+  Menu,
+  X,
+  Maximize2,
 } from 'lucide-react';
 import { auth } from '../firebase';
 import { BrandLogo } from './BrandLogo';
@@ -47,6 +50,14 @@ import {
   LANDING_TRANSLATIONS,
   type LandingLang,
 } from '../lib/landingTranslations';
+import { LANDING_ENHANCEMENTS_COPY } from '../lib/landingEnhancementsCopy';
+import {
+  ScrollBlurReveal,
+  InvoiceScanPreview,
+  LiveReceiptBrandPreview,
+  BusinessComparisonSection,
+  CarouselLightbox,
+} from './LandingShowcaseWidgets';
 
 // Primary hero & close-up editorial photos
 import heroCommerceImg from '../assets/images/hero_si360_commerce_1798242743048.jpg';
@@ -405,6 +416,8 @@ function BusinessCapabilityCarousel({
   prevLabel,
   nextLabel,
   goToLabel,
+  expandLabel,
+  closeLabel,
   isDark,
 }: {
   images: string[];
@@ -413,12 +426,16 @@ function BusinessCapabilityCarousel({
   prevLabel: string;
   nextLabel: string;
   goToLabel: string;
+  expandLabel: string;
+  closeLabel: string;
   isDark: boolean;
 }) {
   const prefersReduced = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const pointerStartX = useRef<number | null>(null);
+  const effectivelyPaused = isPaused || lightboxOpen;
 
   const count = Math.min(images.length, slides.length);
   const remainingRef = useRef(intervalMs);
@@ -437,9 +454,9 @@ function BusinessCapabilityCarousel({
     remainingRef.current = intervalMs;
   }, [activeIndex, intervalMs]);
 
-  // Automatic progression that freezes & resumes cleanly on hover/focus
+  // Automatic progression that freezes & resumes cleanly on hover/focus/lightbox
   useEffect(() => {
-    if (count <= 1 || isPaused || prefersReduced) return;
+    if (count <= 1 || effectivelyPaused || prefersReduced) return;
     startedAtRef.current = Date.now();
     const waitMs = Math.max(80, remainingRef.current);
     const timer = window.setTimeout(() => {
@@ -451,7 +468,7 @@ function BusinessCapabilityCarousel({
       const elapsed = Date.now() - startedAtRef.current;
       remainingRef.current = Math.max(80, waitMs - elapsed);
     };
-  }, [activeIndex, count, intervalMs, isPaused, prefersReduced]);
+  }, [activeIndex, count, intervalMs, effectivelyPaused, prefersReduced]);
 
   const goPrev = () => setActiveIndex((prev) => (prev - 1 + count) % count);
   const goNext = () => setActiveIndex((prev) => (prev + 1) % count);
@@ -460,7 +477,21 @@ function BusinessCapabilityCarousel({
   const currentImage = images[activeIndex] || images[0];
 
   return (
+    <>
     <div
+      tabIndex={0}
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={currentSlide.caption}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          goPrev();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          goNext();
+        }
+      }}
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onFocusCapture={() => setIsPaused(true)}
@@ -478,7 +509,7 @@ function BusinessCapabilityCarousel({
         }
       }}
       className={cn(
-        'group rounded-2xl overflow-hidden border shadow-2xl select-none',
+        'group rounded-2xl overflow-hidden border shadow-2xl select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lp-accent-on-photo)]',
         isDark ? 'border-white/15 bg-[#0b111d]/90' : 'border-white/30 bg-white'
       )}
     >
@@ -523,6 +554,16 @@ function BusinessCapabilityCarousel({
           aria-hidden="true"
           className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 to-transparent pointer-events-none"
         />
+
+        {/* Expand to fullscreen lightbox button */}
+        <button
+          type="button"
+          onClick={() => setLightboxOpen(true)}
+          aria-label={expandLabel}
+          className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/45 hover:bg-black/65 text-white backdrop-blur-sm border border-white/15 flex items-center justify-center opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 cursor-pointer active:scale-95"
+        >
+          <Maximize2 size={15} />
+        </button>
 
         {/* Manual navigation arrows (reveal smoothly on hover/focus) */}
         {count > 1 && (
@@ -579,7 +620,7 @@ function BusinessCapabilityCarousel({
                     style={{
                       backgroundColor: isDark ? 'var(--lp-accent-on-photo)' : 'var(--lp-accent)',
                       animationDuration: `${intervalMs}ms`,
-                      animationPlayState: isPaused ? 'paused' : 'running',
+                      animationPlayState: effectivelyPaused ? 'paused' : 'running',
                     }}
                     className="carousel-progress-fill block h-full w-full"
                   />
@@ -641,15 +682,31 @@ function BusinessCapabilityCarousel({
         </span>
       </div>
     </div>
+
+    <CarouselLightbox
+      isOpen={lightboxOpen}
+      images={images}
+      slides={slides}
+      activeIndex={activeIndex}
+      onChangeIndex={setActiveIndex}
+      onClose={() => setLightboxOpen(false)}
+      prevLabel={prevLabel}
+      nextLabel={nextLabel}
+      closeLabel={closeLabel}
+    />
+    </>
   );
 }
 
 function ParallaxBusinessSection({
   chapter,
+  langKey,
   includesLabel,
   carouselPrev,
   carouselNext,
   carouselGoTo,
+  lightboxOpenAria,
+  lightboxCloseAria,
   connectingLabel,
   onStart,
   isSigningIn,
@@ -669,12 +726,15 @@ function ParallaxBusinessSection({
     features: Array<{ title: string; detail: string }>;
     modulesLine: string;
   };
+  langKey: string;
   includesLabel: string;
   carouselPrev: string;
   carouselNext: string;
   carouselGoTo: string;
+  lightboxOpenAria: string;
+  lightboxCloseAria: string;
   connectingLabel: string;
-  onStart: () => void;
+  onStart: (mode: 'restaurante' | 'minimarket' | 'farmacia') => void;
   isSigningIn: boolean;
   isDark: boolean;
 }) {
@@ -740,66 +800,77 @@ function ParallaxBusinessSection({
               media.reverse ? 'lg:order-2' : 'lg:order-1'
             )}
           >
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-slate-200">
-              <span className="font-mono tabular-nums" style={{ color: 'var(--lp-accent-on-photo)' }}>
-                {chapter.chapterNumber}.
-              </span>
-              <span aria-hidden="true" className="text-slate-400">·</span>
-              <span>{chapter.kicker}</span>
-            </div>
-
-            <h2
-              style={{ fontSize: 'clamp(1.9rem, 3.6vw, 3.1rem)', textWrap: 'balance' }}
-              className="font-extrabold tracking-tight text-white leading-[1.1]"
-            >
-              {chapter.title}
-            </h2>
-
-            <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-xl">
-              {chapter.description}
-            </p>
-
-            <div className="divide-y divide-white/15 border-y border-white/15">
-              {chapter.features.map((feat) => (
-                <div key={feat.title} className="py-4">
-                  <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                    <Check size={15} style={{ color: 'var(--lp-accent-on-photo)' }} className="shrink-0" />
-                    {feat.title}
-                  </h3>
-                  <p className="mt-1 pl-[23px] text-sm text-slate-200/90 leading-relaxed">
-                    {feat.detail}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed">
-              <span className="text-white font-semibold">{includesLabel} </span>
-              {chapter.modulesLine}
-            </p>
-
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={onStart}
-                disabled={isSigningIn}
-                style={{ backgroundColor: 'var(--lp-accent-on-photo)', color: 'var(--lp-on-accent-photo)' }}
-                className="px-6 py-3.5 rounded-xl text-sm font-bold transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 inline-flex items-center gap-2 cursor-pointer"
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`${chapter.id}-${langKey}`}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10, filter: 'blur(5px)' }}
+                animate={prefersReduced ? { opacity: 1 } : { opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, filter: 'blur(4px)' }}
+                transition={{ duration: prefersReduced ? 0.16 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-6"
               >
-                {isSigningIn ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    {connectingLabel}
-                  </>
-                ) : (
-                  <>
-                    <Icon size={16} />
-                    {chapter.ctaLabel}
-                    <ArrowRight size={16} />
-                  </>
-                )}
-              </button>
-            </div>
+                <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-slate-200">
+                  <span className="font-mono tabular-nums" style={{ color: 'var(--lp-accent-on-photo)' }}>
+                    {chapter.chapterNumber}.
+                  </span>
+                  <span aria-hidden="true" className="text-slate-400">·</span>
+                  <span>{chapter.kicker}</span>
+                </div>
+
+                <h2
+                  style={{ fontSize: 'clamp(1.9rem, 3.6vw, 3.1rem)', textWrap: 'balance' }}
+                  className="font-extrabold tracking-tight text-white leading-[1.1]"
+                >
+                  {chapter.title}
+                </h2>
+
+                <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-xl">
+                  {chapter.description}
+                </p>
+
+                <div className="divide-y divide-white/15 border-y border-white/15">
+                  {chapter.features.map((feat) => (
+                    <div key={feat.title} className="py-4">
+                      <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                        <Check size={15} style={{ color: 'var(--lp-accent-on-photo)' }} className="shrink-0" />
+                        {feat.title}
+                      </h3>
+                      <p className="mt-1 pl-[23px] text-sm text-slate-200/90 leading-relaxed">
+                        {feat.detail}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed">
+                  <span className="text-white font-semibold">{includesLabel} </span>
+                  {chapter.modulesLine}
+                </p>
+
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onStart(chapter.id)}
+                    disabled={isSigningIn}
+                    style={{ backgroundColor: 'var(--lp-accent-on-photo)', color: 'var(--lp-on-accent-photo)' }}
+                    className="px-6 py-3.5 rounded-xl text-sm font-bold transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    {isSigningIn ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        {connectingLabel}
+                      </>
+                    ) : (
+                      <>
+                        <Icon size={16} />
+                        {chapter.ctaLabel}
+                        <ArrowRight size={16} />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </motion.div>
 
           <motion.div
@@ -816,6 +887,8 @@ function ParallaxBusinessSection({
               prevLabel={carouselPrev}
               nextLabel={carouselNext}
               goToLabel={carouselGoTo}
+              expandLabel={lightboxOpenAria}
+              closeLabel={lightboxCloseAria}
               isDark={isDark}
             />
           </motion.div>
@@ -850,9 +923,13 @@ export function LandingPage({ error }: { error?: string | null }) {
   const [activeFinanceTab, setActiveFinanceTab] = useState<FinanceTabId>('cash');
   const [activePaletteId, setActivePaletteId] = useState<LandingPaletteId>('gold');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [activeNavId, setActiveNavId] = useState<string>('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showMobileFloatingCta, setShowMobileFloatingCta] = useState(false);
 
   const isDark = theme === 'dark';
   const copy = LANDING_TRANSLATIONS[lang];
+  const extraCopy = LANDING_ENHANCEMENTS_COPY[lang];
 
   useEffect(() => {
     installThemeOriginTracker();
@@ -867,6 +944,40 @@ export function LandingPage({ error }: { error?: string | null }) {
     document.documentElement.lang = lang;
     localStorage.setItem('si360_landing_lang', lang);
   }, [lang]);
+
+  // Scroll Spy for active desktop nav link
+  useEffect(() => {
+    const ids = ['restaurante', 'minimarket', 'farmacia', 'capacidades', 'comparativa'];
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible.length > 0) {
+          setActiveNavId(visible[0].target.id);
+        }
+      },
+      { rootMargin: '-30% 0px -50% 0px', threshold: [0.1, 0.35, 0.6] }
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  // Show compact sticky mobile CTA only after scrolling past the hero
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowMobileFloatingCta(window.scrollY > 560);
+    };
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   const handleToggleTheme = () => {
     const nextTheme: ThemeMode = isDark ? 'light' : 'dark';
@@ -896,8 +1007,19 @@ export function LandingPage({ error }: { error?: string | null }) {
     copy.capabilities.finance.tabs[0];
   const FinanceIcon = FINANCE_ICONS[currentFinance.id];
 
-  const handleSignIn = () => {
+  const handleSignIn = (preselectedMode?: 'restaurante' | 'minimarket' | 'farmacia') => {
     if (isSigningIn) return;
+    if (preselectedMode) {
+      const mapped =
+        preselectedMode === 'restaurante'
+          ? 'restaurant'
+          : preselectedMode === 'farmacia'
+            ? 'pharmacy'
+            : 'generic';
+      try {
+        localStorage.setItem('si360_preselected_business_type', mapped);
+      } catch {}
+    }
     setIsSigningIn(true);
     signInWithPopup(auth, new GoogleAuthProvider())
       .catch((err) => {
@@ -911,11 +1033,20 @@ export function LandingPage({ error }: { error?: string | null }) {
   };
 
   const scrollToSection = (id: string) => {
+    setMobileMenuOpen(false);
     const el = document.getElementById(id);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
+
+  const navLinks = [
+    { id: 'restaurante', label: copy.nav.restaurant },
+    { id: 'minimarket', label: copy.nav.minimarket },
+    { id: 'farmacia', label: copy.nav.pharmacy },
+    { id: 'capacidades', label: copy.nav.capabilities },
+    { id: 'comparativa', label: extraCopy.navComparison },
+  ];
 
   const paletteVars = {
     '--lp-accent': isDark ? palette.darkAccent : palette.lightAccent,
@@ -960,32 +1091,37 @@ export function LandingPage({ error }: { error?: string | null }) {
 
           <nav
             className={cn(
-              'hidden lg:flex items-center gap-7 text-sm font-medium',
+              'hidden lg:flex items-center gap-6 text-sm font-medium',
               isDark ? 'text-slate-300' : 'text-slate-600'
             )}
           >
-            {[
-              { id: 'restaurante', label: copy.nav.restaurant },
-              { id: 'minimarket', label: copy.nav.minimarket },
-              { id: 'farmacia', label: copy.nav.pharmacy },
-              { id: 'capacidades', label: copy.nav.capabilities },
-            ].map((link) => (
-              <button
-                key={link.id}
-                type="button"
-                onClick={() => scrollToSection(link.id)}
-                className={cn(
-                  'transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer relative group py-1',
-                  isDark ? 'hover:text-white' : 'hover:text-slate-950'
-                )}
-              >
-                {link.label}
-                <span
-                  style={{ backgroundColor: 'var(--lp-accent)' }}
-                  className="block h-[1.5px] w-0 group-hover:w-full transition-all duration-200 mt-0.5"
-                />
-              </button>
-            ))}
+            {navLinks.map((link) => {
+              const isActive = activeNavId === link.id;
+              return (
+                <button
+                  key={link.id}
+                  type="button"
+                  onClick={() => scrollToSection(link.id)}
+                  aria-current={isActive ? 'location' : undefined}
+                  className={cn(
+                    'transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer relative py-1',
+                    isActive
+                      ? isDark ? 'text-white font-semibold' : 'text-slate-950 font-semibold'
+                      : isDark ? 'hover:text-white' : 'hover:text-slate-950'
+                  )}
+                >
+                  {link.label}
+                  {isActive && (
+                    <motion.span
+                      layoutId="landing-nav-underline"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      style={{ backgroundColor: 'var(--lp-accent)' }}
+                      className="absolute left-0 right-0 -bottom-0.5 h-[2px] rounded-full"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
@@ -1004,15 +1140,87 @@ export function LandingPage({ error }: { error?: string | null }) {
 
             <button
               type="button"
-              onClick={handleSignIn}
+              onClick={() => handleSignIn()}
               disabled={isSigningIn}
               style={{ backgroundColor: 'var(--lp-accent)', color: 'var(--lp-on-accent)' }}
               className="hidden sm:flex px-4 py-2 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 items-center gap-2 cursor-pointer"
             >
               {isSigningIn ? <Loader2 size={15} className="animate-spin" /> : copy.nav.startFree}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-expanded={mobileMenuOpen}
+              aria-label={mobileMenuOpen ? extraCopy.closeMenuAria : extraCopy.openMenuAria}
+              className={cn(
+                'lg:hidden w-9 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0',
+                isDark
+                  ? 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                  : 'border-slate-200 bg-slate-100/80 text-slate-700 hover:bg-slate-200/70'
+              )}
+            >
+              {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+            </button>
           </div>
         </div>
+
+        {/* Animated Mobile Dropdown Navigation */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.nav
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className={cn(
+                'lg:hidden overflow-hidden border-t',
+                isDark ? 'bg-[#080c15] border-white/[0.08]' : 'bg-white border-slate-200'
+              )}
+            >
+              <div className="px-5 py-4 space-y-1">
+                {navLinks.map((link) => {
+                  const isActive = activeNavId === link.id;
+                  return (
+                    <button
+                      key={link.id}
+                      type="button"
+                      onClick={() => scrollToSection(link.id)}
+                      className={cn(
+                        'w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold flex items-center justify-between transition-colors cursor-pointer',
+                        isActive
+                          ? isDark
+                            ? 'bg-white/10 text-white'
+                            : 'bg-slate-100 text-slate-950'
+                          : isDark
+                            ? 'text-slate-300 hover:bg-white/5 hover:text-white'
+                            : 'text-slate-700 hover:bg-slate-50 hover:text-slate-950'
+                      )}
+                    >
+                      <span>{link.label}</span>
+                      <ArrowRight size={14} className="opacity-50" />
+                    </button>
+                  );
+                })}
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      handleSignIn();
+                    }}
+                    disabled={isSigningIn}
+                    style={{ backgroundColor: 'var(--lp-accent)', color: 'var(--lp-on-accent)' }}
+                    className="w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {isSigningIn ? <Loader2 size={16} className="animate-spin" /> : copy.nav.startFree}
+                    {!isSigningIn && <ArrowRight size={15} />}
+                  </button>
+                </div>
+              </div>
+            </motion.nav>
+          )}
+        </AnimatePresence>
 
         {/* Hairline scroll progress bar */}
         <motion.div
@@ -1088,7 +1296,7 @@ export function LandingPage({ error }: { error?: string | null }) {
                 <div className="mt-9 flex flex-col sm:flex-row sm:items-center gap-4">
                   <button
                     type="button"
-                    onClick={handleSignIn}
+                    onClick={() => handleSignIn()}
                     disabled={isSigningIn}
                     style={{ backgroundColor: 'var(--lp-accent-on-photo)', color: 'var(--lp-on-accent-photo)' }}
                     className="px-7 py-4 rounded-xl text-sm sm:text-base font-bold transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
@@ -1159,6 +1367,9 @@ export function LandingPage({ error }: { error?: string | null }) {
             onStart={handleSignIn}
             isSigningIn={isSigningIn}
             isDark={isDark}
+            langKey={lang}
+            lightboxOpenAria={extraCopy.lightboxOpenAria}
+            lightboxCloseAria={extraCopy.lightboxCloseAria}
           />
         ))}
 
@@ -1171,15 +1382,15 @@ export function LandingPage({ error }: { error?: string | null }) {
           )}
         >
           <div className="max-w-7xl mx-auto px-5 sm:px-8">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={`cap-body-${lang}`}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2 }}
+                initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
+                transition={{ duration: 0.22 }}
               >
-                <div className="max-w-2xl mb-14">
+                <ScrollBlurReveal className="max-w-2xl mb-14">
                   <p className={cn('text-xs font-medium mb-3', isDark ? 'text-slate-400' : 'text-slate-500')}>
                     {copy.capabilities.kicker}
                   </p>
@@ -1189,7 +1400,7 @@ export function LandingPage({ error }: { error?: string | null }) {
                   >
                     {copy.capabilities.title}
                   </h2>
-                </div>
+                </ScrollBlurReveal>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   {/* 01. Invoice import spotlight */}
@@ -1210,6 +1421,8 @@ export function LandingPage({ error }: { error?: string | null }) {
                         {copy.capabilities.invoice.description}
                       </p>
                     </div>
+
+                    <InvoiceScanPreview copy={extraCopy.invoiceDemo} isDark={isDark} />
 
                     <div
                       className={cn(
@@ -1393,75 +1606,79 @@ export function LandingPage({ error }: { error?: string | null }) {
                     </div>
                   </div>
 
-                  {/* 05. Live palette preview + offline + signage */}
+                  {/* 05. Live palette preview + interactive branded receipt + offline + signage */}
                   <div
                     className={cn(
-                      'lg:col-span-3 rounded-2xl border p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-8',
+                      'lg:col-span-3 rounded-2xl border p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-8',
                       isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-slate-50/70'
                     )}
                   >
-                    <div className="space-y-3 max-w-2xl">
-                      <p className={cn('text-xs font-semibold', isDark ? 'text-slate-400' : 'text-slate-500')}>
-                        {copy.capabilities.branding.kicker}
-                      </p>
-                      <h3 className={cn('text-xl sm:text-2xl font-bold tracking-tight', isDark ? 'text-white' : 'text-slate-900')}>
-                        {copy.capabilities.branding.title}
-                      </h3>
-                      <p className={cn('text-sm leading-relaxed', isDark ? 'text-slate-300' : 'text-slate-600')}>
-                        {copy.capabilities.branding.description}
-                      </p>
-                      <div className={cn('pt-1 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs', isDark ? 'text-slate-400' : 'text-slate-600')}>
-                        <span className="flex items-center gap-1.5">
-                          <WifiOff size={14} style={{ color: 'var(--lp-accent-text)' }} />
-                          {copy.capabilities.branding.tags[0]}
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <MonitorPlay size={14} style={{ color: 'var(--lp-accent-text)' }} />
-                          {copy.capabilities.branding.tags[1]}
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          <BarChart3 size={14} style={{ color: 'var(--lp-accent-text)' }} />
-                          {copy.capabilities.branding.tags[2]}
-                        </span>
+                    <div className="space-y-6 max-w-2xl min-w-0">
+                      <div className="space-y-3">
+                        <p className={cn('text-xs font-semibold', isDark ? 'text-slate-400' : 'text-slate-500')}>
+                          {copy.capabilities.branding.kicker}
+                        </p>
+                        <h3 className={cn('text-xl sm:text-2xl font-bold tracking-tight', isDark ? 'text-white' : 'text-slate-900')}>
+                          {copy.capabilities.branding.title}
+                        </h3>
+                        <p className={cn('text-sm leading-relaxed', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                          {copy.capabilities.branding.description}
+                        </p>
+                        <div className={cn('pt-1 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs', isDark ? 'text-slate-400' : 'text-slate-600')}>
+                          <span className="flex items-center gap-1.5">
+                            <WifiOff size={14} style={{ color: 'var(--lp-accent-text)' }} />
+                            {copy.capabilities.branding.tags[0]}
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <MonitorPlay size={14} style={{ color: 'var(--lp-accent-text)' }} />
+                            {copy.capabilities.branding.tags[1]}
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <BarChart3 size={14} style={{ color: 'var(--lp-accent-text)' }} />
+                            {copy.capabilities.branding.tags[2]}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5 pt-2 border-t border-slate-200/70 dark:border-white/[0.08]">
+                        <p className={cn('text-xs font-medium flex items-center gap-1.5', isDark ? 'text-slate-400' : 'text-slate-600')}>
+                          <Palette size={13} />
+                          {copy.capabilities.branding.tryPalettes}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          {LANDING_PALETTES.map((p) => {
+                            const selected = activePaletteId === p.id;
+                            const swatchBg = isDark ? p.darkAccent : p.lightAccent;
+                            const swatchCheck = isDark ? p.darkOnAccent : p.lightOnAccent;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => setActivePaletteId(p.id)}
+                                aria-label={copy.capabilities.branding.paletteNames[p.id]}
+                                title={copy.capabilities.branding.paletteNames[p.id]}
+                                className={cn(
+                                  'w-10 h-10 rounded-full flex items-center justify-center border-2 transition-transform duration-150 cursor-pointer hover:scale-105 active:scale-95',
+                                  selected
+                                    ? isDark
+                                      ? 'border-white scale-105'
+                                      : 'border-slate-900 scale-105'
+                                    : 'border-transparent'
+                                )}
+                                style={{ backgroundColor: swatchBg }}
+                              >
+                                {selected && <Check size={16} style={{ color: swatchCheck }} />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className={cn('text-xs font-semibold', isDark ? 'text-slate-200' : 'text-slate-800')}>
+                          {copy.capabilities.branding.paletteNames[palette.id]}
+                        </p>
                       </div>
                     </div>
 
-                    <div className="space-y-2.5 shrink-0">
-                      <p className={cn('text-xs font-medium flex items-center gap-1.5', isDark ? 'text-slate-400' : 'text-slate-600')}>
-                        <Palette size={13} />
-                        {copy.capabilities.branding.tryPalettes}
-                      </p>
-                      <div className="flex items-center gap-2.5">
-                        {LANDING_PALETTES.map((p) => {
-                          const selected = activePaletteId === p.id;
-                          const swatchBg = isDark ? p.darkAccent : p.lightAccent;
-                          const swatchCheck = isDark ? p.darkOnAccent : p.lightOnAccent;
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => setActivePaletteId(p.id)}
-                              aria-label={copy.capabilities.branding.paletteNames[p.id]}
-                              title={copy.capabilities.branding.paletteNames[p.id]}
-                              className={cn(
-                                'w-10 h-10 rounded-full flex items-center justify-center border-2 transition-transform duration-150 cursor-pointer hover:scale-105 active:scale-95',
-                                selected
-                                  ? isDark
-                                    ? 'border-white scale-105'
-                                    : 'border-slate-900 scale-105'
-                                  : 'border-transparent'
-                              )}
-                              style={{ backgroundColor: swatchBg }}
-                            >
-                              {selected && <Check size={16} style={{ color: swatchCheck }} />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <p className={cn('text-xs font-semibold', isDark ? 'text-slate-200' : 'text-slate-800')}>
-                        {copy.capabilities.branding.paletteNames[palette.id]}
-                      </p>
-                    </div>
+                    <LiveReceiptBrandPreview copy={extraCopy.receiptPreview} isDark={isDark} />
                   </div>
                 </div>
               </motion.div>
@@ -1469,47 +1686,61 @@ export function LandingPage({ error }: { error?: string | null }) {
           </div>
         </section>
 
+        {/* HONEST SIDE-BY-SIDE BUSINESS COMPARISON */}
+        <BusinessComparisonSection copy={extraCopy.comparison} isDark={isDark} langKey={lang} />
+
         {/* HOW IT WORKS */}
         <section
           className={cn(
             'py-20 lg:py-24 border-t',
-            isDark ? 'bg-[#080c15] border-white/[0.06]' : 'bg-[#f8fafc] border-slate-200'
+            isDark ? 'bg-[#0b111d] border-white/[0.06]' : 'bg-white border-slate-200'
           )}
         >
           <div className="max-w-7xl mx-auto px-5 sm:px-8">
-            <div className="max-w-2xl mb-14">
-              <p className={cn('text-xs font-medium mb-3', isDark ? 'text-slate-400' : 'text-slate-500')}>
-                {copy.onboarding.kicker}
-              </p>
-              <h2
-                style={{ textWrap: 'balance' }}
-                className={cn('text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight', isDark ? 'text-white' : 'text-slate-900')}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`onboarding-${lang}`}
+                initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
+                transition={{ duration: 0.22 }}
               >
-                {copy.onboarding.title}
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-8">
-              {copy.onboarding.steps.map((step) => (
-                <div
-                  key={step.number}
-                  className={cn('pt-6 border-t space-y-3', isDark ? 'border-white/15' : 'border-slate-300')}
-                >
-                  <p
-                    style={{ color: 'var(--lp-accent-text)' }}
-                    className="text-sm font-mono font-semibold tabular-nums"
+                <ScrollBlurReveal className="max-w-2xl mb-14">
+                  <p className={cn('text-xs font-medium mb-3', isDark ? 'text-slate-400' : 'text-slate-500')}>
+                    {copy.onboarding.kicker}
+                  </p>
+                  <h2
+                    style={{ textWrap: 'balance' }}
+                    className={cn('text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight', isDark ? 'text-white' : 'text-slate-900')}
                   >
-                    {step.number}
-                  </p>
-                  <h3 className={cn('text-lg sm:text-xl font-bold tracking-tight', isDark ? 'text-white' : 'text-slate-900')}>
-                    {step.title}
-                  </h3>
-                  <p className={cn('text-sm leading-relaxed', isDark ? 'text-slate-400' : 'text-slate-600')}>
-                    {step.desc}
-                  </p>
+                    {copy.onboarding.title}
+                  </h2>
+                </ScrollBlurReveal>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-8">
+                  {copy.onboarding.steps.map((step, idx) => (
+                    <ScrollBlurReveal
+                      key={step.number}
+                      delay={idx * 0.08}
+                      className={cn('pt-6 border-t space-y-3', isDark ? 'border-white/15' : 'border-slate-300')}
+                    >
+                      <p
+                        style={{ color: 'var(--lp-accent-text)' }}
+                        className="text-sm font-mono font-semibold tabular-nums"
+                      >
+                        {step.number}
+                      </p>
+                      <h3 className={cn('text-lg sm:text-xl font-bold tracking-tight', isDark ? 'text-white' : 'text-slate-900')}>
+                        {step.title}
+                      </h3>
+                      <p className={cn('text-sm leading-relaxed', isDark ? 'text-slate-400' : 'text-slate-600')}>
+                        {step.desc}
+                      </p>
+                    </ScrollBlurReveal>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </section>
 
@@ -1517,63 +1748,77 @@ export function LandingPage({ error }: { error?: string | null }) {
         <section
           className={cn(
             'py-20 border-t',
-            isDark ? 'bg-[#0b111d] border-white/[0.06]' : 'bg-white border-slate-200'
+            isDark ? 'bg-[#080c15] border-white/[0.06]' : 'bg-[#f8fafc] border-slate-200'
           )}
         >
           <div className="max-w-3xl mx-auto px-5 sm:px-8">
-            <h2 className={cn('text-2xl sm:text-3xl font-extrabold tracking-tight mb-10 text-center', isDark ? 'text-white' : 'text-slate-900')}>
-              {copy.faq.title}
-            </h2>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`faq-${lang}`}
+                initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
+                transition={{ duration: 0.22 }}
+              >
+                <ScrollBlurReveal>
+                  <h2 className={cn('text-2xl sm:text-3xl font-extrabold tracking-tight mb-10 text-center', isDark ? 'text-white' : 'text-slate-900')}>
+                    {copy.faq.title}
+                  </h2>
+                </ScrollBlurReveal>
 
-            <div className={cn('divide-y border-y', isDark ? 'divide-white/10 border-white/10' : 'divide-slate-200 border-slate-200')}>
-              {copy.faq.items.map((faq, idx) => {
-                const open = openFaqIndex === idx;
-                return (
-                  <div key={`${lang}-${idx}`}>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaqIndex(open ? null : idx)}
-                      aria-expanded={open}
-                      className="w-full py-5 flex items-center justify-between gap-4 text-left cursor-pointer group"
-                    >
-                      <span
-                        className={cn(
-                          'text-sm sm:text-base font-semibold transition-colors',
-                          isDark
-                            ? 'text-white group-hover:text-[var(--lp-accent-text)]'
-                            : 'text-slate-900 group-hover:text-[var(--lp-accent-text)]'
-                        )}
-                      >
-                        {faq.q}
-                      </span>
-                      <ChevronDown
-                        size={18}
-                        className={cn(
-                          'shrink-0 transition-transform duration-200',
-                          isDark ? 'text-slate-400' : 'text-slate-500',
-                          open && (isDark ? 'rotate-180 text-white' : 'rotate-180 text-slate-900')
-                        )}
-                      />
-                    </button>
-                    <AnimatePresence initial={false}>
-                      {open && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 'auto' }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                          className="overflow-hidden"
-                        >
-                          <p className={cn('pb-5 text-sm leading-relaxed pr-8', isDark ? 'text-slate-300' : 'text-slate-600')}>
-                            {faq.a}
-                          </p>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                <ScrollBlurReveal delay={0.06}>
+                  <div className={cn('divide-y border-y', isDark ? 'divide-white/10 border-white/10' : 'divide-slate-200 border-slate-200')}>
+                    {copy.faq.items.map((faq, idx) => {
+                      const open = openFaqIndex === idx;
+                      return (
+                        <div key={`${lang}-${idx}`}>
+                          <button
+                            type="button"
+                            onClick={() => setOpenFaqIndex(open ? null : idx)}
+                            aria-expanded={open}
+                            className="w-full py-5 flex items-center justify-between gap-4 text-left cursor-pointer group"
+                          >
+                            <span
+                              className={cn(
+                                'text-sm sm:text-base font-semibold transition-colors',
+                                isDark
+                                  ? 'text-white group-hover:text-[var(--lp-accent-text)]'
+                                  : 'text-slate-900 group-hover:text-[var(--lp-accent-text)]'
+                              )}
+                            >
+                              {faq.q}
+                            </span>
+                            <ChevronDown
+                              size={18}
+                              className={cn(
+                                'shrink-0 transition-transform duration-200',
+                                isDark ? 'text-slate-400' : 'text-slate-500',
+                                open && (isDark ? 'rotate-180 text-white' : 'rotate-180 text-slate-900')
+                              )}
+                            />
+                          </button>
+                          <AnimatePresence initial={false}>
+                            {open && (
+                              <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: 'auto' }}
+                                exit={{ opacity: 0, height: 0 }}
+                                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                                className="overflow-hidden"
+                              >
+                                <p className={cn('pb-5 text-sm leading-relaxed pr-8', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                                  {faq.a}
+                                </p>
+                              </motion.div>
+                            )}
+                          </AnimatePresence>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
+                </ScrollBlurReveal>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </section>
 
@@ -1581,40 +1826,52 @@ export function LandingPage({ error }: { error?: string | null }) {
         <section
           className={cn(
             'py-24 lg:py-32 border-t',
-            isDark ? 'bg-[#080c15] border-white/[0.06]' : 'bg-[#f8fafc] border-slate-200'
+            isDark ? 'bg-[#0b111d] border-white/[0.06]' : 'bg-white border-slate-200'
           )}
         >
           <div className="max-w-4xl mx-auto px-5 sm:px-8 text-center">
-            <h2
-              style={{ fontSize: 'clamp(2rem, 3.8vw, 3.35rem)', textWrap: 'balance' }}
-              className={cn('font-extrabold tracking-tight leading-tight', isDark ? 'text-white' : 'text-slate-900')}
-            >
-              {copy.finalCta.title}
-            </h2>
-            <p className={cn('mt-5 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed', isDark ? 'text-slate-300' : 'text-slate-600')}>
-              {copy.finalCta.subtitle}
-            </p>
-            <div className="mt-9 flex justify-center">
-              <button
-                type="button"
-                onClick={handleSignIn}
-                disabled={isSigningIn}
-                style={{ backgroundColor: 'var(--lp-accent)', color: 'var(--lp-on-accent)' }}
-                className="px-8 py-4 rounded-xl text-base font-bold transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 inline-flex items-center gap-2 cursor-pointer shadow-sm"
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`final-cta-${lang}`}
+                initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
+                transition={{ duration: 0.22 }}
               >
-                {isSigningIn ? (
-                  <>
-                    <Loader2 size={18} className="animate-spin" />
-                    {copy.nav.connecting}
-                  </>
-                ) : (
-                  <>
-                    {copy.finalCta.button}
-                    <ArrowRight size={18} />
-                  </>
-                )}
-              </button>
-            </div>
+                <ScrollBlurReveal>
+                  <h2
+                    style={{ fontSize: 'clamp(2rem, 3.8vw, 3.35rem)', textWrap: 'balance' }}
+                    className={cn('font-extrabold tracking-tight leading-tight', isDark ? 'text-white' : 'text-slate-900')}
+                  >
+                    {copy.finalCta.title}
+                  </h2>
+                  <p className={cn('mt-5 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed', isDark ? 'text-slate-300' : 'text-slate-600')}>
+                    {copy.finalCta.subtitle}
+                  </p>
+                  <div className="mt-9 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => handleSignIn()}
+                      disabled={isSigningIn}
+                      style={{ backgroundColor: 'var(--lp-accent)', color: 'var(--lp-on-accent)' }}
+                      className="px-8 py-4 rounded-xl text-base font-bold transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 inline-flex items-center gap-2 cursor-pointer shadow-sm"
+                    >
+                      {isSigningIn ? (
+                        <>
+                          <Loader2 size={18} className="animate-spin" />
+                          {copy.nav.connecting}
+                        </>
+                      ) : (
+                        <>
+                          {copy.finalCta.button}
+                          <ArrowRight size={18} />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </ScrollBlurReveal>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </section>
       </main>
@@ -1622,38 +1879,83 @@ export function LandingPage({ error }: { error?: string | null }) {
       {/* Quiet Footer */}
       <footer
         className={cn(
-          'border-t py-10',
+          'border-t pt-10 pb-24 sm:pb-10',
           isDark ? 'bg-[#060910] border-white/[0.08]' : 'bg-white border-slate-200'
         )}
       >
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-2.5">
-            <BrandLogo size="sm" />
-            <span className={cn('text-base font-bold', isDark ? 'text-white' : 'text-slate-900')}>SI360</span>
-            <span className={cn('text-xs ml-2', isDark ? 'text-slate-500' : 'text-slate-500')}>
-              {copy.footer.summary}
-            </span>
-          </div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={`footer-${lang}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-6"
+          >
+            <div className="flex items-center gap-2.5">
+              <BrandLogo size="sm" />
+              <span className={cn('text-base font-bold', isDark ? 'text-white' : 'text-slate-900')}>SI360</span>
+              <span className={cn('text-xs ml-2', isDark ? 'text-slate-500' : 'text-slate-500')}>
+                {copy.footer.summary}
+              </span>
+            </div>
 
-          <div className={cn('flex flex-wrap items-center justify-center gap-6 text-xs', isDark ? 'text-slate-400' : 'text-slate-600')}>
-            <button type="button" onClick={() => scrollToSection('restaurante')} className={cn('transition-colors cursor-pointer', isDark ? 'hover:text-white' : 'hover:text-slate-950')}>
-              {copy.footer.restaurant}
-            </button>
-            <button type="button" onClick={() => scrollToSection('minimarket')} className={cn('transition-colors cursor-pointer', isDark ? 'hover:text-white' : 'hover:text-slate-950')}>
-              {copy.footer.minimarket}
-            </button>
-            <button type="button" onClick={() => scrollToSection('farmacia')} className={cn('transition-colors cursor-pointer', isDark ? 'hover:text-white' : 'hover:text-slate-950')}>
-              {copy.footer.pharmacy}
-            </button>
-            <button type="button" onClick={() => scrollToSection('capacidades')} className={cn('transition-colors cursor-pointer', isDark ? 'hover:text-white' : 'hover:text-slate-950')}>
-              {copy.footer.capabilities}
-            </button>
-            <span className="text-slate-500">
-              © {new Date().getFullYear()} SI360
-            </span>
-          </div>
-        </div>
+            <div className={cn('flex flex-wrap items-center justify-center gap-6 text-xs', isDark ? 'text-slate-400' : 'text-slate-600')}>
+              <button type="button" onClick={() => scrollToSection('restaurante')} className={cn('transition-colors cursor-pointer', isDark ? 'hover:text-white' : 'hover:text-slate-950')}>
+                {copy.footer.restaurant}
+              </button>
+              <button type="button" onClick={() => scrollToSection('minimarket')} className={cn('transition-colors cursor-pointer', isDark ? 'hover:text-white' : 'hover:text-slate-950')}>
+                {copy.footer.minimarket}
+              </button>
+              <button type="button" onClick={() => scrollToSection('farmacia')} className={cn('transition-colors cursor-pointer', isDark ? 'hover:text-white' : 'hover:text-slate-950')}>
+                {copy.footer.pharmacy}
+              </button>
+              <button type="button" onClick={() => scrollToSection('capacidades')} className={cn('transition-colors cursor-pointer', isDark ? 'hover:text-white' : 'hover:text-slate-950')}>
+                {copy.footer.capabilities}
+              </button>
+              <button type="button" onClick={() => scrollToSection('comparativa')} className={cn('transition-colors cursor-pointer', isDark ? 'hover:text-white' : 'hover:text-slate-950')}>
+                {extraCopy.navComparison}
+              </button>
+              <span className="text-slate-500">
+                © {new Date().getFullYear()} SI360
+              </span>
+            </div>
+          </motion.div>
+        </AnimatePresence>
       </footer>
+
+      {/* Sticky Floating Mobile CTA */}
+      <AnimatePresence>
+        {showMobileFloatingCta && !mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.96 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="sm:hidden fixed bottom-4 inset-x-4 z-40 pointer-events-none"
+          >
+            <button
+              type="button"
+              onClick={() => handleSignIn()}
+              disabled={isSigningIn}
+              style={{ backgroundColor: 'var(--lp-accent)', color: 'var(--lp-on-accent)' }}
+              className="pointer-events-auto w-full py-3.5 px-5 rounded-xl font-bold text-sm shadow-xl flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              {isSigningIn ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  {copy.nav.connecting}
+                </>
+              ) : (
+                <>
+                  {extraCopy.mobileStartCta}
+                  <ArrowRight size={16} />
+                </>
+              )}
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

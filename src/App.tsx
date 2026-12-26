@@ -1633,7 +1633,15 @@ export default function App() {
 
   const [tenantCreationMode, setTenantCreationMode] = useState<boolean>(false);
   const [tenantNameInput, setTenantNameInput] = useState('');
-  const [tenantTypeInput, setTenantTypeInput] = useState<string>('generic');
+  const [tenantTypeInput, setTenantTypeInput] = useState<string>(() => {
+    try {
+      const preselected = localStorage.getItem('si360_preselected_business_type');
+      if (preselected === 'restaurant' || preselected === 'pharmacy' || preselected === 'generic') {
+        return preselected;
+      }
+    } catch {}
+    return 'generic';
+  });
   const [isCreatingTenant, setIsCreatingTenant] = useState<boolean>(false);
 
   useEffect(() => {
@@ -2994,6 +3002,7 @@ export default function App() {
                         setIsCreatingTenant(true);
                         try {
                           await createTenant(tenantNameInput.trim(), tenantTypeInput);
+                          try { localStorage.removeItem('si360_preselected_business_type'); } catch {}
                         } catch(e: any) {
                           appToast(`Error: ${e.message}`, 'error');
                         }
