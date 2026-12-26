@@ -102,6 +102,7 @@ import {
   type SkeletonVariant,
 } from './components/LoadingSkeleton';
 import { useGenieMotion } from './lib/genieMotion';
+import { applyThemeWithTransition, installThemeOriginTracker } from './lib/themeTransition';
 import {
   type ColorPaletteId,
   applyColorPaletteToDocument,
@@ -357,6 +358,10 @@ export default function App() {
       localStorage.setItem('navigationStyle', currentUserProfile.navigationStyle);
     }
   }, [currentUserProfile?.navigationStyle]);
+
+  useEffect(() => {
+    installThemeOriginTracker();
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -2259,7 +2264,9 @@ export default function App() {
 
   const toggleTheme = () => {
     const nextTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
+    applyThemeWithTransition(nextTheme, () => {
+      setTheme(nextTheme);
+    });
     if (user && updateUserProfile) {
       updateUserProfile({ theme: nextTheme }).catch(err => {
         console.error("Error updating theme persistence in Firestore: ", err);
