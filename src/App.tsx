@@ -294,7 +294,7 @@ export default function App() {
         return savedTheme;
       }
     }
-    return 'dark'; // Default to dark
+    return 'light'; // Default to light mode
   });
 
 
