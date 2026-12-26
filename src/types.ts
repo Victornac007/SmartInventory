@@ -485,6 +485,8 @@ export interface StoreSettings {
   cashRegisters?: CashRegister[];
   cashCloseModalities?: CashCloseModalityConfig[];
   colorPalette?: 'classic-gold' | 'bistro-terracotta' | 'market-emerald' | 'pharmacy-teal' | 'modern-indigo';
+  logoUrl?: string;
+  logoUpdatedAt?: string;
 }
 
 export interface StockMovement {

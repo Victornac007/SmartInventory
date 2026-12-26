@@ -999,8 +999,18 @@ export function useFirebaseSync() {
     },
     updateStoreSettings: async (val: Partial<StoreSettings>) => {
       if(!user || !tenantPrefix) return;
-      setStoreSettings(prev => ({ ...prev, ...val }));
-      try { await setDoc(doc(db, `${tenantPrefix}settings`, 'store'), val, { merge: true }); }
+      const cleanLocal: Partial<StoreSettings> = { ...val };
+      const firestorePayload: Record<string, any> = { ...val };
+      if (val.logoUrl === '') {
+        cleanLocal.logoUrl = undefined;
+        firestorePayload.logoUrl = deleteField();
+      }
+      if (val.logoUpdatedAt === '') {
+        cleanLocal.logoUpdatedAt = undefined;
+        firestorePayload.logoUpdatedAt = deleteField();
+      }
+      setStoreSettings(prev => ({ ...prev, ...cleanLocal }));
+      try { await setDoc(doc(db, `${tenantPrefix}settings`, 'store'), firestorePayload, { merge: true }); }
       catch (e) { console.error("Error updating settings", e); }
     },
     updateUserRole: async (id: string, role: UserRole) => {

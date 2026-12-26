@@ -573,6 +573,14 @@ html.theme-transitioning .theme-wave-ring {
     color: black !important;
   }
 
+  .receipt-print-area img {
+    max-width: 100% !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   /* Allow Kitchen Ticket fallback printing to work correctly */
   .kitchen-ticket-print-area,
   .kitchen-ticket-print-area *,

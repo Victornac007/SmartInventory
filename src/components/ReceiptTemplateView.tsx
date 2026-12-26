@@ -2,7 +2,7 @@ import React from 'react';
 import { StoreSettings } from '../types';
 import { resolveReceiptConfig, ResolvedReceiptConfig } from '../lib/receiptLayout';
 import { cn } from '../lib/utils';
-
+import { isSafeLogoDataUrl } from '../lib/storeLogo';
 import { formatSaleQuantity } from '../lib/posCartHelpers';
 
 export interface ReceiptViewItem {
@@ -52,6 +52,15 @@ export function ReceiptTemplateView({
   className,
 }: ReceiptTemplateViewProps) {
   const cfg = config || resolveReceiptConfig(storeSettings.printSettings, storeSettings);
+  const [failedLogoUrl, setFailedLogoUrl] = React.useState<string | null>(null);
+  const rawLogoUrl = storeSettings.logoUrl;
+  const usableLogoUrl =
+    rawLogoUrl &&
+    rawLogoUrl !== failedLogoUrl &&
+    (isSafeLogoDataUrl(rawLogoUrl) || rawLogoUrl.startsWith('https://'))
+      ? rawLogoUrl
+      : null;
+  const isEditorPreview = Boolean(renderBlockWrapper);
   const taxPct = storeSettings.taxPercentage ?? 19;
   const decimals = typeof window !== 'undefined' ? ((window as any).appCurrencyDecimals ?? 0) : 0;
   const fmt = (n: number) =>
@@ -100,19 +109,49 @@ export function ReceiptTemplateView({
 
   const renderBlockContent = (block: string): React.ReactNode => {
     switch (block) {
-      case 'logo':
+      case 'logo': {
+        if (usableLogoUrl) {
+          const maxSizeClass =
+            cfg.density === 'ultra' || cfg.density === 'compact'
+              ? cfg.paperSize === '80mm'
+                ? 'max-h-11 max-w-[140px]'
+                : 'max-h-9 max-w-[115px]'
+              : cfg.paperSize === '80mm'
+                ? 'max-h-16 max-w-[190px]'
+                : 'max-h-14 max-w-[150px]';
+          return (
+            <div className="flex justify-center">
+              <img
+                src={usableLogoUrl}
+                alt={cfg.headerText || 'Logo del local'}
+                onError={() => setFailedLogoUrl(usableLogoUrl)}
+                className={cn(
+                  'block w-auto h-auto object-contain mx-auto grayscale contrast-125 print:grayscale print:contrast-150',
+                  maxSizeClass
+                )}
+              />
+            </div>
+          );
+        }
+
+        // Show placeholder hint only inside the PrinterSettings layout editor, never on real customer receipts
+        if (!isEditorPreview) return null;
+
         return (
           <div className="flex justify-center">
             <div
               className={cn(
-                'rounded-full bg-black/10 flex items-center justify-center font-bold',
-                cfg.density === 'ultra' || cfg.density === 'compact' ? 'w-9 h-9 text-[9px]' : 'w-12 h-12 text-xs'
+                'rounded-xl border border-dashed border-black/35 bg-black/5 flex items-center justify-center font-bold tracking-wider text-black/55',
+                cfg.density === 'ultra' || cfg.density === 'compact'
+                  ? 'px-3 py-1.5 text-[9px]'
+                  : 'px-4 py-2 text-[10px]'
               )}
             >
-              LOGO
+              TU LOGO
             </div>
           </div>
         );
+      }
 
       case 'header':
         if (cfg.headerLayout === 'compact_inline') {

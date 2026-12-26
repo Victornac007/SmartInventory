@@ -8,11 +8,14 @@ import {
   Power, Zap, Layers, Printer, Briefcase, UserCheck, Gift, MonitorPlay, Palette, Check
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { Theme, StoreSettings, BusinessType, SubscriptionPlan, Tenant } from '../types';
+import { Theme, StoreSettings, BusinessType, SubscriptionPlan, Tenant, PrintSettings } from '../types';
 import { defaultPlans } from '../lib/plans';
 import { COLOR_PALETTES, ColorPaletteId, DEFAULT_COLOR_PALETTE } from '../lib/colorPalettes';
 import { appPrompt, appToast } from './AppFeedbackProvider';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
+import { StoreLogoUploader } from './StoreLogoUploader';
+import { buildReceiptLogoVisibilityPatch } from '../lib/storeLogo';
+import { resolveReceiptConfig } from '../lib/receiptLayout';
 
 interface UserSettingsModalProps {
   isOpen: boolean;
@@ -749,6 +752,29 @@ export function UserSettingsModal({
                   </div>
                 )}
               </div>
+
+              {/* Store Logo for Receipts & Future Invoicing */}
+              {isAdmin && onUpdateSettings && (
+                <StoreLogoUploader
+                  isDark={isDark}
+                  compact
+                  logoUrl={storeSettings?.logoUrl}
+                  businessName={storeSettings?.legalName || currentTenant?.name}
+                  showOnReceipt={resolveReceiptConfig(storeSettings?.printSettings, storeSettings).showLogo}
+                  onToggleShowOnReceipt={(visible) => {
+                    const nextPrint = buildReceiptLogoVisibilityPatch(storeSettings?.printSettings, visible) as PrintSettings;
+                    onUpdateSettings({ printSettings: nextPrint });
+                  }}
+                  onSaveLogo={(dataUrl, updatedAt) => {
+                    const nextPrint = buildReceiptLogoVisibilityPatch(storeSettings?.printSettings, true) as PrintSettings;
+                    onUpdateSettings({ logoUrl: dataUrl, logoUpdatedAt: updatedAt, printSettings: nextPrint });
+                  }}
+                  onRemoveLogo={() => {
+                    const nextPrint = buildReceiptLogoVisibilityPatch(storeSettings?.printSettings, false) as PrintSettings;
+                    onUpdateSettings({ logoUrl: '', logoUpdatedAt: '', printSettings: nextPrint });
+                  }}
+                />
+              )}
 
               {/* Theme Selector */}
           <div>

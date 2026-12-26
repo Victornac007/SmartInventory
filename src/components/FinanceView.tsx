@@ -10,6 +10,10 @@ import { SubscriptionPaywall } from './SubscriptionPaywall';
 import { EmptyState } from './EmptyState';
 import { ModuleLoadingSkeleton, InlineSectionSkeleton } from './LoadingSkeleton';
 import { computeSyncedFinanceMetrics, FinanceDataSourceMode, DailyChartPoint } from '../lib/financeSync';
+import { StoreLogoUploader } from './StoreLogoUploader';
+import { buildReceiptLogoVisibilityPatch } from '../lib/storeLogo';
+import { resolveReceiptConfig } from '../lib/receiptLayout';
+import { PrintSettings } from '../types';
 const CustomersView = lazy(() => import('./CustomersView').then(m => ({ default: m.CustomersView })));
 const ManagerCashCloseSheet = lazy(() => import('./ManagerCashCloseSheet').then(m => ({ default: m.ManagerCashCloseSheet })));
 
@@ -885,8 +889,27 @@ export function FinanceView({
                   </select>
                 </div>
               </div>
-              <div className={cn("md:col-span-2 p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-                 <h3 className="font-display font-bold text-lg mb-4">Datos Legales para Facturación Electrónica</h3>
+              <div className={cn("md:col-span-2 p-6 rounded-3xl border space-y-5", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                 <h3 className="font-display font-bold text-lg">Datos Legales para Facturación Electrónica</h3>
+                 <StoreLogoUploader
+                   isDark={isDark}
+                   compact
+                   logoUrl={storeSettings.logoUrl}
+                   businessName={storeSettings.legalName}
+                   showOnReceipt={resolveReceiptConfig(storeSettings.printSettings, storeSettings).showLogo}
+                   onToggleShowOnReceipt={(visible) => {
+                     const nextPrint = buildReceiptLogoVisibilityPatch(storeSettings.printSettings, visible) as PrintSettings;
+                     updateStoreSettings({ printSettings: nextPrint });
+                   }}
+                   onSaveLogo={(dataUrl, updatedAt) => {
+                     const nextPrint = buildReceiptLogoVisibilityPatch(storeSettings.printSettings, true) as PrintSettings;
+                     updateStoreSettings({ logoUrl: dataUrl, logoUpdatedAt: updatedAt, printSettings: nextPrint });
+                   }}
+                   onRemoveLogo={() => {
+                     const nextPrint = buildReceiptLogoVisibilityPatch(storeSettings.printSettings, false) as PrintSettings;
+                     updateStoreSettings({ logoUrl: '', logoUpdatedAt: '', printSettings: nextPrint });
+                   }}
+                 />
                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                    <div>
                      <label className={cn("text-xs font-bold uppercase tracking-widest mb-1 block", isDark ? "text-slate-300" : "text-slate-600")}>RUT / NIT (Identificador Fiscal)</label>

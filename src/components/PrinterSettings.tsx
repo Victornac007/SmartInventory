@@ -28,6 +28,8 @@ import {
   resolveReceiptConfig,
 } from '../lib/receiptLayout';
 import { ReceiptTemplateView, ReceiptViewItem } from './ReceiptTemplateView';
+import { StoreLogoUploader } from './StoreLogoUploader';
+import { buildReceiptLogoVisibilityPatch } from '../lib/storeLogo';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface PrinterSettingsProps {
@@ -1550,6 +1552,38 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
           {activeTab === 'receipt' && (
             <div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
               <div className="space-y-5">
+                {/* 0. Logo del local para boletas y futuras facturas */}
+                <StoreLogoUploader
+                  isDark={isDark}
+                  compact
+                  logoUrl={storeSettings.logoUrl}
+                  businessName={printConfig.receiptHeaderText || storeSettings.legalName}
+                  showOnReceipt={resolvedReceiptCfg.showLogo}
+                  onToggleShowOnReceipt={(visible) => {
+                    const nextPrint = buildReceiptLogoVisibilityPatch(printConfig, visible, DEFAULT_RECEIPT_BLOCKS) as PrintSettings;
+                    setPrintConfig(nextPrint);
+                    onUpdateSettings({ printSettings: nextPrint });
+                  }}
+                  onSaveLogo={(dataUrl, updatedAt) => {
+                    const nextPrint = buildReceiptLogoVisibilityPatch(printConfig, true, DEFAULT_RECEIPT_BLOCKS) as PrintSettings;
+                    setPrintConfig(nextPrint);
+                    onUpdateSettings({
+                      logoUrl: dataUrl,
+                      logoUpdatedAt: updatedAt,
+                      printSettings: nextPrint,
+                    });
+                  }}
+                  onRemoveLogo={() => {
+                    const nextPrint = buildReceiptLogoVisibilityPatch(printConfig, false, DEFAULT_RECEIPT_BLOCKS) as PrintSettings;
+                    setPrintConfig(nextPrint);
+                    onUpdateSettings({
+                      logoUrl: '',
+                      logoUpdatedAt: '',
+                      printSettings: nextPrint,
+                    });
+                  }}
+                />
+
                 {/* 1. Plantillas rápidas */}
                 <section className={cn("p-4 rounded-2xl border", isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200")}>
                   <div className="flex items-center justify-between gap-2 mb-3">
