@@ -572,7 +572,6 @@ function BusinessCapabilityCarousel({
   const prefersReduced = useReducedMotion();
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
   const [isInView, setIsInView] = useState(false);
   const [isTabVisible, setIsTabVisible] = useState(() =>
     typeof document === 'undefined' ? true : !document.hidden
@@ -580,16 +579,13 @@ function BusinessCapabilityCarousel({
   const [viewEpoch, setViewEpoch] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const pointerStartX = useRef<number | null>(null);
-  const isActive = isInView && isTabVisible;
-  const effectivelyPaused = isPaused || lightboxOpen || !isActive;
-
-  const count = Math.min(images.length, slides.length);
-  const remainingRef = useRef(intervalMs);
-  const startedAtRef = useRef(0);
-
   const wasInViewRef = useRef(false);
 
-  // Activate carousel only while visibly on screen and deactivate when scrolled away
+  const count = Math.min(images.length, slides.length);
+  const isActive = isInView && isTabVisible;
+  const isPlaying = isActive && !lightboxOpen && count > 1;
+
+  // Activate carousel while visibly on screen and deactivate cleanly when scrolled away
   useEffect(() => {
     const node = carouselRef.current;
     if (!node || typeof IntersectionObserver === 'undefined') {
@@ -600,37 +596,35 @@ function BusinessCapabilityCarousel({
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        const visible = entry.isIntersecting && entry.intersectionRatio >= 0.35;
+        const visible = entry.isIntersecting;
         if (visible !== wasInViewRef.current) {
           wasInViewRef.current = visible;
-          remainingRef.current = intervalMs;
           setIsInView(visible);
           if (visible) {
             setViewEpoch((e) => e + 1);
           }
         }
       },
-      { threshold: [0, 0.35, 0.6] }
+      { threshold: 0.12 }
     );
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [intervalMs]);
+  }, []);
 
-  // Also pause when the browser tab is hidden
+  // Also deactivate when the browser tab is hidden
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const onVisibilityChange = () => {
       const visible = !document.hidden;
       setIsTabVisible(visible);
       if (visible) {
-        remainingRef.current = intervalMs;
         setViewEpoch((e) => e + 1);
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, [intervalMs]);
+  }, []);
 
   // Preload sibling slides so every blur-out transition renders instantly
   useEffect(() => {
@@ -640,30 +634,14 @@ function BusinessCapabilityCarousel({
     });
   }, [images]);
 
-  // Reset remaining time whenever slide or interval changes
+  // Automatic progression every intervalMs (3s) while visible and lightbox is closed
   useEffect(() => {
-    remainingRef.current = intervalMs;
-  }, [activeIndex, intervalMs]);
-
-  // Automatic progression only while visible, unpaused, and tab is active
-  useEffect(() => {
-    if (count <= 1 || effectivelyPaused || prefersReduced) return;
-    startedAtRef.current = Date.now();
-    const waitMs = Math.max(80, remainingRef.current);
+    if (!isPlaying) return;
     const timer = window.setTimeout(() => {
-      remainingRef.current = intervalMs;
       setActiveIndex((prev) => (prev + 1) % count);
-    }, waitMs);
-    return () => {
-      window.clearTimeout(timer);
-      if (isActive) {
-        const elapsed = Date.now() - startedAtRef.current;
-        remainingRef.current = Math.max(80, waitMs - elapsed);
-      } else {
-        remainingRef.current = intervalMs;
-      }
-    };
-  }, [activeIndex, count, intervalMs, effectivelyPaused, isActive, viewEpoch, prefersReduced]);
+    }, intervalMs);
+    return () => window.clearTimeout(timer);
+  }, [activeIndex, count, intervalMs, isPlaying, viewEpoch]);
 
   const goPrev = () => setActiveIndex((prev) => (prev - 1 + count) % count);
   const goNext = () => setActiveIndex((prev) => (prev + 1) % count);
@@ -688,10 +666,6 @@ function BusinessCapabilityCarousel({
           goNext();
         }
       }}
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      onFocusCapture={() => setIsPaused(true)}
-      onBlurCapture={() => setIsPaused(false)}
       onPointerDown={(e) => {
         pointerStartX.current = e.clientX;
       }}
@@ -810,13 +784,13 @@ function BusinessCapabilityCarousel({
                   isDark ? 'bg-white/15 group-hover/seg:bg-white/25' : 'bg-slate-200 group-hover/seg:bg-slate-300'
                 )}
               >
-                {isCurrent && !prefersReduced && isActive ? (
+                {isCurrent && isActive ? (
                   <span
                     key={`progress-${activeIndex}-${intervalMs}-${viewEpoch}`}
                     style={{
                       backgroundColor: isDark ? 'var(--lp-accent-on-photo)' : 'var(--lp-accent)',
                       animationDuration: `${intervalMs}ms`,
-                      animationPlayState: effectivelyPaused ? 'paused' : 'running',
+                      animationPlayState: isPlaying ? 'running' : 'paused',
                     }}
                     className="carousel-progress-fill block h-full w-full"
                   />
@@ -827,7 +801,7 @@ function BusinessCapabilityCarousel({
                     }}
                     className={cn(
                       'block h-full w-full transition-opacity duration-200',
-                      isPast || (isCurrent && prefersReduced) ? 'opacity-100' : 'opacity-0'
+                      isPast ? 'opacity-100' : 'opacity-0'
                     )}
                   />
                 )}
