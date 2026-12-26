@@ -1323,7 +1323,11 @@ export function useFirebaseSync() {
     },
     updateProduct: async (id: string, val: Partial<Product>) => {
       if(!user || !tenantPrefix) return;
-      try { await updateDoc(doc(db, `${tenantPrefix}products`, id), val); } 
+      const payload: Record<string, any> = { ...val };
+      if (val.imageUrl === '') {
+        payload.imageUrl = deleteField();
+      }
+      try { await updateDoc(doc(db, `${tenantPrefix}products`, id), payload); } 
       catch (e) { handleFirestoreError(e, OperationType.UPDATE, 'products'); }
     },
     deleteProduct: async (id: string) => {

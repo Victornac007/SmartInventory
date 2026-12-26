@@ -112,6 +112,7 @@ import {
 import { EmptyState } from './components/EmptyState';
 import { TenantOnboardingWizard } from './components/TenantOnboardingWizard';
 import { CreateTenantModal } from './components/CreateTenantModal';
+import { ProductImagePicker } from './components/ProductImagePicker';
 import { buildEscPosReceiptData } from './lib/receiptLayout';
 import { ReceiptTemplateView } from './components/ReceiptTemplateView';
 import { PosItemOptionsModal } from './components/PosItemOptionsModal';
@@ -1443,6 +1444,7 @@ export default function App() {
   const [selectedRecipeItems, setSelectedRecipeItems] = useState<RecipeItem[]>([]);
   const [modalDestType, setModalDestType] = useState<string>('insumo');
   const [modalSaleByWeight, setModalSaleByWeight] = useState(false);
+  const [modalImageUrl, setModalImageUrl] = useState<string | undefined>(undefined);
   const [showNewCategoryInput, setShowNewCategoryInput] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
 
@@ -1453,6 +1455,7 @@ export default function App() {
       setSelectedRecipeItems(editingProduct?.recipe || []);
       setModalDestType(editingProduct?.type || 'insumo');
       setModalSaleByWeight(Boolean(editingProduct?.saleByWeight));
+      setModalImageUrl(editingProduct?.imageUrl);
       setShowNewCategoryInput(false);
       setNewCategoryName('');
 
@@ -1886,7 +1889,11 @@ export default function App() {
         routingArea,
         routingArea2,
         saleByWeight: modalSaleByWeight,
-        ...(editingProduct?.imageUrl ? { imageUrl: editingProduct.imageUrl } : {})
+        ...(modalImageUrl
+          ? { imageUrl: modalImageUrl }
+          : editingProduct?.imageUrl
+            ? { imageUrl: '' }
+            : {})
       };
 
       const previousCost = editingProduct?.cost || 0;
@@ -4738,8 +4745,12 @@ export default function App() {
                       <div key={p.id} className={cn("p-4 rounded-xl border flex flex-col gap-3", isDark ? "bg-brand-blue border-white/10" : "bg-white border-gray-200 shadow-sm")}>
                         <div className="flex justify-between items-start">
                           <div className="flex items-center gap-3">
-                            <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center font-bold shrink-0", isDark ? "bg-brand-blue-dark" : "bg-gray-100")}>
-                              {p.name.charAt(0)}
+                            <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center font-bold shrink-0 overflow-hidden", p.imageUrl ? "bg-[#f4f4f5] border border-black/10 dark:border-white/10" : (isDark ? "bg-brand-blue-dark" : "bg-gray-100"))}>
+                              {p.imageUrl ? (
+                                <img src={p.imageUrl} alt={p.name} loading="lazy" className="w-full h-full object-cover" />
+                              ) : (
+                                p.name.charAt(0)
+                              )}
                             </div>
                             <div>
                               <p className="font-bold text-sm leading-tight">{p.name}</p>
@@ -4865,8 +4876,12 @@ export default function App() {
                           <tr key={p.id} className={cn("group transition-colors", isDark ? "hover:bg-white/[0.03]" : "hover:bg-slate-50")}>
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-3">
-                                <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center font-semibold text-sm shrink-0", isDark ? "bg-brand-blue-dark text-white border border-white/10" : "bg-slate-100 text-slate-800 border border-slate-200")}>
-                                  {p.name.charAt(0)}
+                                <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center font-semibold text-sm shrink-0 overflow-hidden", p.imageUrl ? "bg-[#f4f4f5] border border-black/10 dark:border-white/10" : (isDark ? "bg-brand-blue-dark text-white border border-white/10" : "bg-slate-100 text-slate-800 border border-slate-200"))}>
+                                  {p.imageUrl ? (
+                                    <img src={p.imageUrl} alt={p.name} loading="lazy" className="w-full h-full object-cover" />
+                                  ) : (
+                                    p.name.charAt(0)
+                                  )}
                                 </div>
                                 <div className="min-w-0">
                                   <p className="font-semibold text-sm">{p.name}</p>
@@ -6015,6 +6030,13 @@ export default function App() {
                 )}
 
                 <fieldset disabled={isReadOnly} className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:gap-6 group">
+                  <ProductImagePicker
+                    isDark={isDark}
+                    businessType={currentTenant?.type}
+                    imageUrl={modalImageUrl}
+                    disabled={isReadOnly}
+                    onChange={setModalImageUrl}
+                  />
                   <div className="sm:col-span-2 space-y-2">
                     <label className="text-xs font-bold uppercase tracking-widest text-gray-500">Nombre del Producto o Plato</label>
                     <input 
