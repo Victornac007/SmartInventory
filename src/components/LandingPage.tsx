@@ -12,6 +12,8 @@ import {
   Loader2,
   ArrowRight,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ScanBarcode,
   ReceiptText,
   ChefHat,
@@ -56,6 +58,14 @@ import pharmacyCardImg from '../assets/images/vertical_pharmacy_control_17982427
 import restaurantBgImg from '../assets/images/parallax_restaurant_scene_1798243717549.jpg';
 import minimarketBgImg from '../assets/images/parallax_minimarket_scene_1798243718513.jpg';
 import pharmacyBgImg from '../assets/images/parallax_pharmacy_scene_1798243716915.jpg';
+
+// Additional editorial capability slides for each business chapter carousel
+import restaurantTablesImg from '../assets/images/carousel_rest_tables_1798244904268.jpg';
+import restaurantRecipesImg from '../assets/images/carousel_rest_recipes_1798244904500.jpg';
+import minimarketInvoiceImg from '../assets/images/carousel_mkt_invoice_1798244905107.jpg';
+import minimarketWeightImg from '../assets/images/carousel_mkt_weight_1798244905427.jpg';
+import pharmacyScannerImg from '../assets/images/carousel_pharm_scanner_1798244906254.jpg';
+import pharmacyCounterImg from '../assets/images/carousel_pharm_counter_1798244906705.jpg';
 
 type FinanceTabId = 'cash' | 'agreements' | 'loyalty';
 type LandingPaletteId = 'gold' | 'terracotta' | 'emerald' | 'teal' | 'indigo';
@@ -121,7 +131,8 @@ const CHAPTER_MEDIA: Record<
   'restaurante' | 'minimarket' | 'farmacia',
   {
     bgImage: string;
-    cardImage: string;
+    cardImages: string[];
+    intervalMs: number;
     scrimClass: string;
     reverse?: boolean;
     icon: React.FC<{ size?: number; className?: string; style?: React.CSSProperties }>;
@@ -129,20 +140,23 @@ const CHAPTER_MEDIA: Record<
 > = {
   restaurante: {
     bgImage: restaurantBgImg,
-    cardImage: restaurantCardImg,
+    cardImages: [restaurantCardImg, restaurantTablesImg, restaurantRecipesImg],
+    intervalMs: 4600,
     scrimClass: 'bg-gradient-to-r from-[#090d16]/94 via-[#090d16]/82 to-[#090d16]/60',
     icon: ChefHat,
   },
   minimarket: {
     bgImage: minimarketBgImg,
-    cardImage: minimarketCardImg,
+    cardImages: [minimarketCardImg, minimarketInvoiceImg, minimarketWeightImg],
+    intervalMs: 5000,
     scrimClass: 'bg-gradient-to-l from-[#090d16]/94 via-[#090d16]/84 to-[#090d16]/60',
     reverse: true,
     icon: Store,
   },
   farmacia: {
     bgImage: pharmacyBgImg,
-    cardImage: pharmacyCardImg,
+    cardImages: [pharmacyCardImg, pharmacyScannerImg, pharmacyCounterImg],
+    intervalMs: 5400,
     scrimClass: 'bg-gradient-to-r from-[#090d16]/94 via-[#090d16]/85 to-[#090d16]/62',
     icon: Pill,
   },
@@ -384,9 +398,258 @@ function ThemeSwitchButton({
   );
 }
 
+function BusinessCapabilityCarousel({
+  images,
+  slides,
+  intervalMs,
+  prevLabel,
+  nextLabel,
+  goToLabel,
+  isDark,
+}: {
+  images: string[];
+  slides: Array<{ caption: string; alt: string }>;
+  intervalMs: number;
+  prevLabel: string;
+  nextLabel: string;
+  goToLabel: string;
+  isDark: boolean;
+}) {
+  const prefersReduced = useReducedMotion();
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const pointerStartX = useRef<number | null>(null);
+
+  const count = Math.min(images.length, slides.length);
+  const remainingRef = useRef(intervalMs);
+  const startedAtRef = useRef(0);
+
+  // Preload sibling slides so every blur-out transition renders instantly
+  useEffect(() => {
+    images.forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
+  }, [images]);
+
+  // Reset remaining time whenever slide or interval changes
+  useEffect(() => {
+    remainingRef.current = intervalMs;
+  }, [activeIndex, intervalMs]);
+
+  // Automatic progression that freezes & resumes cleanly on hover/focus
+  useEffect(() => {
+    if (count <= 1 || isPaused || prefersReduced) return;
+    startedAtRef.current = Date.now();
+    const waitMs = Math.max(80, remainingRef.current);
+    const timer = window.setTimeout(() => {
+      remainingRef.current = intervalMs;
+      setActiveIndex((prev) => (prev + 1) % count);
+    }, waitMs);
+    return () => {
+      window.clearTimeout(timer);
+      const elapsed = Date.now() - startedAtRef.current;
+      remainingRef.current = Math.max(80, waitMs - elapsed);
+    };
+  }, [activeIndex, count, intervalMs, isPaused, prefersReduced]);
+
+  const goPrev = () => setActiveIndex((prev) => (prev - 1 + count) % count);
+  const goNext = () => setActiveIndex((prev) => (prev + 1) % count);
+
+  const currentSlide = slides[activeIndex] || slides[0];
+  const currentImage = images[activeIndex] || images[0];
+
+  return (
+    <div
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocusCapture={() => setIsPaused(true)}
+      onBlurCapture={() => setIsPaused(false)}
+      onPointerDown={(e) => {
+        pointerStartX.current = e.clientX;
+      }}
+      onPointerUp={(e) => {
+        if (pointerStartX.current === null) return;
+        const delta = e.clientX - pointerStartX.current;
+        pointerStartX.current = null;
+        if (Math.abs(delta) > 48) {
+          if (delta < 0) goNext();
+          else goPrev();
+        }
+      }}
+      className={cn(
+        'group rounded-2xl overflow-hidden border shadow-2xl select-none',
+        isDark ? 'border-white/15 bg-[#0b111d]/90' : 'border-white/30 bg-white'
+      )}
+    >
+      {/* Image stage with simultaneous blur-out / blur-in reveal */}
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
+        <AnimatePresence initial={false}>
+          <motion.div
+            key={currentImage}
+            initial={
+              prefersReduced
+                ? { opacity: 0 }
+                : { opacity: 0, filter: 'blur(18px)', scale: 1.07 }
+            }
+            animate={
+              prefersReduced
+                ? { opacity: 1 }
+                : { opacity: 1, filter: 'blur(0px)', scale: 1 }
+            }
+            exit={
+              prefersReduced
+                ? { opacity: 0 }
+                : { opacity: 0, filter: 'blur(14px)', scale: 1.03 }
+            }
+            transition={{
+              opacity: { duration: prefersReduced ? 0.35 : 0.72, ease: [0.22, 1, 0.36, 1] },
+              filter: { duration: prefersReduced ? 0 : 0.82, ease: [0.22, 1, 0.36, 1] },
+              scale: { duration: prefersReduced ? 0 : 0.92, ease: [0.22, 1, 0.36, 1] },
+            }}
+            className="absolute inset-0 will-change-[transform,opacity,filter]"
+          >
+            <ResilientImage
+              src={currentImage}
+              alt={currentSlide.alt}
+              fallbackLabel={currentSlide.caption}
+              className="w-full h-full object-cover"
+            />
+          </motion.div>
+        </AnimatePresence>
+
+        {/* Subtle bottom vignette so controls stay legible */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/35 to-transparent pointer-events-none"
+        />
+
+        {/* Manual navigation arrows (reveal smoothly on hover/focus) */}
+        {count > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={goPrev}
+              aria-label={prevLabel}
+              className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 hover:bg-black/65 text-white backdrop-blur-sm border border-white/15 flex items-center justify-center opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 cursor-pointer active:scale-95"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <button
+              type="button"
+              onClick={goNext}
+              aria-label={nextLabel}
+              className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/45 hover:bg-black/65 text-white backdrop-blur-sm border border-white/15 flex items-center justify-center opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 cursor-pointer active:scale-95"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Hairline auto-progress segments */}
+      <div
+        className={cn(
+          'grid gap-1 px-5 pt-3',
+          isDark ? 'bg-[#0b111d]/90' : 'bg-white'
+        )}
+        style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+      >
+        {slides.slice(0, count).map((slide, idx) => {
+          const isCurrent = idx === activeIndex;
+          const isPast = idx < activeIndex;
+          return (
+            <button
+              key={slide.caption}
+              type="button"
+              onClick={() => setActiveIndex(idx)}
+              aria-label={`${goToLabel} ${idx + 1}: ${slide.caption}`}
+              aria-current={isCurrent ? 'true' : undefined}
+              className="py-1.5 cursor-pointer group/seg focus-visible:outline-none"
+            >
+              <span
+                className={cn(
+                  'block h-[2px] w-full rounded-full overflow-hidden transition-colors',
+                  isDark ? 'bg-white/15 group-hover/seg:bg-white/25' : 'bg-slate-200 group-hover/seg:bg-slate-300'
+                )}
+              >
+                {isCurrent && !prefersReduced ? (
+                  <span
+                    key={`progress-${activeIndex}-${intervalMs}`}
+                    style={{
+                      backgroundColor: isDark ? 'var(--lp-accent-on-photo)' : 'var(--lp-accent)',
+                      animationDuration: `${intervalMs}ms`,
+                      animationPlayState: isPaused ? 'paused' : 'running',
+                    }}
+                    className="carousel-progress-fill block h-full w-full"
+                  />
+                ) : (
+                  <span
+                    style={{
+                      backgroundColor: isDark ? 'var(--lp-accent-on-photo)' : 'var(--lp-accent)',
+                    }}
+                    className={cn(
+                      'block h-full w-full transition-opacity duration-200',
+                      isPast || isCurrent ? 'opacity-100' : 'opacity-0'
+                    )}
+                  />
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Caption footer with soft blur-out text reveal */}
+      <div
+        className={cn(
+          'px-5 pb-4 pt-2 flex items-center justify-between gap-4',
+          isDark ? 'text-white' : 'text-slate-900'
+        )}
+      >
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={`${activeIndex}-${currentSlide.caption}`}
+              initial={
+                prefersReduced
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: 4, filter: 'blur(6px)' }
+              }
+              animate={
+                prefersReduced
+                  ? { opacity: 1 }
+                  : { opacity: 1, y: 0, filter: 'blur(0px)' }
+              }
+              exit={
+                prefersReduced
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: -4, filter: 'blur(6px)' }
+              }
+              transition={{ duration: prefersReduced ? 0.2 : 0.36, ease: [0.22, 1, 0.36, 1] }}
+              className="block text-xs sm:text-sm font-semibold truncate"
+            >
+              {currentSlide.caption}
+            </motion.span>
+          </AnimatePresence>
+        </div>
+        <span
+          style={{ color: isDark ? 'var(--lp-accent-on-photo)' : 'var(--lp-accent-text)' }}
+          className="text-xs font-mono font-semibold tabular-nums shrink-0"
+        >
+          {String(activeIndex + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function ParallaxBusinessSection({
   chapter,
   includesLabel,
+  carouselPrev,
+  carouselNext,
+  carouselGoTo,
   connectingLabel,
   onStart,
   isSigningIn,
@@ -401,11 +664,15 @@ function ParallaxBusinessSection({
     bgAlt: string;
     cardAlt: string;
     cardCaption: string;
+    slides: Array<{ caption: string; alt: string }>;
     ctaLabel: string;
     features: Array<{ title: string; detail: string }>;
     modulesLine: string;
   };
   includesLabel: string;
+  carouselPrev: string;
+  carouselNext: string;
+  carouselGoTo: string;
   connectingLabel: string;
   onStart: () => void;
   isSigningIn: boolean;
@@ -542,37 +809,15 @@ function ParallaxBusinessSection({
               media.reverse ? 'lg:order-1' : 'lg:order-2'
             )}
           >
-            <div
-              className={cn(
-                'rounded-2xl overflow-hidden border shadow-2xl',
-                isDark ? 'border-white/15 bg-[#0b111d]/90' : 'border-white/30 bg-white'
-              )}
-            >
-              <div className="aspect-[4/3] w-full overflow-hidden">
-                <ResilientImage
-                  src={media.cardImage}
-                  alt={chapter.cardAlt}
-                  fallbackLabel={chapter.cardCaption}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div
-                className={cn(
-                  'px-5 py-4 flex items-center justify-between gap-4 border-t',
-                  isDark ? 'border-white/10 text-white' : 'border-slate-100 text-slate-900'
-                )}
-              >
-                <span className="text-xs sm:text-sm font-semibold truncate">
-                  {chapter.cardCaption}
-                </span>
-                <span
-                  style={{ color: isDark ? 'var(--lp-accent-on-photo)' : 'var(--lp-accent-text)' }}
-                  className="text-xs font-mono font-semibold tabular-nums shrink-0"
-                >
-                  {chapter.chapterNumber} / 03
-                </span>
-              </div>
-            </div>
+            <BusinessCapabilityCarousel
+              images={media.cardImages}
+              slides={chapter.slides}
+              intervalMs={media.intervalMs}
+              prevLabel={carouselPrev}
+              nextLabel={carouselNext}
+              goToLabel={carouselGoTo}
+              isDark={isDark}
+            />
           </motion.div>
         </div>
       </div>
@@ -907,6 +1152,9 @@ export function LandingPage({ error }: { error?: string | null }) {
             key={chapter.id}
             chapter={chapter}
             includesLabel={copy.chapters.includesLabel}
+            carouselPrev={copy.chapters.carouselPrev}
+            carouselNext={copy.chapters.carouselNext}
+            carouselGoTo={copy.chapters.carouselGoTo}
             connectingLabel={copy.nav.connecting}
             onStart={handleSignIn}
             isSigningIn={isSigningIn}

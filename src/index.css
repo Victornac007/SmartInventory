@@ -512,6 +512,24 @@ html.theme-transitioning .theme-wave-ring {
   }
 }
 
+/* Smooth hairline progress indicator for business capability carousels */
+@keyframes carousel-progress-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.carousel-progress-fill {
+  transform-origin: left center;
+  animation-name: carousel-progress-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
 @media print {
   @page {
     margin: 0;

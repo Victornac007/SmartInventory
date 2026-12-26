@@ -39,6 +39,9 @@ export interface LandingCopy {
   };
   chapters: {
     includesLabel: string;
+    carouselPrev: string;
+    carouselNext: string;
+    carouselGoTo: string;
     items: Array<{
       id: 'restaurante' | 'minimarket' | 'farmacia';
       chapterNumber: string;
@@ -48,6 +51,7 @@ export interface LandingCopy {
       bgAlt: string;
       cardAlt: string;
       cardCaption: string;
+      slides: Array<{ caption: string; alt: string }>;
       ctaLabel: string;
       features: Array<{ title: string; detail: string }>;
       modulesLine: string;
@@ -149,6 +153,9 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
     },
     chapters: {
       includesLabel: 'Incluye:',
+      carouselPrev: 'Imagen anterior',
+      carouselNext: 'Siguiente imagen',
+      carouselGoTo: 'Ver imagen',
       items: [
         {
           id: 'restaurante',
@@ -160,6 +167,20 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
           bgAlt: 'Salón de restaurante contemporáneo con cocina abierta iluminada al atardecer',
           cardAlt: 'Chef emplatando junto a pantalla digital de cocina KDS y garzón con tablet',
           cardCaption: 'Monitor de cocina KDS · Enrutamiento por área',
+          slides: [
+            {
+              caption: 'Monitor de cocina KDS · Enrutamiento por área',
+              alt: 'Chef emplatando junto a pantalla digital de cocina KDS y garzón con tablet',
+            },
+            {
+              caption: 'Salón y mesas · Toma de pedidos con tablet',
+              alt: 'Garzona tomando pedido con tablet junto a mesa de restaurante',
+            },
+            {
+              caption: 'Recetas e insumos · Descuento automático por plato',
+              alt: 'Ingredientes frescos porcionados junto a balanza digital y tablet en cocina',
+            },
+          ],
           ctaLabel: 'Empezar con modo Restaurante',
           features: [
             {
@@ -187,6 +208,20 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
           bgAlt: 'Tienda de abarrotes y minimarket moderno con estanterías de madera y luz natural',
           cardAlt: 'Comerciante escaneando un código de barras con la cámara del teléfono en caja',
           cardCaption: 'Escáner de cámara continuo · Venta por peso',
+          slides: [
+            {
+              caption: 'Escáner de cámara continuo · Cobro rápido en caja',
+              alt: 'Comerciante escaneando un código de barras con la cámara del teléfono en caja',
+            },
+            {
+              caption: 'Facturas por foto o PDF · Reposición automática',
+              alt: 'Dueña de tienda fotografiando una factura de proveedor junto a cajas de mercadería',
+            },
+            {
+              caption: 'Venta por peso (kg/g) · Impresión térmica de boletas',
+              alt: 'Pesaje de pan y queso en balanza digital junto a impresora térmica y tablet POS',
+            },
+          ],
           ctaLabel: 'Empezar con modo Minimarket',
           features: [
             {
@@ -214,6 +249,20 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
           bgAlt: 'Interior arquitectónico de farmacia moderna con estanterías minimalistas iluminadas',
           cardAlt: 'Farmacéutica revisando inventario en una tablet frente a estanterías ordenadas',
           cardCaption: 'Control por lote y vencimiento · Principio activo',
+          slides: [
+            {
+              caption: 'Control por lote y vencimiento · Principio activo',
+              alt: 'Farmacéutica revisando inventario en una tablet frente a estanterías ordenadas',
+            },
+            {
+              caption: 'Escaneo de medicamentos · Alertas de stock crítico',
+              alt: 'Farmacéutica escaneando el código de barras de un medicamento con la cámara del celular',
+            },
+            {
+              caption: 'Atención en mesón · Roles, permisos y auditoría',
+              alt: 'Farmacéutica atendiendo a una clienta en mesón moderno apoyada con tablet',
+            },
+          ],
           ctaLabel: 'Empezar con modo Farmacia',
           features: [
             {
@@ -406,6 +455,9 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
     },
     chapters: {
       includesLabel: 'Inclui:',
+      carouselPrev: 'Imagem anterior',
+      carouselNext: 'Próxima imagem',
+      carouselGoTo: 'Ver imagem',
       items: [
         {
           id: 'restaurante',
@@ -417,6 +469,20 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
           bgAlt: 'Salão de restaurante contemporâneo com cozinha aberta iluminada ao entardecer',
           cardAlt: 'Chef finalizando prato ao lado de tela digital KDS e garçom com tablet',
           cardCaption: 'Monitor de cozinha KDS · Roteamento por setor',
+          slides: [
+            {
+              caption: 'Monitor de cozinha KDS · Roteamento por setor',
+              alt: 'Chef finalizando prato ao lado de tela digital KDS e garçom com tablet',
+            },
+            {
+              caption: 'Salão e mesas · Pedidos rápidos no tablet',
+              alt: 'Atendente anotando pedido no tablet junto à mesa de restaurante',
+            },
+            {
+              caption: 'Receitas e insumos · Baixa automática por prato',
+              alt: 'Ingredientes frescos porcionados ao lado de balança digital e tablet na cozinha',
+            },
+          ],
           ctaLabel: 'Começar no modo Restaurante',
           features: [
             {
@@ -444,6 +510,20 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
           bgAlt: 'Mercearia e minimercado moderno com prateleiras de madeira e luz natural',
           cardAlt: 'Comerciante lendo código de barras com a câmera do celular no caixa',
           cardCaption: 'Leitor contínuo por câmera · Venda por peso',
+          slides: [
+            {
+              caption: 'Leitor contínuo por câmera · Venda ágil no caixa',
+              alt: 'Comerciante lendo código de barras com a câmera do celular no caixa',
+            },
+            {
+              caption: 'Notas por foto ou PDF · Reposição automática',
+              alt: 'Lojista fotografando nota de fornecedor ao lado de caixas de estoque',
+            },
+            {
+              caption: 'Venda por peso (kg/g) · Impressão térmica de cupons',
+              alt: 'Pesagem de pão e queijo em balança digital junto a impressora térmica e tablet',
+            },
+          ],
           ctaLabel: 'Começar no modo Minimercado',
           features: [
             {
@@ -471,6 +551,20 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
           bgAlt: 'Interior arquitetônico de farmácia moderna com prateleiras iluminadas',
           cardAlt: 'Farmacêutica conferindo estoque no tablet diante de prateleiras organizadas',
           cardCaption: 'Controle por lote e validade · Princípio ativo',
+          slides: [
+            {
+              caption: 'Controle por lote e validade · Princípio ativo',
+              alt: 'Farmacêutica conferindo estoque no tablet diante de prateleiras organizadas',
+            },
+            {
+              caption: 'Leitura de medicamentos · Alertas de estoque baixo',
+              alt: 'Farmacêutica escaneando código de barras de medicamento com o celular',
+            },
+            {
+              caption: 'Atendimento no balcão · Funções e auditoria',
+              alt: 'Farmacêutica atendendo cliente no balcão com apoio de tablet',
+            },
+          ],
           ctaLabel: 'Começar no modo Farmácia',
           features: [
             {
@@ -663,6 +757,9 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
     },
     chapters: {
       includesLabel: 'Includes:',
+      carouselPrev: 'Previous image',
+      carouselNext: 'Next image',
+      carouselGoTo: 'View image',
       items: [
         {
           id: 'restaurante',
@@ -674,6 +771,20 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
           bgAlt: 'Contemporary restaurant dining room overlooking an illuminated open kitchen pass at dusk',
           cardAlt: 'Chef plating beside a digital KDS monitor and server holding a tablet',
           cardCaption: 'Kitchen display (KDS) · Station routing',
+          slides: [
+            {
+              caption: 'Kitchen display (KDS) · Station routing',
+              alt: 'Chef plating beside a digital KDS monitor and server holding a tablet',
+            },
+            {
+              caption: 'Tables & dining room · Tablet order taking',
+              alt: 'Server taking a table order on a tablet inside a warm bistro',
+            },
+            {
+              caption: 'Recipes & ingredients · Automatic stock deduction',
+              alt: 'Fresh prepped ingredients beside a digital scale and tablet in kitchen',
+            },
+          ],
           ctaLabel: 'Start in Restaurant mode',
           features: [
             {
@@ -701,6 +812,20 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
           bgAlt: 'Modern neighborhood grocery store and minimarket with wooden shelving and daylight',
           cardAlt: 'Store owner scanning a product barcode with a smartphone camera at checkout',
           cardCaption: 'Continuous camera scanner · Weight-based sales',
+          slides: [
+            {
+              caption: 'Continuous camera scanner · Fast checkout',
+              alt: 'Store owner scanning a product barcode with a smartphone camera at checkout',
+            },
+            {
+              caption: 'Invoice photo or PDF · Automatic restocking',
+              alt: 'Shopkeeper photographing a supplier invoice next to grocery restock boxes',
+            },
+            {
+              caption: 'Weight-based sales (kg/g) · Thermal receipt printing',
+              alt: 'Bread and cheese weighed on a digital scale beside thermal printer and POS tablet',
+            },
+          ],
           ctaLabel: 'Start in Minimarket mode',
           features: [
             {
@@ -728,6 +853,20 @@ export const LANDING_TRANSLATIONS: Record<LandingLang, LandingCopy> = {
           bgAlt: 'Architectural modern pharmacy interior with illuminated minimalist shelving',
           cardAlt: 'Pharmacist reviewing stock on a tablet in front of organized pharmacy shelves',
           cardCaption: 'Batch & expiry tracking · Active ingredient',
+          slides: [
+            {
+              caption: 'Batch & expiry tracking · Active ingredient',
+              alt: 'Pharmacist reviewing stock on a tablet in front of organized pharmacy shelves',
+            },
+            {
+              caption: 'Barcode medication lookup · Low-stock alerts',
+              alt: 'Pharmacist scanning a medicine box barcode with a smartphone camera',
+            },
+            {
+              caption: 'Counter service · Roles, permissions & audit',
+              alt: 'Pharmacist assisting a customer at a bright counter using a tablet',
+            },
+          ],
           ctaLabel: 'Start in Pharmacy mode',
           features: [
             {
