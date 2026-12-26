@@ -110,6 +110,8 @@ import {
   resolveColorPalette,
 } from './lib/colorPalettes';
 import { EmptyState } from './components/EmptyState';
+import { TenantOnboardingWizard } from './components/TenantOnboardingWizard';
+import { CreateTenantModal } from './components/CreateTenantModal';
 import { buildEscPosReceiptData } from './lib/receiptLayout';
 import { ReceiptTemplateView } from './components/ReceiptTemplateView';
 import { PosItemOptionsModal } from './components/PosItemOptionsModal';
@@ -1631,9 +1633,15 @@ export default function App() {
   const DEFAULT_DASHBOARD_LAYOUT = ['stats', 'finance_overview', 'trend', 'critical', 'cost_alerts', 'expiry_alerts', 'scanner'];
   const [dashboardLayout, setDashboardLayout] = useState<string[]>(DEFAULT_DASHBOARD_LAYOUT);
 
-  const [tenantCreationMode, setTenantCreationMode] = useState<boolean>(false);
-  const [tenantNameInput, setTenantNameInput] = useState('');
-  const [tenantTypeInput, setTenantTypeInput] = useState<string>(() => {
+  const [cameFromLandingPreselection] = useState<boolean>(() => {
+    try {
+      const preselected = localStorage.getItem('si360_preselected_business_type');
+      return preselected === 'restaurant' || preselected === 'pharmacy' || preselected === 'generic';
+    } catch {
+      return false;
+    }
+  });
+  const [preselectedBusinessType] = useState<'generic' | 'pharmacy' | 'restaurant'>(() => {
     try {
       const preselected = localStorage.getItem('si360_preselected_business_type');
       if (preselected === 'restaurant' || preselected === 'pharmacy' || preselected === 'generic') {
@@ -1642,7 +1650,7 @@ export default function App() {
     } catch {}
     return 'generic';
   });
-  const [isCreatingTenant, setIsCreatingTenant] = useState<boolean>(false);
+  const [showCreateTenantModal, setShowCreateTenantModal] = useState<boolean>(false);
 
   useEffect(() => {
     if (currentUserProfile?.dashboardLayout && currentUserProfile.dashboardLayout.length > 0) {
@@ -2941,114 +2949,27 @@ export default function App() {
   // --- Multi-tenant state check ---
   if (user && !loading && !hasTenant && role !== 'superadmin') {
     return (
-      <div className={cn("min-h-screen flex items-center justify-center p-4", isDark ? "bg-[#0f172a] text-white" : "bg-gray-50 text-gray-900")}>
-        <div className={cn("max-w-md w-full border rounded-2xl p-8 text-center shadow-xl", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}>
-          <BrandLogo size="xl" className="mx-auto mb-6" />
-          <h1 className="text-2xl font-bold mb-2">Bienvenido a SI360</h1>
-          
-          {tenantCreationMode ? (
-            <div className="text-left animate-in fade-in slide-in-from-bottom-4">
-              <h2 className="font-bold mb-4">Configura tu Negocio</h2>
-              <div className="space-y-4">
-                <div>
-                  <label className={cn("block text-xs font-bold mb-1 uppercase tracking-wider", isDark ? "text-gray-300" : "text-gray-600")}>Nombre del Local / Negocio</label>
-                  <input 
-                    type="text" 
-                    value={tenantNameInput}
-                    onChange={e => setTenantNameInput(e.target.value)}
-                    placeholder="Ej. Mi Tienda, Restaurante El Sol..."
-                    className={cn(
-                      "w-full px-4 py-3 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold/50",
-                      isDark ? "bg-black/20 border-white/15 text-white placeholder:text-gray-400" : "bg-gray-50 border-gray-300 text-gray-900 placeholder:text-gray-500"
-                    )}
-                  />
-                </div>
-                <div>
-                  <label className={cn("block text-xs font-bold mb-1 uppercase tracking-wider", isDark ? "text-gray-300" : "text-gray-600")}>Rubro / Tipo de Negocio</label>
-                  <div className="grid grid-cols-1 gap-2">
-                    {[
-                      { id: 'generic', label: 'Tienda / Mini Market', icon: '🏪' },
-                      { id: 'pharmacy', label: 'Farmacia', icon: '⚕️' },
-                      { id: 'restaurant', label: 'Restaurante / Comida', icon: '🍽️' },
-                    ].map(t => (
-                      <button
-                        key={t.id}
-                        onClick={() => setTenantTypeInput(t.id)}
-                        className={cn(
-                          "w-full px-4 py-3 rounded-xl border flex items-center gap-3 text-left transition-colors",
-                          tenantTypeInput === t.id 
-                            ? "border-brand-gold bg-brand-gold/10" 
-                            : (isDark ? "border-white/10 hover:bg-white/5" : "border-gray-200 hover:bg-gray-50")
-                        )}
-                      >
-                        <span className="text-2xl">{t.icon}</span>
-                        <span className="font-bold text-sm">{t.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex gap-2 mt-6">
-                  <button 
-                    onClick={() => setTenantCreationMode(false)}
-                    className={cn("flex-1 py-3 text-sm font-bold transition-colors rounded-xl", isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-700 hover:text-gray-900 hover:bg-gray-100")}
-                    disabled={isCreatingTenant}
-                  >
-                    Volver
-                  </button>
-                  <button 
-                    disabled={!tenantNameInput.trim() || isCreatingTenant}
-                    onClick={async () => {
-                      if (tenantNameInput.trim()) {
-                        setIsCreatingTenant(true);
-                        try {
-                          await createTenant(tenantNameInput.trim(), tenantTypeInput);
-                          try { localStorage.removeItem('si360_preselected_business_type'); } catch {}
-                        } catch(e: any) {
-                          appToast(`Error: ${e.message}`, 'error');
-                        }
-                        setIsCreatingTenant(false);
-                      }
-                    }}
-                    className="flex-1 py-3 bg-brand-gold text-brand-blue-dark text-sm font-bold rounded-xl hover:bg-yellow-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {isCreatingTenant ? 'Configurando...' : 'Continuar'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="animate-in fade-in">
-              <p className={cn("mb-6", isDark ? "text-gray-300" : "text-gray-600")}>Tu cuenta no está asignada a ningún negocio o local. Crea un entorno nuevo o únete con un código de acceso.</p>
-              <button 
-                onClick={() => setTenantCreationMode(true)}
-                className="w-full mb-3 px-4 py-3 bg-brand-gold text-brand-blue-dark text-sm font-bold rounded-xl hover:bg-yellow-500 transition-colors"
-              >
-                Crear Mi Negocio
-              </button>
-              <button 
-                onClick={async () => {
-                  const code = await appPrompt({
-                    title: 'Unirse a un negocio',
-                    message: 'Ingresa el código / ID de Negocio provisto por tu Administrador:',
-                    placeholder: 'Ej. neg_123456',
-                    confirmLabel: 'Unirme',
-                    required: true,
-                  });
-                  if (code && code.trim()) {
-                    Promise.resolve(joinTenant(code.trim())).catch(err => appToast(err.message, 'error'));
-                  }
-                }}
-                className="w-full mb-4 px-4 py-3 border border-brand-gold/40 text-brand-gold text-sm font-bold rounded-xl hover:bg-brand-gold/10 transition-colors"
-              >
-                Tengo un Código de Acceso
-              </button>
-              <button onClick={() => auth.signOut()} className={cn("text-sm font-bold mt-2 block mx-auto transition-colors", isDark ? "text-gray-300 hover:text-white" : "text-gray-600 hover:text-gray-900")}>
-                Cerrar Sesión
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+      <TenantOnboardingWizard
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+        onSignOut={() => auth.signOut()}
+        initialType={preselectedBusinessType}
+        cameFromLandingPreselection={cameFromLandingPreselection}
+        onCreateTenant={async (name, type, initialSettings) => {
+          await createTenant(name, type, initialSettings);
+          if (initialSettings.colorPalette) {
+            const safePalette = resolveColorPalette(initialSettings.colorPalette);
+            setColorPalette(safePalette);
+            applyColorPaletteToDocument(safePalette);
+          }
+          try {
+            localStorage.removeItem('si360_preselected_business_type');
+          } catch {}
+        }}
+        onJoinTenant={async (code) => {
+          await joinTenant(code);
+        }}
+      />
     );
   }
 
@@ -5385,19 +5306,9 @@ export default function App() {
                     </div>
                     {isSuperAdmin && (
                       <button 
-                        onClick={async () => {
-                          const name = await appPrompt({
-                            title: 'Crear nuevo negocio',
-                            message: 'Ingresa el nombre del nuevo negocio:',
-                            placeholder: 'Nombre comercial',
-                            confirmLabel: 'Crear',
-                            required: true,
-                          });
-                          if (name && name.trim()) {
-                            createTenant(name.trim());
-                          }
-                        }}
-                        className="px-4 py-2 bg-brand-gold text-brand-blue-dark text-sm font-bold rounded-lg hover:bg-yellow-500 transition-colors"
+                        type="button"
+                        onClick={() => setShowCreateTenantModal(true)}
+                        className="px-4 py-2 bg-brand-gold text-brand-blue-dark text-sm font-bold rounded-lg hover:bg-yellow-500 transition-colors cursor-pointer"
                       >
                         Crear Negocio
                       </button>
@@ -8697,6 +8608,16 @@ export default function App() {
         />
       )}
       </Suspense>
+
+      <CreateTenantModal
+        isOpen={showCreateTenantModal}
+        isDark={isDark}
+        onClose={() => setShowCreateTenantModal(false)}
+        onCreate={async (name, type, initialSettings) => {
+          await createTenant(name, type, initialSettings);
+          appToast(`Negocio "${name}" creado correctamente`, 'success');
+        }}
+      />
     </div>
     </AuthGuard>
   );

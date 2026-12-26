@@ -882,7 +882,15 @@ export function useFirebaseSync() {
       const emailLower = email.trim().toLowerCase();
       await deleteDoc(doc(db, 'invitations', emailLower));
     },
-    createTenant: async (name: string, type: string = 'generic') => {
+    createTenant: async (
+      name: string,
+      type: string = 'generic',
+      initialSettings?: {
+        colorPalette?: StoreSettings['colorPalette'];
+        logoUrl?: string;
+        logoUpdatedAt?: string;
+      }
+    ) => {
       if(!user) return;
       const tenantId = `t_${Date.now()}`;
       try {
@@ -905,6 +913,24 @@ export function useFirebaseSync() {
           await setDoc(doc(db, 'users', user.uid), { tenantId, role: 'admin', roles: ['admin'] }, { merge: true });
         } catch (e: any) {
           throw new Error("User update failed: " + e.message);
+        }
+      }
+
+      if (initialSettings && (initialSettings.colorPalette || initialSettings.logoUrl)) {
+        const settingsPayload: Record<string, any> = {
+          taxPercentage: 19,
+        };
+        if (initialSettings.colorPalette) {
+          settingsPayload.colorPalette = initialSettings.colorPalette;
+        }
+        if (initialSettings.logoUrl) {
+          settingsPayload.logoUrl = initialSettings.logoUrl;
+          settingsPayload.logoUpdatedAt = initialSettings.logoUpdatedAt || new Date().toISOString();
+        }
+        try {
+          await setDoc(doc(db, `tenants/${tenantId}/settings`, 'store'), settingsPayload, { merge: true });
+        } catch (e) {
+          console.warn("Initial store settings save skipped:", e);
         }
       }
     },

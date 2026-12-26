@@ -17,6 +17,8 @@ import { ModuleLoadingSkeleton } from './LoadingSkeleton';
 
 import { defaultPlans } from '../lib/plans';
 import { appConfirm, appPrompt, appToast } from './AppFeedbackProvider';
+import { CreateTenantModal } from './CreateTenantModal';
+import type { InitialTenantSettings } from '../lib/tenantBusinessOptions';
 
 interface SuperAdminDashboardProps {
   isDark: boolean;
@@ -31,7 +33,11 @@ interface SuperAdminDashboardProps {
   onAssignUserToTenant: (userId: string, tenantId: string) => void;
   onUpdateUserRole: (userId: string, role: string) => void;
   onDeleteUser?: (userId: string) => void;
-  onCreateTenant: (name: string) => void;
+  onCreateTenant: (
+    name: string,
+    type?: string,
+    initialSettings?: InitialTenantSettings
+  ) => Promise<void> | void;
   onUpdateTenant: (tenantId: string, updates: Partial<Tenant>) => void;
   onDeleteTenant: (tenantId: string) => Promise<void>;
   onCreateInvitation: (email: string, role: string) => void;
@@ -63,6 +69,7 @@ export function SuperAdminDashboard({
 }: SuperAdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [inviteEmail, setInviteEmail] = useState('');
+  const [showCreateTenantModal, setShowCreateTenantModal] = useState(false);
   const [inviteRole, setInviteRole] = useState('admin');
   const [announcement, setAnnouncement] = useState('');
   
@@ -505,19 +512,9 @@ export function SuperAdminDashboard({
               </button>
               {activeTab === 'tenants' && (
                 <button 
-                  onClick={async () => {
-                    const name = await appPrompt({
-                      title: 'Crear nuevo negocio',
-                      message: 'Ingresa el nombre del nuevo negocio:',
-                      placeholder: 'Nombre comercial',
-                      confirmLabel: 'Crear',
-                      required: true,
-                    });
-                    if (name && name.trim()) {
-                      onCreateTenant(name.trim());
-                    }
-                  }}
-                  className="flex items-center gap-2 bg-brand-gold text-brand-blue-dark px-3 py-2 md:px-4 md:py-2 rounded-xl font-bold text-xs md:text-sm hover:bg-yellow-500 transition-colors shrink-0 whitespace-nowrap"
+                  type="button"
+                  onClick={() => setShowCreateTenantModal(true)}
+                  className="flex items-center gap-2 bg-brand-gold text-brand-blue-dark px-3 py-2 md:px-4 md:py-2 rounded-xl font-bold text-xs md:text-sm hover:bg-yellow-500 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
                 >
                   <Plus size={16} /> <span className="hidden sm:inline">Crear Negocio</span><span className="sm:hidden">Nuevo</span>
                 </button>
@@ -5188,6 +5185,16 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
           </div>
         </div>
       )}
+
+      <CreateTenantModal
+        isOpen={showCreateTenantModal}
+        isDark={isDark}
+        onClose={() => setShowCreateTenantModal(false)}
+        onCreate={async (name, type, initialSettings) => {
+          await onCreateTenant(name, type, initialSettings);
+          appToast(`Negocio "${name}" creado correctamente`, 'success');
+        }}
+      />
     </div>
   );
 }
