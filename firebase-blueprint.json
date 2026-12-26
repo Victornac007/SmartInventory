@@ -114,7 +114,8 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "status": { "type": "string", "enum": ["active", "suspended", "overdue"] },
         "planId": { "type": "string" },
-        "paymentDueDate": { "type": "string", "format": "date-time" }
+        "paymentDueDate": { "type": "string", "format": "date-time" },
+        "allowJoinByCode": { "type": "boolean" }
       },
       "required": ["id", "name", "createdAt"]
     },

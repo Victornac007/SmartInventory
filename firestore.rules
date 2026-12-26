@@ -156,6 +156,16 @@ service cloud.firestore {
              isValidOptionalString(data.get('phone', null), 50);
     }
 
+    function isValidImageUrl(val) {
+      return val == null ||
+             val == '' ||
+             (val is string && val.size() <= 60000 && (
+               val.matches('^/assets/[a-zA-Z0-9_\\-./]+$') ||
+               val.matches('^https://.+') ||
+               val.matches('^data:image/(webp|jpeg|jpg|png);base64,[a-zA-Z0-9+/=]+$')
+             ));
+    }
+
     function isValidProduct(data) {
       return data.keys().hasAll(['id', 'name', 'categoryId', 'type', 'currentStock']) &&
              isValidString(data.id, 128) &&
@@ -169,7 +179,28 @@ service cloud.firestore {
              isValidOptionalString(data.get('barcode', null), 128) &&
              (data.get('cost', null) == null || (data.get('cost', null) is number && data.get('cost', null) >= 0)) &&
              (data.get('price', null) == null || (data.get('price', null) is number && data.get('price', null) >= 0)) &&
-             (data.get('costHistory', null) == null || data.costHistory is list);
+             (data.get('costHistory', null) == null || data.costHistory is list) &&
+             isValidImageUrl(data.get('imageUrl', null));
+    }
+
+    function isValidTable(data) {
+      return data.keys().hasAll(['id', 'name']) &&
+             isValidString(data.id, 128) &&
+             isValidString(data.name, 100);
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'tableId', 'items', 'status']) &&
+             isValidString(data.id, 128) &&
+             isValidString(data.tableId, 128) &&
+             data.items is list &&
+             data.status in ['pending', 'preparing', 'delivered', 'paid'];
+    }
+
+    function isValidPrintJob(data) {
+      return data.keys().hasAll(['id', 'status']) &&
+             isValidString(data.id, 128) &&
+             isValidString(data.status, 40);
     }
 
     function isValidMovement(data) {
@@ -245,6 +276,7 @@ service cloud.firestore {
             isTenantOwner(incoming().get('tenantId', ''))) ||
            (incoming().get('tenantId', '') != '' &&
             exists(/databases/$(database)/documents/tenants/$(incoming().get('tenantId', ''))) &&
+            get(/databases/$(database)/documents/tenants/$(incoming().get('tenantId', ''))).data.get('allowJoinByCode', false) == true &&
             incoming().get('role', 'viewer') == 'waiter' &&
             incoming().get('roles', ['waiter']) == ['waiter'])
          )
@@ -291,7 +323,11 @@ service cloud.firestore {
     }
 
     match /tenants/{tenantId} {
-      allow get: if isSignedIn();
+      allow get: if isSignedIn() && (
+        isSuperAdmin() ||
+        isTenantUser(tenantId) ||
+        (resource != null && resource.data.get('allowJoinByCode', false) == true)
+      );
       allow list: if isSignedIn() && (isSuperAdmin() || isTenantUser(tenantId));
       allow create: if isSignedIn() && isValidId(tenantId) &&
         (isSuperAdmin() || incoming().get('ownerId', '') == request.auth.uid) &&
@@ -321,7 +357,34 @@ service cloud.firestore {
     }
 
     match /tenants/{tenantId}/{collection}/{docId} {
-      allow read: if isSignedIn() && isTenantUser(tenantId);
+      allow read: if isSignedIn() && isTenantUser(tenantId) && (
+        (collection in ['settings', 'products', 'categories', 'suppliers', 'movements', 'tables', 'orders', 'print_jobs', 'display_screens']) ||
+        (collection in ['sales', 'cash_transactions', 'agreement_transactions'] && (
+          isCashierOrAbove() ||
+          hasCustomPermission('module_finances') ||
+          hasCustomPermission('module_pos') ||
+          hasCustomPermission('module_dashboard')
+        )) ||
+        (collection == 'cash_sessions' && (
+          isCashierOrAbove() ||
+          hasUserRole('waiter') ||
+          hasCustomPermission('module_finances') ||
+          hasCustomPermission('module_pos') ||
+          hasCustomPermission('module_dashboard')
+        )) ||
+        (collection == 'operating_expenses' && (
+          isAdminOrManager() || hasCustomPermission('module_finances')
+        )) ||
+        (collection in ['customers', 'company_agreements', 'loyalty_campaigns'] && (
+          isAdminOrManager() ||
+          isCashierOrAbove() ||
+          hasUserRole('waiter') ||
+          hasUserRole('delivery') ||
+          hasCustomPermission('module_pos') ||
+          hasCustomPermission('module_mostrador') ||
+          hasCustomPermission('module_tables')
+        ))
+      );
 
       allow create, update: if isSignedIn() && isTenantUser(tenantId) && isActiveTenantStaff() && (
         (collection == 'settings' && (
@@ -356,7 +419,9 @@ service cloud.firestore {
            (isCashierOrAbove() || hasCustomPermission('module_finances') || hasCustomPermission('module_pos')))
         )) ||
         (collection in ['agreement_transactions', 'customers'] && canProcessSales()) ||
-        (collection in ['orders', 'tables', 'print_jobs'])
+        (collection == 'orders' && isValidOrder(incoming())) ||
+        (collection == 'tables' && isValidTable(incoming())) ||
+        (collection == 'print_jobs' && isValidPrintJob(incoming()))
       );
 
       allow delete: if isSignedIn() && isTenantUser(tenantId) && (

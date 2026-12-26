@@ -463,7 +463,12 @@ export function useFirebaseSync() {
     const needsOpex = !isFloorOrDeliveryOrKitchenOnly && isModOn('finances') && (canViewFinances || isAdminOrSuper);
     // Keep print_jobs active whenever printers module is enabled (except for delivery mobile devices)
     const needsPrintJobs = isModOn('printers') && !hasRole(currentUserProfile, 'delivery');
-    const needsCustomers = (isModOn('customers') || isModOn('loyalty') || isModOn('tables') || isModOn('mostrador') || isModOn('pos')) && !hasRole(currentUserProfile, 'kitchen');
+    const isWarehouseOnly =
+      isWarehouse && !isAdminOrSuper && !isCashier && !canUsePOS;
+    const needsCustomers =
+      (isModOn('customers') || isModOn('loyalty') || isModOn('tables') || isModOn('mostrador') || isModOn('pos')) &&
+      !hasRole(currentUserProfile, 'kitchen') &&
+      !isWarehouseOnly;
     const needsCompanyAgreements = isModOn('agreements') && (canUsePOS || canViewOrderFlow || isAdminOrSuper) && !hasRole(currentUserProfile, 'kitchen') && !hasRole(currentUserProfile, 'delivery');
     const needsAgreementTransactions = !isFloorOrDeliveryOrKitchenOnly && isModOn('agreements') && (canViewFinances || isCashier || isAdminOrSuper);
     const needsLoyalty = isModOn('loyalty') && (canUsePOS || isAdminOrSuper) && !hasRole(currentUserProfile, 'kitchen') && !hasRole(currentUserProfile, 'delivery');
@@ -505,12 +510,12 @@ export function useFirebaseSync() {
     const orderWindowStartStr = new Date(Date.now() - 36 * 60 * 60 * 1000).toISOString();
 
     const unsubs: (() => void)[] = [
-      onSnapshot(collection(db, `${tenantPath}/products`), (snap) => {
+      onSnapshot(query(collection(db, `${tenantPath}/products`), limit(1500)), (snap) => {
         setProducts(snap.docs.map(doc => doc.data() as Product));
         checkPrefetch();
       }, err => { handleFirestoreError(err, OperationType.LIST, 'products'); checkPrefetch(); }),
 
-      onSnapshot(collection(db, `${tenantPath}/categories`), (snap) => {
+      onSnapshot(query(collection(db, `${tenantPath}/categories`), limit(200)), (snap) => {
         setCategories(snap.docs.map(doc => doc.data() as Category));
         checkPrefetch();
       }, err => { handleFirestoreError(err, OperationType.LIST, 'categories'); checkPrefetch(); }),
@@ -518,7 +523,7 @@ export function useFirebaseSync() {
 
     if (needsSuppliers) {
       unsubs.push(
-        onSnapshot(collection(db, `${tenantPath}/suppliers`), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/suppliers`), limit(300)), (snap) => {
           setSuppliers(snap.docs.map(doc => doc.data() as Supplier));
         }, err => { handleFirestoreError(err, OperationType.LIST, 'suppliers'); })
       );
@@ -550,7 +555,7 @@ export function useFirebaseSync() {
 
     if (needsOrderFlow) {
       unsubs.push(
-        onSnapshot(collection(db, `${tenantPath}/tables`), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/tables`), limit(200)), (snap) => {
           const allTables = snap.docs.map(doc => doc.data() as Table).filter(t => {
             if (!t.isTakeaway) return true; // Keep all salon tables
             // Keep only recent virtual takeaway tables (takeaway_<timestamp>)
@@ -577,8 +582,8 @@ export function useFirebaseSync() {
       unsubs.push(
         onSnapshot(
           isFloorOrDeliveryOrKitchenOnly
-            ? query(collection(db, `${tenantPath}/cash_sessions`), where('status', '==', 'open'))
-            : collection(db, `${tenantPath}/cash_sessions`),
+            ? query(collection(db, `${tenantPath}/cash_sessions`), where('status', '==', 'open'), limit(50))
+            : query(collection(db, `${tenantPath}/cash_sessions`), limit(500)),
           (snap) => {
             setCashSessions(snap.docs.map(doc => ({ ...(doc.data() as CashSession), id: doc.id })));
           },
@@ -632,7 +637,7 @@ export function useFirebaseSync() {
 
     if (needsCompanyAgreements) {
       unsubs.push(
-        onSnapshot(collection(db, `${tenantPath}/company_agreements`), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/company_agreements`), limit(200)), (snap) => {
           setCompanyAgreements(snap.docs.map(doc => doc.data() as CompanyAgreement));
         }, err => handleFirestoreError(err, OperationType.LIST, 'company_agreements'))
       );
@@ -652,7 +657,7 @@ export function useFirebaseSync() {
 
     if (needsLoyalty) {
       unsubs.push(
-        onSnapshot(collection(db, `${tenantPath}/loyalty_campaigns`), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/loyalty_campaigns`), limit(100)), (snap) => {
           setLoyaltyCampaigns(snap.docs.map(doc => doc.data() as LoyaltyCampaign));
         }, err => handleFirestoreError(err, OperationType.LIST, 'loyalty_campaigns'))
       );
@@ -662,7 +667,7 @@ export function useFirebaseSync() {
 
     if (needsSignage) {
       unsubs.push(
-        onSnapshot(collection(db, `${tenantPath}/display_screens`), (snap) => {
+        onSnapshot(query(collection(db, `${tenantPath}/display_screens`), limit(50)), (snap) => {
           setDisplayScreens(snap.docs.map(doc => doc.data() as DisplayScreen));
         }, err => handleFirestoreError(err, OperationType.LIST, 'display_screens'))
       );
@@ -701,9 +706,9 @@ export function useFirebaseSync() {
     // If the user is just a viewer, don't fetch all users to avoid permission denied
     if (currentUserProfile.role !== 'viewer') {
       const usersQuery = hasRole(currentUserProfile, 'superadmin')
-        ? collection(db, 'users')
+        ? query(collection(db, 'users'), limit(1000))
         : (currentUserProfile.tenantId 
-            ? query(collection(db, 'users'), where('tenantId', '==', currentUserProfile.tenantId))
+            ? query(collection(db, 'users'), where('tenantId', '==', currentUserProfile.tenantId), limit(200))
             : null);
       if (usersQuery) {
         unsubs.push(onSnapshot(usersQuery, (snap) => {
@@ -714,7 +719,7 @@ export function useFirebaseSync() {
 
     if (currentUserProfile.role !== 'viewer') {
       if (hasRole(currentUserProfile, 'superadmin')) {
-        unsubs.push(onSnapshot(collection(db, 'tenants'), (snap) => {
+        unsubs.push(onSnapshot(query(collection(db, 'tenants'), limit(500)), (snap) => {
           setTenants(snap.docs.map(docSnap => ({ ...(docSnap.data() as Tenant), id: docSnap.id })));
         }, err => handleFirestoreError(err, OperationType.LIST, 'tenants')));
       } else if (currentUserProfile.tenantId) {
@@ -727,16 +732,16 @@ export function useFirebaseSync() {
         }, err => handleFirestoreError(err, OperationType.LIST, 'tenants')));
       }
 
-      unsubs.push(onSnapshot(collection(db, 'plans'), (snap) => {
+      unsubs.push(onSnapshot(query(collection(db, 'plans'), limit(50)), (snap) => {
         setPlans(snap.docs.map(doc => doc.data() as SubscriptionPlan));
       }, err => handleFirestoreError(err, OperationType.LIST, 'plans')));
 
       if (hasRole(currentUserProfile, 'superadmin')) {
-        unsubs.push(onSnapshot(collection(db, 'invitations'), (snap) => {
+        unsubs.push(onSnapshot(query(collection(db, 'invitations'), limit(500)), (snap) => {
           setInvitations(snap.docs.map(doc => doc.data() as any));
         }, err => handleFirestoreError(err, OperationType.LIST, 'invitations')));
       } else if (currentUserProfile?.tenantId && (hasRole(currentUserProfile, 'admin') || hasPermission(currentUserProfile, 'module_users'))) {
-        const invQ = query(collection(db, 'invitations'), where('tenantId', '==', currentUserProfile.tenantId));
+        const invQ = query(collection(db, 'invitations'), where('tenantId', '==', currentUserProfile.tenantId), limit(200));
         unsubs.push(onSnapshot(invQ, (snap) => {
           setInvitations(snap.docs.map(doc => doc.data() as any));
         }, err => handleFirestoreError(err, OperationType.LIST, 'invitations')));
@@ -953,7 +958,8 @@ export function useFirebaseSync() {
         createdAt: new Date().toISOString(),
         status: 'active',
         planId: options?.planId || 'starter',
-        paymentDueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+        paymentDueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        allowJoinByCode: false
       };
       if (isCreatorSuperAdmin && ownerEmailLower) {
         tenantPayload.ownerEmail = ownerEmailLower;
@@ -1195,7 +1201,11 @@ export function useFirebaseSync() {
       }
 
       if (!targetTenant) {
-        throw new Error("El código de local no es válido. Verifica con el administrador del restaurante.");
+        throw new Error("El código de local no es válido o el ingreso por código está desactivado. Solicita una invitación a tu correo.");
+      }
+
+      if (targetTenant.allowJoinByCode !== true) {
+        throw new Error("Este local solo permite ingresar por invitación al correo. Solicita acceso al administrador.");
       }
 
       const planId = targetTenant.planId || 'starter';

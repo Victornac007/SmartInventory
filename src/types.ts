@@ -68,6 +68,7 @@ export interface Tenant {
   planId?: string; // Reference to SubscriptionPlan
   paymentDueDate?: string;
   kdsWarningMinutes?: number;
+  allowJoinByCode?: boolean; // When false, only invited emails can join this tenant
 }
 
 export interface Invitation {

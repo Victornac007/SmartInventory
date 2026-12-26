@@ -5317,20 +5317,66 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="text-xl font-bold font-display">Gestión de Usuarios (RBAC)</h3>
-                        <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>
-                          Comparte tu Código de local: <span className="font-mono text-brand-gold font-bold select-all bg-brand-gold/10 px-2 py-1 rounded">{currentUserProfile?.tenantId || 'Pendiente'}</span>
-                        </p>
+                        {currentTenant?.allowJoinByCode ? (
+                          <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>
+                            Código de acceso activo:{' '}
+                            <span className="font-mono text-brand-gold font-bold select-all bg-brand-gold/10 px-2 py-0.5 rounded">
+                              {currentUserProfile?.tenantId || 'Pendiente'}
+                            </span>
+                          </p>
+                        ) : (
+                          <p className={cn("text-sm", isDark ? "text-emerald-300/90" : "text-emerald-700")}>
+                            Acceso protegido: solo ingresan correos invitados.
+                          </p>
+                        )}
                       </div>
                     </div>
-                    {isSuperAdmin && (
-                      <button 
-                        type="button"
-                        onClick={() => setShowCreateTenantModal(true)}
-                        className="px-4 py-2 bg-brand-gold text-brand-blue-dark text-sm font-bold rounded-lg hover:bg-yellow-500 transition-colors cursor-pointer"
-                      >
-                        Crear Negocio
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-3">
+                      {currentTenant && (hasRole(currentUserProfile, 'admin') || isSuperAdmin) && (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(currentTenant.allowJoinByCode)}
+                          onClick={async () => {
+                            const nextVal = !currentTenant.allowJoinByCode;
+                            await updateTenant(currentTenant.id, { allowJoinByCode: nextVal });
+                            appToast(
+                              nextVal
+                                ? 'Ingreso por código habilitado (rol Garzón por defecto).'
+                                : 'Ingreso por código desactivado. Solo correos invitados pueden entrar.',
+                              'info'
+                            );
+                          }}
+                          className={cn(
+                            "inline-flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer",
+                            currentTenant.allowJoinByCode
+                              ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                              : isDark
+                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                                : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "relative inline-flex h-4 w-8 shrink-0 items-center rounded-full transition-colors",
+                              currentTenant.allowJoinByCode ? "bg-brand-gold justify-end" : "bg-slate-400/60 justify-start"
+                            )}
+                          >
+                            <span className="h-3 w-3 mx-0.5 rounded-full bg-white shadow-sm" />
+                          </span>
+                          <span>{currentTenant.allowJoinByCode ? 'Código activo' : 'Solo invitación'}</span>
+                        </button>
+                      )}
+                      {isSuperAdmin && (
+                        <button 
+                          type="button"
+                          onClick={() => setShowCreateTenantModal(true)}
+                          className="px-4 py-2 bg-brand-gold text-brand-blue-dark text-sm font-bold rounded-lg hover:bg-yellow-500 transition-colors cursor-pointer"
+                        >
+                          Crear Negocio
+                        </button>
+                      )}
+                    </div>
                   </div>
                   
                   {/* Vista de Colaboradores - Responsivo */}
