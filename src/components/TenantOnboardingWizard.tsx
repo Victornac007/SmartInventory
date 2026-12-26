@@ -26,6 +26,7 @@ import {
   getTenantBusinessOption,
   type InitialTenantSettings,
 } from '../lib/tenantBusinessOptions';
+import { getStarterCatalogForType } from '../lib/starterCatalogs';
 
 interface TenantOnboardingWizardProps {
   isDark: boolean;
@@ -36,7 +37,8 @@ interface TenantOnboardingWizardProps {
   onCreateTenant: (
     name: string,
     type: BusinessType,
-    initialSettings: InitialTenantSettings
+    initialSettings: InitialTenantSettings,
+    options?: { includeStarterCatalog?: boolean }
   ) => Promise<void>;
   onJoinTenant: (code: string) => Promise<void>;
 }
@@ -62,6 +64,7 @@ export function TenantOnboardingWizard({
     getRecommendedPaletteForType(initialType)
   );
   const [storeName, setStoreName] = useState('');
+  const [includeStarterCatalog, setIncludeStarterCatalog] = useState(true);
   const [logoUrl, setLogoUrl] = useState<string | undefined>(undefined);
   const [logoUpdatedAt, setLogoUpdatedAt] = useState<string | undefined>(undefined);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -111,6 +114,11 @@ export function TenantOnboardingWizard({
     }
   }, [screen]);
 
+  const starterCatalog = useMemo(
+    () => getStarterCatalogForType(selectedType),
+    [selectedType]
+  );
+
   const handleSubmitCreate = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const trimmed = storeName.trim();
@@ -123,10 +131,15 @@ export function TenantOnboardingWizard({
     setSubmitError(null);
     setIsCreating(true);
     try {
-      await onCreateTenant(trimmed, selectedType, {
-        colorPalette: paletteId,
-        ...(logoUrl ? { logoUrl, logoUpdatedAt: logoUpdatedAt || new Date().toISOString() } : {}),
-      });
+      await onCreateTenant(
+        trimmed,
+        selectedType,
+        {
+          colorPalette: paletteId,
+          ...(logoUrl ? { logoUrl, logoUpdatedAt: logoUpdatedAt || new Date().toISOString() } : {}),
+        },
+        { includeStarterCatalog: Boolean(starterCatalog && includeStarterCatalog) }
+      );
     } catch (err: any) {
       setSubmitError(err?.message || 'No se pudo crear el negocio. Intenta nuevamente.');
       setIsCreating(false);
@@ -757,6 +770,58 @@ export function TenantOnboardingWizard({
                         setLogoUpdatedAt(undefined);
                       }}
                     />
+
+                    {/* Optional Starter Catalog with reference photos */}
+                    {starterCatalog && (
+                      <label
+                        className={cn(
+                          'flex items-start gap-3.5 p-4 rounded-2xl border transition-colors cursor-pointer select-none',
+                          includeStarterCatalog
+                            ? isDark
+                              ? 'border-brand-gold/50 bg-brand-gold/[0.08]'
+                              : 'border-amber-400 bg-amber-50/70'
+                            : isDark
+                              ? 'border-white/10 bg-white/[0.02] hover:bg-white/[0.04]'
+                              : 'border-slate-200 bg-white hover:bg-slate-50'
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={includeStarterCatalog}
+                          onChange={(e) => setIncludeStarterCatalog(e.target.checked)}
+                          disabled={isCreating}
+                          className="mt-0.5 h-4 w-4 rounded accent-brand-gold shrink-0 cursor-pointer"
+                        />
+                        <div className="min-w-0 flex-1 space-y-2.5">
+                          <div>
+                            <p className="text-sm font-bold leading-snug">
+                              Empezar con catálogo inicial ({starterCatalog.label})
+                            </p>
+                            <p className={cn('text-xs mt-0.5 leading-relaxed', isDark ? 'text-slate-400' : 'text-slate-600')}>
+                              Cargamos categorías, precios y fotografías de referencia para que pruebes el POS de inmediato. Podrás editarlos o borrarlos cuando quieras.
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {starterCatalog.products.slice(0, 5).map((item) => (
+                              <div
+                                key={item.id}
+                                title={item.name}
+                                className="w-10 h-10 rounded-lg overflow-hidden border border-black/10 dark:border-white/10 bg-[#f4f4f5] shrink-0"
+                              >
+                                {item.imageUrl && (
+                                  <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
+                                )}
+                              </div>
+                            ))}
+                            {starterCatalog.products.length > 5 && (
+                              <span className={cn('text-xs font-semibold pl-1', isDark ? 'text-slate-400' : 'text-slate-600')}>
+                                +{starterCatalog.products.length - 5}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </label>
+                    )}
                   </div>
 
                   {/* Right sticky live preview */}

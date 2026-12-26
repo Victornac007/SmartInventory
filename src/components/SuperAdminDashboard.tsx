@@ -4626,14 +4626,17 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
         onCreate={async (name, type, initialSettings, options) => {
           const result = await onCreateTenant(name, type, initialSettings, options);
           const ownerStatus = result ? result.ownerStatus : 'none';
+          const catalogSuffix = result && result.seededProductsCount
+            ? ` Con ${result.seededProductsCount} productos iniciales con foto.`
+            : '';
           if (ownerStatus === 'assigned' && options?.ownerEmail) {
-            appToast(`Negocio "${name}" creado y asignado a ${options.ownerEmail}. Ya puede ingresar.`, 'success');
+            appToast(`Negocio "${name}" creado y asignado a ${options.ownerEmail}. Ya puede ingresar.${catalogSuffix}`, 'success');
           } else if (ownerStatus === 'invited' && options?.ownerEmail) {
-            appToast(`Negocio "${name}" creado. ${options.ownerEmail} entrará como dueño al iniciar sesión con Google.`, 'success');
+            appToast(`Negocio "${name}" creado. ${options.ownerEmail} entrará como dueño al iniciar sesión con Google.${catalogSuffix}`, 'success');
           } else if (ownerStatus === 'self') {
-            appToast(`Negocio "${name}" creado bajo tu cuenta.`, 'success');
+            appToast(`Negocio "${name}" creado bajo tu cuenta.${catalogSuffix}`, 'success');
           } else {
-            appToast(`Negocio "${name}" creado correctamente`, 'success');
+            appToast(`Negocio "${name}" creado correctamente.${catalogSuffix}`, 'success');
           }
           return result;
         }}

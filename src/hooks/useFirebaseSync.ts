@@ -4,6 +4,7 @@ import { db, auth, OperationType, handleFirestoreError } from '../firebase';
 import { Product, Category, Supplier, StockMovement, UserProfile, UserRole, Sale, StoreSettings, Tenant, Order, Table, Permission, AccessLog, AuditLog, SubscriptionPlan, CartItem, CashSession, CashTransaction, OperatingExpense, PrintJob, Customer, CompanyAgreement, AgreementTransaction, LoyaltyCampaign, DisplayScreen } from '../types';
 import { defaultPlans } from '../lib/plans';
 import { hasRole, hasPermission } from '../lib/permissions';
+import { getStarterCatalogForType } from '../lib/starterCatalogs';
 
 const ALLOWED_EMAILS = [
   'carmenvherrera01@gmail.com',
@@ -911,8 +912,9 @@ export function useFirebaseSync() {
       options?: {
         ownerEmail?: string;
         planId?: string;
+        includeStarterCatalog?: boolean;
       }
-    ): Promise<{ tenantId: string; ownerStatus: 'none' | 'assigned' | 'invited' | 'self' }> => {
+    ): Promise<{ tenantId: string; ownerStatus: 'none' | 'assigned' | 'invited' | 'self'; seededProductsCount: number }> => {
       if (!user) throw new Error('Debes iniciar sesión para crear un negocio.');
 
       const isCreatorSuperAdmin = currentUserProfile?.role === 'superadmin' || hasRole(currentUserProfile, 'superadmin');
@@ -1020,7 +1022,54 @@ export function useFirebaseSync() {
         }
       }
 
-      return { tenantId, ownerStatus };
+      let seededProductsCount = 0;
+      if (options?.includeStarterCatalog) {
+        const starterCatalog = getStarterCatalogForType(type);
+        if (starterCatalog) {
+          try {
+            const batch = writeBatch(db);
+            starterCatalog.categories.forEach((cat) => {
+              const catPayload: Record<string, any> = {
+                id: cat.id,
+                name: cat.name,
+              };
+              if (typeof cat.sortOrder === 'number') {
+                catPayload.sortOrder = cat.sortOrder;
+              }
+              batch.set(doc(db, `tenants/${tenantId}/categories`, cat.id), catPayload);
+            });
+            starterCatalog.products.forEach((prod) => {
+              const prodPayload: Record<string, any> = {
+                id: prod.id,
+                name: prod.name,
+                categoryId: prod.categoryId,
+                type: prod.type,
+                unit: prod.unit,
+                minStock: prod.minStock,
+                currentStock: prod.currentStock,
+                supplierId: prod.supplierId || '',
+              };
+              if (prod.barcode) prodPayload.barcode = prod.barcode;
+              if (typeof prod.cost === 'number') prodPayload.cost = prod.cost;
+              if (typeof prod.price === 'number') prodPayload.price = prod.price;
+              if (prod.imageUrl) prodPayload.imageUrl = prod.imageUrl;
+              if (prod.saleByWeight) prodPayload.saleByWeight = prod.saleByWeight;
+              if (typeof prod.requiresPrescription === 'boolean') {
+                prodPayload.requiresPrescription = prod.requiresPrescription;
+              }
+              if (prod.activeIngredient) prodPayload.activeIngredient = prod.activeIngredient;
+              if (prod.laboratory) prodPayload.laboratory = prod.laboratory;
+              batch.set(doc(db, `tenants/${tenantId}/products`, prod.id), prodPayload);
+            });
+            await batch.commit();
+            seededProductsCount = starterCatalog.products.length;
+          } catch (e) {
+            console.warn("Initial starter catalog seeding skipped:", e);
+          }
+        }
+      }
+
+      return { tenantId, ownerStatus, seededProductsCount };
     },
     assignTenantOwner: async (tenantId: string, ownerEmail: string): Promise<'assigned' | 'invited' | 'self'> => {
       if (!user || !hasRole(currentUserProfile, 'superadmin')) {

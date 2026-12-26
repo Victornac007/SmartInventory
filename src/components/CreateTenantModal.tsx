@@ -9,15 +9,18 @@ import {
   getRecommendedPaletteForType,
   type InitialTenantSettings,
 } from '../lib/tenantBusinessOptions';
+import { getStarterCatalogForType } from '../lib/starterCatalogs';
 
 export interface CreateTenantOptions {
   ownerEmail?: string;
   planId?: string;
+  includeStarterCatalog?: boolean;
 }
 
 export interface CreateTenantResult {
   tenantId: string;
   ownerStatus: 'none' | 'assigned' | 'invited' | 'self';
+  seededProductsCount?: number;
 }
 
 interface CreateTenantModalProps {
@@ -49,6 +52,7 @@ export function CreateTenantModal({
   const [ownerEmail, setOwnerEmail] = useState('');
   const [planId, setPlanId] = useState<string>('starter');
   const [selectedType, setSelectedType] = useState<BusinessType>('generic');
+  const [includeStarterCatalog, setIncludeStarterCatalog] = useState(true);
   const [paletteId, setPaletteId] = useState<ColorPaletteId>('market-emerald');
   const [hasCustomPalette, setHasCustomPalette] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +67,7 @@ export function CreateTenantModal({
     setOwnerEmail('');
     setPlanId(plans.some((p) => p.id === 'starter') ? 'starter' : (plans[0]?.id || 'starter'));
     setSelectedType('generic');
+    setIncludeStarterCatalog(true);
     setPaletteId('market-emerald');
     setHasCustomPalette(false);
     setError(null);
@@ -95,6 +100,11 @@ export function CreateTenantModal({
     return existingUsers.find((u) => (u.email || '').trim().toLowerCase() === ownerEmailNormalized);
   }, [existingUsers, isOwnerEmailValid, ownerEmailNormalized]);
 
+  const starterCatalog = useMemo(
+    () => getStarterCatalogForType(selectedType),
+    [selectedType]
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
@@ -119,6 +129,7 @@ export function CreateTenantModal({
         {
           ownerEmail: ownerEmailNormalized || undefined,
           planId: planId || 'starter',
+          includeStarterCatalog: Boolean(starterCatalog && includeStarterCatalog),
         }
       );
       onClose();
@@ -386,6 +397,57 @@ export function CreateTenantModal({
                   })}
                 </div>
               </div>
+
+              {/* Starter Catalog Option (Tienda / Farmacia) */}
+              {starterCatalog && (
+                <label
+                  className={cn(
+                    'flex items-start gap-3.5 p-3.5 rounded-xl border transition-colors cursor-pointer select-none',
+                    includeStarterCatalog
+                      ? isDark
+                        ? 'border-brand-gold/50 bg-brand-gold/[0.08]'
+                        : 'border-amber-400 bg-amber-50/70'
+                      : isDark
+                        ? 'border-white/10 bg-white/[0.02] hover:bg-white/[0.04]'
+                        : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeStarterCatalog}
+                    onChange={(e) => setIncludeStarterCatalog(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded accent-brand-gold shrink-0 cursor-pointer"
+                  />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div>
+                      <p className="text-xs font-bold leading-snug">
+                        Cargar catálogo inicial ({starterCatalog.label})
+                      </p>
+                      <p className={cn('text-[11px] mt-0.5 leading-relaxed', isDark ? 'text-slate-400' : 'text-slate-600')}>
+                        Incluye categorías, precios, códigos y fotografías de referencia listas para editar o eliminar.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {starterCatalog.products.slice(0, 5).map((item) => (
+                        <div
+                          key={item.id}
+                          title={item.name}
+                          className="w-9 h-9 rounded-lg overflow-hidden border border-black/10 dark:border-white/10 bg-[#f4f4f5] shrink-0"
+                        >
+                          {item.imageUrl && (
+                            <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
+                          )}
+                        </div>
+                      ))}
+                      {starterCatalog.products.length > 5 && (
+                        <span className={cn('text-[11px] font-semibold pl-1', isDark ? 'text-slate-400' : 'text-slate-600')}>
+                          +{starterCatalog.products.length - 5}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </label>
+              )}
 
               {/* Palette */}
               <div>

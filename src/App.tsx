@@ -1885,7 +1885,8 @@ export default function App() {
         presentation,
         routingArea,
         routingArea2,
-        saleByWeight: modalSaleByWeight
+        saleByWeight: modalSaleByWeight,
+        ...(editingProduct?.imageUrl ? { imageUrl: editingProduct.imageUrl } : {})
       };
 
       const previousCost = editingProduct?.cost || 0;
@@ -2957,8 +2958,8 @@ export default function App() {
         onSignOut={() => auth.signOut()}
         initialType={preselectedBusinessType}
         cameFromLandingPreselection={cameFromLandingPreselection}
-        onCreateTenant={async (name, type, initialSettings) => {
-          await createTenant(name, type, initialSettings);
+        onCreateTenant={async (name, type, initialSettings, options) => {
+          await createTenant(name, type, initialSettings, options);
           if (initialSettings.colorPalette) {
             const safePalette = resolveColorPalette(initialSettings.colorPalette);
             setColorPalette(safePalette);
@@ -8619,12 +8620,15 @@ export default function App() {
         onClose={() => setShowCreateTenantModal(false)}
         onCreate={async (name, type, initialSettings, options) => {
           const result = await createTenant(name, type, initialSettings, options);
+          const catalogSuffix = result?.seededProductsCount
+            ? ` Con ${result.seededProductsCount} productos iniciales con foto.`
+            : '';
           if (result?.ownerStatus === 'assigned' && options?.ownerEmail) {
-            appToast(`Negocio "${name}" creado y asignado a ${options.ownerEmail}.`, 'success');
+            appToast(`Negocio "${name}" creado y asignado a ${options.ownerEmail}.${catalogSuffix}`, 'success');
           } else if (result?.ownerStatus === 'invited' && options?.ownerEmail) {
-            appToast(`Negocio "${name}" creado. ${options.ownerEmail} entrará como dueño al iniciar sesión.`, 'success');
+            appToast(`Negocio "${name}" creado. ${options.ownerEmail} entrará como dueño al iniciar sesión.${catalogSuffix}`, 'success');
           } else {
-            appToast(`Negocio "${name}" creado correctamente`, 'success');
+            appToast(`Negocio "${name}" creado correctamente.${catalogSuffix}`, 'success');
           }
           return result;
         }}
