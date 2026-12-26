@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Check, Loader2, X } from 'lucide-react';
-import type { BusinessType } from '../types';
+import { Check, CheckCircle2, Clock, Loader2, Mail, X } from 'lucide-react';
+import type { BusinessType, SubscriptionPlan, UserProfile } from '../types';
 import { cn } from '../lib/utils';
 import { COLOR_PALETTES, type ColorPaletteId } from '../lib/colorPalettes';
 import {
@@ -10,43 +10,67 @@ import {
   type InitialTenantSettings,
 } from '../lib/tenantBusinessOptions';
 
+export interface CreateTenantOptions {
+  ownerEmail?: string;
+  planId?: string;
+}
+
+export interface CreateTenantResult {
+  tenantId: string;
+  ownerStatus: 'none' | 'assigned' | 'invited' | 'self';
+}
+
 interface CreateTenantModalProps {
   isOpen: boolean;
   isDark: boolean;
+  plans?: SubscriptionPlan[];
+  existingUsers?: UserProfile[];
   onClose: () => void;
   onCreate: (
     name: string,
     type: BusinessType,
-    initialSettings: InitialTenantSettings
-  ) => Promise<void> | void;
+    initialSettings: InitialTenantSettings,
+    options?: CreateTenantOptions
+  ) => Promise<CreateTenantResult | void> | void;
 }
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function CreateTenantModal({
   isOpen,
   isDark,
+  plans = [],
+  existingUsers = [],
   onClose,
   onCreate,
 }: CreateTenantModalProps) {
   const prefersReduced = useReducedMotion();
   const [name, setName] = useState('');
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [planId, setPlanId] = useState<string>('starter');
   const [selectedType, setSelectedType] = useState<BusinessType>('generic');
   const [paletteId, setPaletteId] = useState<ColorPaletteId>('market-emerald');
   const [hasCustomPalette, setHasCustomPalette] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const emailRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setName('');
+    setOwnerEmail('');
+    setPlanId(plans.some((p) => p.id === 'starter') ? 'starter' : (plans[0]?.id || 'starter'));
     setSelectedType('generic');
     setPaletteId('market-emerald');
     setHasCustomPalette(false);
     setError(null);
+    setEmailError(null);
     setIsSubmitting(false);
     const id = window.setTimeout(() => inputRef.current?.focus(), 100);
     return () => window.clearTimeout(id);
-  }, [isOpen]);
+  }, [isOpen, plans]);
 
   useEffect(() => {
     if (!hasCustomPalette) {
@@ -63,6 +87,14 @@ export function CreateTenantModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isSubmitting, onClose]);
 
+  const ownerEmailNormalized = ownerEmail.trim().toLowerCase();
+  const isOwnerEmailValid = ownerEmailNormalized.length > 0 && EMAIL_REGEX.test(ownerEmailNormalized);
+
+  const matchedUser = useMemo(() => {
+    if (!isOwnerEmailValid) return undefined;
+    return existingUsers.find((u) => (u.email || '').trim().toLowerCase() === ownerEmailNormalized);
+  }, [existingUsers, isOwnerEmailValid, ownerEmailNormalized]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
@@ -71,10 +103,24 @@ export function CreateTenantModal({
       inputRef.current?.focus();
       return;
     }
+    if (ownerEmailNormalized && !isOwnerEmailValid) {
+      setEmailError('Ingresa un correo electrónico válido (ej. dueno@negocio.com).');
+      emailRef.current?.focus();
+      return;
+    }
     setError(null);
+    setEmailError(null);
     setIsSubmitting(true);
     try {
-      await onCreate(trimmed, selectedType, { colorPalette: paletteId });
+      await onCreate(
+        trimmed,
+        selectedType,
+        { colorPalette: paletteId },
+        {
+          ownerEmail: ownerEmailNormalized || undefined,
+          planId: planId || 'starter',
+        }
+      );
       onClose();
     } catch (err: any) {
       setError(err?.message || 'No se pudo crear el negocio.');
@@ -94,7 +140,7 @@ export function CreateTenantModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={() => !isSubmitting && onClose()}
-          className="fixed inset-0 z-[120] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-[120] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <motion.form
             onSubmit={handleSubmit}
@@ -104,14 +150,14 @@ export function CreateTenantModal({
             exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 6 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              'w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden',
+              'w-full max-w-xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden',
               isDark ? 'bg-[#0f172a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-900'
             )}
           >
             {/* Header */}
             <div
               className={cn(
-                'px-6 py-4 border-b flex items-center justify-between gap-4',
+                'px-6 py-4 border-b flex items-center justify-between gap-4 shrink-0',
                 isDark ? 'border-white/10' : 'border-slate-200'
               )}
             >
@@ -120,7 +166,7 @@ export function CreateTenantModal({
                   Crear nuevo negocio
                 </h2>
                 <p className={cn('text-xs mt-0.5', isDark ? 'text-slate-400' : 'text-slate-500')}>
-                  Define el nombre comercial, el rubro y la paleta inicial.
+                  Configura el local y asigna un dueño por correo para darle acceso directo.
                 </p>
               </div>
               <button
@@ -138,37 +184,155 @@ export function CreateTenantModal({
             </div>
 
             {/* Body */}
-            <div className="p-6 space-y-5">
-              <div>
-                <label
-                  htmlFor="sa-tenant-name"
-                  className={cn('block text-xs font-bold uppercase tracking-wider mb-1.5', isDark ? 'text-slate-300' : 'text-slate-600')}
-                >
-                  Nombre comercial *
-                </label>
-                <input
-                  id="sa-tenant-name"
-                  ref={inputRef}
-                  type="text"
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  placeholder="Ej. Minimarket Los Andes"
-                  maxLength={80}
-                  className={cn(
-                    'w-full px-4 py-3 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2',
-                    error
-                      ? 'border-red-500 focus:ring-red-500/30'
-                      : isDark
-                        ? 'bg-black/25 border-white/15 text-white placeholder:text-slate-500 focus:ring-brand-gold/40'
-                        : 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:ring-brand-gold/40'
-                  )}
-                />
-                {error && <p className="mt-1.5 text-xs font-semibold text-red-500">{error}</p>}
+            <div className="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1">
+              <div className={cn('grid gap-4', plans.length > 0 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1')}>
+                <div className={plans.length > 0 ? 'sm:col-span-2' : ''}>
+                  <label
+                    htmlFor="sa-tenant-name"
+                    className={cn('block text-xs font-bold uppercase tracking-wider mb-1.5', isDark ? 'text-slate-300' : 'text-slate-600')}
+                  >
+                    Nombre comercial *
+                  </label>
+                  <input
+                    id="sa-tenant-name"
+                    ref={inputRef}
+                    type="text"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    placeholder="Ej. Minimarket Los Andes"
+                    maxLength={80}
+                    className={cn(
+                      'w-full px-4 py-3 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2',
+                      error
+                        ? 'border-red-500 focus:ring-red-500/30'
+                        : isDark
+                          ? 'bg-black/25 border-white/15 text-white placeholder:text-slate-500 focus:ring-brand-gold/40'
+                          : 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:ring-brand-gold/40'
+                    )}
+                  />
+                </div>
+
+                {plans.length > 0 && (
+                  <div>
+                    <label
+                      htmlFor="sa-tenant-plan"
+                      className={cn('block text-xs font-bold uppercase tracking-wider mb-1.5', isDark ? 'text-slate-300' : 'text-slate-600')}
+                    >
+                      Plan inicial
+                    </label>
+                    <select
+                      id="sa-tenant-plan"
+                      value={planId}
+                      onChange={(e) => setPlanId(e.target.value)}
+                      className={cn(
+                        'w-full px-3 py-3 rounded-xl border text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-gold/40 cursor-pointer',
+                        isDark
+                          ? 'bg-black/25 border-white/15 text-white'
+                          : 'bg-slate-50 border-slate-300 text-slate-900'
+                      )}
+                    >
+                      {plans.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
+              {error && <p className="-mt-3 text-xs font-semibold text-red-500">{error}</p>}
+
+              {/* Owner Email */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="sa-tenant-owner-email"
+                    className={cn('text-xs font-bold uppercase tracking-wider', isDark ? 'text-slate-300' : 'text-slate-600')}
+                  >
+                    Correo del dueño
+                  </label>
+                  <span className={cn('text-[11px]', isDark ? 'text-slate-500' : 'text-slate-400')}>
+                    Opcional (puedes asignarlo después)
+                  </span>
+                </div>
+                <div className="relative">
+                  <Mail
+                    size={16}
+                    className={cn(
+                      'absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none',
+                      isDark ? 'text-slate-400' : 'text-slate-500'
+                    )}
+                  />
+                  <input
+                    id="sa-tenant-owner-email"
+                    ref={emailRef}
+                    type="email"
+                    value={ownerEmail}
+                    onChange={(e) => {
+                      setOwnerEmail(e.target.value);
+                      if (emailError) setEmailError(null);
+                    }}
+                    placeholder="dueno@correo.com"
+                    maxLength={200}
+                    className={cn(
+                      'w-full pl-10 pr-4 py-3 rounded-xl border text-sm font-medium focus:outline-none focus:ring-2',
+                      emailError
+                        ? 'border-red-500 focus:ring-red-500/30'
+                        : isDark
+                          ? 'bg-black/25 border-white/15 text-white placeholder:text-slate-500 focus:ring-brand-gold/40'
+                          : 'bg-slate-50 border-slate-300 text-slate-900 placeholder:text-slate-400 focus:ring-brand-gold/40'
+                    )}
+                  />
+                </div>
+
+                {emailError ? (
+                  <p className="mt-1.5 text-xs font-semibold text-red-500">{emailError}</p>
+                ) : isOwnerEmailValid ? (
+                  matchedUser ? (
+                    <div
+                      className={cn(
+                        'mt-2 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs',
+                        isDark
+                          ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      )}
+                    >
+                      <CheckCircle2 size={14} className="shrink-0 mt-0.5" />
+                      <span>
+                        Usuario encontrado:{' '}
+                        <strong>{matchedUser.displayName || matchedUser.email}</strong>. Se
+                        asignará de inmediato como administrador dueño.
+                      </span>
+                    </div>
+                  ) : (
+                    <div
+                      className={cn(
+                        'mt-2 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs',
+                        isDark
+                          ? 'bg-brand-gold/10 border-brand-gold/25 text-brand-gold'
+                          : 'bg-amber-50 border-amber-200 text-amber-900'
+                      )}
+                    >
+                      <Clock size={14} className="shrink-0 mt-0.5" />
+                      <span>
+                        Aún no tiene cuenta. Quedará pre-autorizado y entrará directo a este negocio
+                        al iniciar sesión con Google usando este correo.
+                      </span>
+                    </div>
+                  )
+                ) : (
+                  <p className={cn('mt-1.5 text-[11px] leading-relaxed', isDark ? 'text-slate-400' : 'text-slate-500')}>
+                    Si el dueño ya entró antes, tendrá acceso inmediato. Si es nuevo, se guardará su
+                    invitación como dueño.
+                  </p>
+                )}
+              </div>
+
+              {/* Business Type */}
               <div>
                 <p className={cn('text-xs font-bold uppercase tracking-wider mb-2', isDark ? 'text-slate-300' : 'text-slate-600')}>
                   Rubro / Tipo de negocio
@@ -223,6 +387,7 @@ export function CreateTenantModal({
                 </div>
               </div>
 
+              {/* Palette */}
               <div>
                 <p className={cn('text-xs font-bold uppercase tracking-wider mb-2', isDark ? 'text-slate-300' : 'text-slate-600')}>
                   Paleta inicial
@@ -264,7 +429,7 @@ export function CreateTenantModal({
             {/* Footer */}
             <div
               className={cn(
-                'px-6 py-4 border-t flex items-center justify-end gap-2.5',
+                'px-6 py-4 border-t flex items-center justify-end gap-2.5 shrink-0',
                 isDark ? 'border-white/10 bg-black/15' : 'border-slate-200 bg-slate-50/70'
               )}
             >

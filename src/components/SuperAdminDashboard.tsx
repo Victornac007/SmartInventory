@@ -5,7 +5,7 @@ import {
   Search, Plus, Trash2, Package, Activity, Utensils, TrendingUp, AlertTriangle, 
   ShoppingCart, Clock, Grid, FileText, CheckCircle2, RotateCw, Sparkles,
   Menu, Printer, DollarSign, Gift, List, Sun, Moon, CreditCard, BarChart3, Bell, Receipt,
-  Globe, Calendar
+  Globe, Calendar, Store, Pill, UserPlus
 } from 'lucide-react';
 import { hasRole } from '../lib/permissions';
 import { cn } from '../lib/utils';
@@ -17,7 +17,10 @@ import { ModuleLoadingSkeleton } from './LoadingSkeleton';
 
 import { defaultPlans } from '../lib/plans';
 import { appConfirm, appPrompt, appToast } from './AppFeedbackProvider';
-import { CreateTenantModal } from './CreateTenantModal';
+import { CreateTenantModal, type CreateTenantOptions, type CreateTenantResult } from './CreateTenantModal';
+import { AssignOwnerModal } from './AssignOwnerModal';
+import { StoreDemoView } from './demos/StoreDemoView';
+import { PharmacyDemoView } from './demos/PharmacyDemoView';
 import type { InitialTenantSettings } from '../lib/tenantBusinessOptions';
 
 interface SuperAdminDashboardProps {
@@ -36,11 +39,13 @@ interface SuperAdminDashboardProps {
   onCreateTenant: (
     name: string,
     type?: string,
-    initialSettings?: InitialTenantSettings
-  ) => Promise<void> | void;
+    initialSettings?: InitialTenantSettings,
+    options?: CreateTenantOptions
+  ) => Promise<CreateTenantResult | void> | void;
+  onAssignTenantOwner: (tenantId: string, ownerEmail: string) => Promise<'assigned' | 'invited' | 'self'>;
   onUpdateTenant: (tenantId: string, updates: Partial<Tenant>) => void;
   onDeleteTenant: (tenantId: string) => Promise<void>;
-  onCreateInvitation: (email: string, role: string) => void;
+  onCreateInvitation: (email: string, role: string, explicitTenantId?: string) => void;
   onDeleteInvitation: (email: string) => void;
   onExploreTenant: (tenantId: string) => void;
   onToggleTheme: () => void;
@@ -60,6 +65,7 @@ export function SuperAdminDashboard({
   onUpdateUserRole,
   onDeleteUser,
   onCreateTenant,
+  onAssignTenantOwner,
   onUpdateTenant,
   onDeleteTenant,
   onCreateInvitation,
@@ -69,9 +75,44 @@ export function SuperAdminDashboard({
 }: SuperAdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteTenantId, setInviteTenantId] = useState('');
   const [showCreateTenantModal, setShowCreateTenantModal] = useState(false);
+  const [assignOwnerTenant, setAssignOwnerTenant] = useState<Tenant | null>(null);
   const [inviteRole, setInviteRole] = useState('admin');
   const [announcement, setAnnouncement] = useState('');
+
+  const resolveTenantOwnerInfo = (t: Tenant): { email: string; status: 'active' | 'invited' | 'unassigned' } => {
+    const ownerEmailLower = (t.ownerEmail || '').trim().toLowerCase();
+    if (ownerEmailLower) {
+      const matchedUser = users.find(
+        (u) => (u.email || '').trim().toLowerCase() === ownerEmailLower
+      );
+      if (matchedUser && (matchedUser.tenantId === t.id || matchedUser.role === 'superadmin')) {
+        return { email: ownerEmailLower, status: 'active' };
+      }
+      const pendingInv = invitations.find(
+        (inv) => (inv.email || '').trim().toLowerCase() === ownerEmailLower && inv.tenantId === t.id
+      );
+      if (pendingInv) {
+        return { email: ownerEmailLower, status: 'invited' };
+      }
+      if (matchedUser) {
+        return { email: ownerEmailLower, status: 'active' };
+      }
+      return { email: ownerEmailLower, status: 'invited' };
+    }
+    const tenantAdmin = users.find((u) => u.tenantId === t.id && u.role === 'admin');
+    if (tenantAdmin?.email) {
+      return { email: tenantAdmin.email, status: 'active' };
+    }
+    const pendingOwnerInv = invitations.find(
+      (inv) => inv.tenantId === t.id && (inv.isOwner || inv.role === 'admin')
+    );
+    if (pendingOwnerInv?.email) {
+      return { email: pendingOwnerInv.email, status: 'invited' };
+    }
+    return { email: '', status: 'unassigned' };
+  };
   
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
   const [isGatewayModalOpen, setIsGatewayModalOpen] = useState(false);
@@ -401,9 +442,9 @@ export function SuperAdminDashboard({
           </div>
 
           {([
-            { id: 'demo-warehouse', label: 'Inventario Bodega', title: 'Inventario Bodega', icon: Package },
-            { id: 'demo-pharmacy', label: 'App Farmacia', title: 'App Farmacia', icon: Activity },
-            { id: 'demo-restaurant', label: 'App Restaurante', title: 'App Restaurante', icon: Utensils },
+            { id: 'demo-warehouse', label: 'Tienda', title: 'Tienda', icon: Store },
+            { id: 'demo-pharmacy', label: 'Farmacia', title: 'Farmacia', icon: Pill },
+            { id: 'demo-restaurant', label: 'Restaurante', title: 'Restaurante', icon: Utensils },
           ] as const).map(item => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -483,13 +524,13 @@ export function SuperAdminDashboard({
                   {activeTab === 'reports' && 'Reportes Consolidados'}
                   {activeTab === 'notifications' && 'Comunicados Globales'}
                   {activeTab === 'landing' && 'Previsualización de Landing Page'}
-                  {activeTab === 'demo-warehouse' && 'Maqueta: Bodega & Suministros'}
-                  {activeTab === 'demo-pharmacy' && 'Maqueta: Farmacia & Recetas'}
-                  {activeTab === 'demo-restaurant' && 'Maqueta: Restaurante & Cocina'}
+                  {activeTab === 'demo-warehouse' && 'Tienda'}
+                  {activeTab === 'demo-pharmacy' && 'Farmacia'}
+                  {activeTab === 'demo-restaurant' && 'Restaurante'}
                 </h1>
                 <p className={cn("text-xs md:text-sm truncate font-medium", isDark ? "text-gray-300" : "text-gray-600")}>
                   {activeTab.startsWith('demo-') 
-                    ? 'Entorno de simulación de negocio (Maqueta del Sistema)'
+                    ? 'Espacio DEMO interactivo · Datos de referencia'
                     : 'Panel de Control de Superadministrador'
                   }
                 </p>
@@ -624,7 +665,9 @@ export function SuperAdminDashboard({
              <div className={cn("rounded-3xl border overflow-hidden pb-4", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
               {/* Mobile cards */}
               <div className="grid grid-cols-1 gap-3 p-4 md:hidden">
-                {tenants.map(t => (
+                {tenants.map(t => {
+                  const ownerInfo = resolveTenantOwnerInfo(t);
+                  return (
                   <div
                     key={t.id}
                     className={cn(
@@ -639,6 +682,54 @@ export function SuperAdminDashboard({
                           {t.type} · <span className="font-mono text-brand-gold">{t.id}</span>
                         </p>
                       </div>
+                    </div>
+
+                    <div
+                      className={cn(
+                        "flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs",
+                        isDark ? "bg-black/20 border-white/10" : "bg-white border-slate-200"
+                      )}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className={cn("block text-[10px] font-bold uppercase tracking-wider", isDark ? "text-slate-400" : "text-slate-500")}>
+                          Dueño
+                        </span>
+                        {ownerInfo.email ? (
+                          <div className="flex items-center gap-1.5 min-w-0 mt-0.5">
+                            <span
+                              className={cn(
+                                "w-1.5 h-1.5 rounded-full shrink-0",
+                                ownerInfo.status === 'active' ? "bg-emerald-500" : "bg-amber-500"
+                              )}
+                            />
+                            <span className="font-medium truncate">{ownerInfo.email}</span>
+                            <span
+                              className={cn(
+                                "text-[10px] font-semibold shrink-0",
+                                ownerInfo.status === 'active'
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-amber-600 dark:text-amber-400"
+                              )}
+                            >
+                              {ownerInfo.status === 'active' ? 'Activo' : 'Invitado'}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className={cn("text-xs", isDark ? "text-slate-500" : "text-slate-400")}>Sin asignar</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAssignOwnerTenant(t)}
+                        className={cn(
+                          "px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer",
+                          isDark
+                            ? "bg-white/10 text-brand-gold hover:bg-white/15"
+                            : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                        )}
+                      >
+                        <UserPlus size={12} /> {ownerInfo.email ? 'Cambiar' : 'Asignar'}
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2 text-xs">
@@ -755,16 +846,18 @@ export function SuperAdminDashboard({
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Desktop table */}
               <div className="hidden md:block overflow-x-auto w-full">
-               <table className="w-full text-left border-collapse min-w-[900px]">
+               <table className="w-full text-left border-collapse min-w-[1040px]">
                  <thead>
                    <tr className={cn("border-b text-xs uppercase tracking-wider font-bold", isDark ? "border-white/10 text-gray-300" : "border-gray-200 text-gray-600")}>
                      <th className="py-4 px-6">ID Local</th>
                      <th className="py-4 px-6">Negocio</th>
+                     <th className="py-4 px-6">Dueño</th>
                      <th className="py-4 px-6">Plan</th>
                      <th className="py-4 px-6">Vencimiento</th>
                      <th className="py-4 px-6">Estado</th>
@@ -772,12 +865,59 @@ export function SuperAdminDashboard({
                    </tr>
                  </thead>
                  <tbody className="text-sm">
-                    {tenants.map(t => (
+                    {tenants.map(t => {
+                      const ownerInfo = resolveTenantOwnerInfo(t);
+                      return (
                       <tr key={t.id} className={cn("border-b last:border-0 transition-colors", isDark ? "border-white/5 hover:bg-white/5" : "border-gray-100 hover:bg-gray-50")}>
                         <td className="py-4 px-6 font-mono text-xs text-brand-gold">{t.id}</td>
                         <td className="py-4 px-6">
                            <p className="font-bold">{t.name}</p>
                            <p className={cn("text-xs capitalize", isDark ? "text-gray-300" : "text-gray-600")}>{t.type}</p>
+                        </td>
+                        <td className="py-4 px-6">
+                          <div className="flex items-center justify-between gap-2 max-w-[230px]">
+                            <div className="min-w-0">
+                              {ownerInfo.email ? (
+                                <>
+                                  <p className="text-xs font-semibold truncate">{ownerInfo.email}</p>
+                                  <span
+                                    className={cn(
+                                      "inline-flex items-center gap-1.5 text-[11px] font-medium mt-0.5",
+                                      ownerInfo.status === 'active'
+                                        ? "text-emerald-600 dark:text-emerald-400"
+                                        : "text-amber-600 dark:text-amber-400"
+                                    )}
+                                  >
+                                    <span
+                                      className={cn(
+                                        "w-1.5 h-1.5 rounded-full",
+                                        ownerInfo.status === 'active' ? "bg-emerald-500" : "bg-amber-500"
+                                      )}
+                                    />
+                                    {ownerInfo.status === 'active' ? 'Activo' : 'Invitado'}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className={cn("text-xs", isDark ? "text-slate-500" : "text-slate-400")}>
+                                  Sin asignar
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setAssignOwnerTenant(t)}
+                              title={ownerInfo.email ? 'Cambiar dueño' : 'Asignar dueño'}
+                              aria-label={ownerInfo.email ? `Cambiar dueño de ${t.name}` : `Asignar dueño de ${t.name}`}
+                              className={cn(
+                                "p-1.5 rounded-lg transition-colors shrink-0 cursor-pointer",
+                                isDark
+                                  ? "text-slate-400 hover:text-brand-gold hover:bg-white/10"
+                                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-200/70"
+                              )}
+                            >
+                              <UserPlus size={14} />
+                            </button>
+                          </div>
                         </td>
                         <td className="py-4 px-6">
                            <select 
@@ -892,7 +1032,8 @@ export function SuperAdminDashboard({
                            </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                  </tbody>
                </table>
               </div>
@@ -1233,6 +1374,19 @@ export function SuperAdminDashboard({
                   )}
                 />
                 <select
+                  value={inviteTenantId}
+                  onChange={e => setInviteTenantId(e.target.value)}
+                  className={cn(
+                    "w-full md:w-52 px-4 py-3 rounded-xl border text-sm font-medium focus:outline-none",
+                    isDark ? "bg-brand-blue border-white/20 text-white" : "bg-gray-100 border-gray-300 text-gray-900"
+                  )}
+                >
+                  <option value="">Sin negocio específico</option>
+                  {tenants.map(t => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+                <select
                   value={inviteRole}
                   onChange={e => setInviteRole(e.target.value)}
                   className={cn(
@@ -1241,7 +1395,7 @@ export function SuperAdminDashboard({
                   )}
                 >
                   <option value="superadmin">SuperAdmin</option>
-                  <option value="admin">Admin / Administrador</option>
+                  <option value="admin">Admin / Dueño</option>
                   <option value="cashier">Cajero (POS)</option>
                   <option value="warehouse">Bodeguero</option>
                   <option value="waiter">Garzón</option>
@@ -1250,10 +1404,11 @@ export function SuperAdminDashboard({
                 <button
                   disabled={!inviteEmail.includes('@')}
                   onClick={() => {
-                    onCreateInvitation(inviteEmail, inviteRole);
+                    onCreateInvitation(inviteEmail, inviteRole, inviteTenantId || '');
                     setInviteEmail('');
+                    appToast('Invitación creada correctamente', 'success');
                   }}
-                  className="w-full md:w-auto px-6 py-3 bg-brand-gold text-brand-blue-dark font-bold rounded-xl hover:bg-yellow-500 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+                  className="w-full md:w-auto px-6 py-3 bg-brand-gold text-brand-blue-dark font-bold rounded-xl hover:bg-yellow-500 disabled:opacity-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Plus size={18} /> Crear Invitación
                 </button>
@@ -1264,31 +1419,40 @@ export function SuperAdminDashboard({
                   {/* Desktop view */}
                   <div className={cn("hidden md:block rounded-3xl border overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
                     <div className="overflow-x-auto w-full">
-                    <table className="w-full text-left border-collapse min-w-[700px]">
+                    <table className="w-full text-left border-collapse min-w-[760px]">
                       <thead>
                         <tr className={cn("border-b text-xs uppercase tracking-wider font-bold", isDark ? "border-white/10 text-gray-300" : "border-gray-200 text-gray-600")}>
                           <th className="py-4 px-6">Email</th>
+                          <th className="py-4 px-6">Negocio</th>
                           <th className="py-4 px-6">Rol Asignado</th>
                           <th className="py-4 px-6">Fecha de Invitación</th>
                           <th className="py-4 px-6 text-right">Acción</th>
                         </tr>
                       </thead>
                       <tbody className="text-sm">
-                        {invitations.map(inv => (
+                        {invitations.map(inv => {
+                          const targetTenant = inv.tenantId ? tenants.find(t => t.id === inv.tenantId) : undefined;
+                          return (
                           <tr key={inv.id} className={cn("border-b last:border-0 transition-colors", isDark ? "border-white/5 hover:bg-white/5" : "border-gray-100 hover:bg-gray-50")}>
                             <td className="py-4 px-6 font-medium text-gray-900 dark:text-white">{inv.email}</td>
-                            <td className={cn("py-4 px-6 capitalize font-bold", isDark ? "text-gray-200" : "text-gray-700")}>{inv.role}</td>
+                            <td className={cn("py-4 px-6 text-xs font-medium", isDark ? "text-gray-300" : "text-gray-600")}>
+                              {targetTenant ? targetTenant.name : (inv.tenantId ? inv.tenantId : 'Global')}
+                            </td>
+                            <td className={cn("py-4 px-6 capitalize font-bold", isDark ? "text-gray-200" : "text-gray-700")}>
+                              {inv.isOwner ? 'Dueño (Admin)' : inv.role}
+                            </td>
                             <td className={cn("py-4 px-6 font-mono text-xs", isDark ? "text-gray-300" : "text-gray-600")}>{new Date(inv.createdAt).toLocaleDateString()}</td>
                             <td className="py-4 px-6 text-right">
                               <button
                                 onClick={() => onDeleteInvitation(inv.email)}
-                                className="text-red-600 dark:text-red-400 hover:bg-red-500/20 font-bold text-xs bg-red-500/10 px-3 py-1.5 rounded-lg transition-colors"
+                                className="text-red-600 dark:text-red-400 hover:bg-red-500/20 font-bold text-xs bg-red-500/10 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
                               >
                                 Eliminar
                               </button>
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                     </div>
@@ -1296,31 +1460,37 @@ export function SuperAdminDashboard({
 
                   {/* Mobile view stacked cards */}
                   <div className="grid grid-cols-1 gap-3 md:hidden">
-                    {invitations.map(inv => (
+                    {invitations.map(inv => {
+                      const targetTenant = inv.tenantId ? tenants.find(t => t.id === inv.tenantId) : undefined;
+                      return (
                       <div 
                         key={inv.id}
-                        className={cn("p-4 rounded-2xl border space-y-3", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}
+                        className={cn("p-4 rounded-2xl border space-y-2.5", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-sm text-gray-950 dark:text-gray-50 break-all">{inv.email}</span>
                           <span className={cn(
-                            "px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0",
-                            isDark ? "bg-brand-gold/15 text-brand-gold" : "bg-brand-gold/20 text-brand-blue-dark"
+                            "text-[11px] font-bold uppercase shrink-0",
+                            isDark ? "text-brand-gold" : "text-amber-700"
                           )}>
-                            {inv.role}
+                            {inv.isOwner ? 'Dueño' : inv.role}
                           </span>
                         </div>
+                        <p className={cn("text-xs", isDark ? "text-slate-400" : "text-slate-600")}>
+                          Negocio: <span className="font-semibold">{targetTenant ? targetTenant.name : (inv.tenantId || 'Global')}</span>
+                        </p>
                         <div className="flex items-center justify-between pt-2 border-t border-black/5 dark:border-white/5">
                           <span className={cn("text-[10px]", isDark ? "text-gray-300" : "text-gray-600")}>Enviada: {new Date(inv.createdAt).toLocaleDateString()}</span>
                           <button
                             onClick={() => onDeleteInvitation(inv.email)}
-                            className="text-red-600 dark:text-red-400 hover:bg-red-500/10 font-bold text-xs px-2.5 py-1.5 rounded-lg transition-colors"
+                            className="text-red-600 dark:text-red-400 hover:bg-red-500/10 font-bold text-xs px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
                           >
                             Eliminar
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
@@ -2005,750 +2175,11 @@ export function SuperAdminDashboard({
             </div>
           )}
 
-          {/* =========== BODEGA DEMO TAB =========== */}
-          {activeTab === 'demo-warehouse' && (
-            <div className="space-y-6">
-              {/* Demo Navbar inside content */}
-              <div className={cn("p-4 rounded-2xl border flex gap-4 items-center justify-between", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setWarehouseSubTab('inventory')}
-                    className={cn(
-                      "px-4 py-2 rounded-xl text-xs font-bold transition-all",
-                      warehouseSubTab === 'inventory'
-                        ? (isDark ? "bg-brand-gold/20 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark border border-brand-gold/30")
-                        : (isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-600 hover:text-gray-900 hover:bg-gray-100")
-                    )}
-                  >
-                    <Package size={14} className="inline mr-1.5" /> Control de Stock
-                  </button>
-                  <button
-                    onClick={() => setWarehouseSubTab('pos')}
-                    className={cn(
-                      "px-4 py-2 rounded-xl text-xs font-bold transition-all",
-                      warehouseSubTab === 'pos'
-                        ? (isDark ? "bg-brand-gold/20 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark border border-brand-gold/30")
-                        : (isDark ? "text-gray-300 hover:text-white hover:bg-white/5" : "text-gray-600 hover:text-gray-900 hover:bg-gray-100")
-                    )}
-                  >
-                    <ShoppingCart size={14} className="inline mr-1.5" /> Frente de Caja (POS)
-                  </button>
-                </div>
-                <div className="flex items-center gap-2 text-xs font-mono font-bold text-brand-gold px-3 py-1 bg-brand-gold/10 rounded-full border border-brand-gold/30">
-                  <Sparkles size={12} className="animate-pulse text-brand-gold" /> Rubro: Bodega / Almacén General
-                </div>
-              </div>
-
-              {/* Sub-tab: Inventory Management */}
-              {warehouseSubTab === 'inventory' && (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Left list and controls */}
-                  <div className="lg:col-span-2 space-y-6">
-                    {/* Search bar */}
-                    <div className={cn("p-4 rounded-2xl border flex items-center gap-3", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-                      <Search size={18} className="text-gray-400" />
-                      <input
-                        type="text"
-                        placeholder="Buscar producto en bodega por nombre o código..."
-                        value={warehouseSearch}
-                        onChange={(e) => setWarehouseSearch(e.target.value)}
-                        className="flex-1 bg-transparent text-sm focus:outline-none"
-                      />
-                      {warehouseSearch && (
-                        <button onClick={() => setWarehouseSearch('')} className="text-xs font-bold opacity-50 hover:opacity-100">Borrar</button>
-                      )}
-                    </div>
-
-                    {/* Stock list: Mobile cards */}
-                    <div className="grid grid-cols-1 gap-3 md:hidden">
-                      {warehouseProducts
-                        .filter(p => !warehouseSearch || p.name.toLowerCase().includes(warehouseSearch.toLowerCase()) || p.code.includes(warehouseSearch))
-                        .map(p => {
-                          const isLow = p.stock < p.minStock;
-                          return (
-                            <div
-                              key={p.id}
-                              className={cn(
-                                "p-4 rounded-2xl border space-y-2.5",
-                                isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm"
-                              )}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                  <p className="font-bold text-sm truncate">{p.name}</p>
-                                  <p className={cn("text-[11px] font-mono uppercase", isDark ? "text-gray-400" : "text-gray-600")}>
-                                    {p.category} · {p.code}
-                                  </p>
-                                </div>
-                                <span className={cn(
-                                  "font-mono tabular-nums font-bold text-xs shrink-0",
-                                  isLow ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"
-                                )}>
-                                  {p.stock} / {p.minStock}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/5 dark:border-white/10">
-                                <div className="text-xs font-mono tabular-nums">
-                                  <span className={isDark ? "text-gray-400" : "text-gray-600"}>C: ${p.cost.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                                  <span className="mx-1.5 opacity-40">·</span>
-                                  <span className="font-bold text-emerald-700 dark:text-emerald-400">V: ${p.price.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                                </div>
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    onClick={() => setWarehouseProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: Math.max(0, item.stock - 1) } : item))}
-                                    className="min-h-[38px] min-w-[42px] rounded-xl bg-red-400/10 hover:bg-red-400/20 text-red-500 font-bold text-xs"
-                                  >
-                                    -1
-                                  </button>
-                                  <button
-                                    onClick={() => setWarehouseProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: item.stock + 1 } : item))}
-                                    className="min-h-[38px] min-w-[42px] rounded-xl bg-green-400/10 hover:bg-green-400/20 text-green-500 font-bold text-xs"
-                                  >
-                                    +1
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                    </div>
-
-                    {/* Stock list: Desktop */}
-                    <div className={cn("hidden md:block rounded-2xl border overflow-hidden", isDark ? "bg-[#0f172a]/30 border-white/5" : "bg-white border-gray-200 shadow-sm")}>
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className={cn("border-b text-xs uppercase tracking-wider font-bold", isDark ? "border-white/10 bg-white/5 text-gray-300" : "border-gray-200 bg-gray-100 text-gray-700")}>
-                            <th className="py-3 px-4">Producto</th>
-                            <th className="py-3 px-4">Código / SKU</th>
-                            <th className="py-3 px-4 text-center">Stock Mín/Act</th>
-                            <th className="py-3 px-4 text-right">Costo / Venta</th>
-                            <th className="py-3 px-4 text-center">Acción rápida</th>
-                          </tr>
-                        </thead>
-                        <tbody className="text-xs font-medium">
-                          {warehouseProducts
-                            .filter(p => !warehouseSearch || p.name.toLowerCase().includes(warehouseSearch.toLowerCase()) || p.code.includes(warehouseSearch))
-                            .map(p => {
-                              const isLow = p.stock < p.minStock;
-                              return (
-                                <tr key={p.id} className={cn("border-b last:border-0 transition-colors", isDark ? "border-white/5 hover:bg-white/5" : "border-gray-100 hover:bg-gray-50")}>
-                                  <td className="py-3.5 px-4">
-                                    <p className="font-bold">{p.name}</p>
-                                    <p className={cn("text-[10px] font-mono uppercase", isDark ? "text-gray-300" : "text-gray-600")}>{p.category}</p>
-                                  </td>
-                                  <td className={cn("py-3.5 px-4 font-mono", isDark ? "text-gray-300" : "text-gray-600")}>{p.code}</td>
-                                  <td className="py-3.5 px-4 text-center">
-                                    <span className={cn("font-mono mr-1.5", isDark ? "text-gray-300" : "text-gray-600")}>{p.minStock} /</span>
-                                    <span className={cn(
-                                      "font-mono font-bold px-2 py-0.5 rounded",
-                                      isLow ? "bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/20" : "bg-green-500/15 text-green-700 dark:text-green-400"
-                                    )}>
-                                      {p.stock}
-                                    </span>
-                                  </td>
-                                  <td className="py-3.5 px-4 text-right">
-                                    <p className={cn("font-mono", isDark ? "text-gray-300" : "text-gray-600")}>C: ${p.cost.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
-                                    <p className="font-bold text-emerald-700 dark:text-emerald-400 font-mono">V: ${p.price.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
-                                  </td>
-                                  <td className="py-3.5 px-4 text-center">
-                                    <div className="flex items-center justify-center gap-1.5">
-                                      <button
-                                        onClick={() => {
-                                          setWarehouseProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: Math.max(0, item.stock - 1) } : item));
-                                        }}
-                                        className="p-1.5 rounded bg-red-400/10 hover:bg-red-400/20 text-red-500 font-bold transition-colors"
-                                        title="Reducir Stock (-1)"
-                                      >
-                                        -1
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          setWarehouseProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: item.stock + 1 } : item));
-                                        }}
-                                        className="p-1.5 rounded bg-green-400/10 hover:bg-green-400/20 text-green-500 font-bold transition-colors"
-                                        title="Incrementar Stock (+1)"
-                                      >
-                                        +1
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {/* Right actions: Create new SKU */}
-                  <div className="space-y-6">
-                    {/* Add Product card form */}
-                    <div className={cn("p-6 rounded-2xl border flex flex-col justify-start", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-                      <h3 className="text-md font-display font-bold flex items-center gap-2 mb-4">
-                        <Plus size={18} className="text-brand-gold" /> Nueva Ficha SKU
-                      </h3>
-                      <p className="text-xs text-gray-400 mb-4">Agrega productos al inventario maestro de la bodega en tiempo real (simulado).</p>
-                      
-                      <div className="space-y-3.5">
-                        <div>
-                          <label className="block text-[10px] uppercase font-bold text-gray-500 mb-1">Nombre Producto</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. Disco Duro SSD 1TB"
-                            value={newWhProdName}
-                            onChange={(e) => setNewWhProdName(e.target.value)}
-                            className={cn("w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] uppercase font-bold text-gray-500 mb-1">Código de Barra (SKU)</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. 770989332111"
-                            value={newWhProdCode}
-                            onChange={(e) => setNewWhProdCode(e.target.value)}
-                            className={cn("w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
-                          />
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[10px] uppercase font-bold text-gray-500 mb-1">Stock Inicial</label>
-                            <input
-                              type="number"
-                              value={newWhProdStock}
-                              onChange={(e) => setNewWhProdStock(e.target.value)}
-                              className={cn("w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[10px] uppercase font-bold text-gray-500 mb-1">Precio Venta ($)</label>
-                            <input
-                              type="number"
-                              value={newWhProdPrice}
-                              onChange={(e) => setNewWhProdPrice(e.target.value)}
-                              className={cn("w-full px-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
-                            />
-                          </div>
-                        </div>
-                        <button
-                          disabled={!newWhProdName.trim() || !newWhProdCode.trim()}
-                          onClick={() => {
-                            const newP = {
-                              id: 'w_custom_' + Date.now(),
-                              name: newWhProdName,
-                              code: newWhProdCode,
-                              stock: parseInt(newWhProdStock) || 0,
-                              minStock: 5,
-                              category: 'Electrónica',
-                              cost: Math.round((parseInt(newWhProdPrice) || 15000) * 0.7),
-                              price: parseInt(newWhProdPrice) || 15000,
-                              supplier: 'Proveedor Genérico'
-                            };
-                            setWarehouseProducts(prev => [...prev, newP]);
-                            setNewWhProdName('');
-                            setNewWhProdCode('');
-                            setNewWhProdStock('10');
-                            setNewWhProdPrice('15000');
-                            appToast('Producto agregado exitosamente a la simulación.', 'success');
-                          }}
-                          className="w-full py-2.5 bg-brand-gold font-bold text-brand-blue-dark rounded-xl text-xs hover:bg-yellow-500 disabled:opacity-50 transition-colors"
-                        >
-                          Crear en Inventario Ficticio
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Sub-tab: POS Cash register */}
-              {warehouseSubTab === 'pos' && (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Left: Product Selector */}
-                  <div className="lg:col-span-2 space-y-4">
-                    <p className={cn("text-xs", isDark ? "text-gray-300" : "text-gray-600")}>Presiona un producto para agregarlo al carro de compras.</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {warehouseProducts.map(p => (
-                        <button
-                          key={p.id}
-                          onClick={() => {
-                            setWarehouseCart(prev => {
-                              const exists = prev.find(item => item.product.id === p.id);
-                              if (exists) {
-                                return prev.map(item => item.product.id === p.id ? { ...item, quantity: item.quantity + 1 } : item);
-                              }
-                              return [...prev, { product: p, quantity: 1 }];
-                            });
-                          }}
-                          disabled={p.stock <= 0}
-                          className={cn(
-                            "p-4 rounded-2xl border text-left flex flex-col justify-between transition-all hover:scale-[1.01] hover:shadow-md",
-                            isDark ? "bg-[#0f172a]/40 border-white/5" : "bg-white border-gray-200",
-                            p.stock <= 0 ? "opacity-40 cursor-not-allowed" : "cursor-pointer"
-                          )}
-                        >
-                          <div>
-                            <span className="text-[10px] uppercase font-bold tracking-wider text-gray-500">{p.category}</span>
-                            <h4 className="font-bold text-sm text-brand-gold mt-1">{p.name}</h4>
-                            <p className="text-xs text-gray-400 mt-1 font-mono">Código: {p.code}</p>
-                          </div>
-                          <div className="flex items-center justify-between mt-4 w-full">
-                            <span className="font-mono font-bold text-base text-emerald-500 dark:text-emerald-450">${p.price.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                            <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded", p.stock < p.minStock ? "bg-red-500/15 text-red-500" : "bg-green-500/10 text-green-500")}>
-                              {p.stock > 0 ? `${p.stock} Disponible` : 'Agotado'}
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Right: Shopping Cart and billing summary */}
-                  <div className={cn("p-6 rounded-2xl border flex flex-col h-fit sticky top-24", isDark ? "bg-[#0f172a]/80 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-                    <h3 className="text-md font-display font-bold flex items-center gap-2 mb-4 text-brand-gold pb-2 border-b border-white/5">
-                      <ShoppingCart size={18} /> Carro de Compras POS
-                    </h3>
-
-                    {warehouseCart.length === 0 ? (
-                      <div className="py-8 text-center text-gray-500">
-                        <ShoppingCart size={32} className="mx-auto text-gray-500/30 mb-3" />
-                        <p className="text-xs">El carro está vacío</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-4">
-                        <div className="space-y-3 max-h-[220px] overflow-y-auto pr-1">
-                          {warehouseCart.map(item => (
-                            <div key={item.product.id} className="flex items-center justify-between text-xs pb-2 border-b border-white/5">
-                              <div className="flex-1 pr-2">
-                                <h4 className="font-bold">{item.product.name}</h4>
-                                <span className="font-mono text-[10px] text-gray-400">
-                                  {item.quantity} x ${item.product.price.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  onClick={() => {
-                                    setWarehouseCart(prev => prev.map(it => it.product.id === item.product.id ? { ...it, quantity: Math.max(1, it.quantity - 1) } : it));
-                                  }}
-                                  className="w-5 h-5 rounded flex items-center justify-center bg-white/5 border border-white/10 text-[10px] hover:bg-white/10"
-                                >
-                                  -
-                                </button>
-                                <span className="font-bold w-4 text-center text-black dark:text-white">{item.quantity}</span>
-                                <button
-                                  onClick={() => {
-                                    setWarehouseCart(prev => prev.map(it => it.product.id === item.product.id ? { ...it, quantity: it.quantity + 1 } : it));
-                                  }}
-                                  className="w-5 h-5 rounded flex items-center justify-center bg-white/5 border border-white/10 text-[10px] hover:bg-white/10"
-                                >
-                                  +
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setWarehouseCart(prev => prev.filter(it => it.product.id !== item.product.id));
-                                  }}
-                                  className="text-red-400 font-bold ml-1 text-[10px] hover:underline"
-                                >
-                                  Quitar
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-
-                        {/* Calculation summary */}
-                        <div className="space-y-2 pt-2 text-xs font-mono text-gray-700 dark:text-gray-300">
-                          {(() => {
-                            const subtotal = warehouseCart.reduce((acc, c) => acc + (c.product.price * c.quantity), 0);
-                            const netVal = Math.round(subtotal / 1.19);
-                            const ivaVal = subtotal - netVal;
-                            return (
-                              <>
-                                <div className="flex justify-between text-gray-400">
-                                  <span>Neto:</span>
-                                  <span>${netVal.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                                </div>
-                                <div className="flex justify-between text-gray-400 border-b border-white/5 pb-1">
-                                  <span>Factura IVA (19%):</span>
-                                  <span>${ivaVal.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                                </div>
-                                <div className="flex justify-between font-bold text-emerald-400 text-sm">
-                                  <span>Total a Pagar:</span>
-                                  <span>${subtotal.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</span>
-                                </div>
-                              </>
-                            );
-                          })()}
-                        </div>
-
-                        {/* Checkout action simulating stock updating */}
-                        <button
-                          onClick={() => {
-                            // Update stocks
-                            setWarehouseProducts(prev => {
-                              return prev.map(p => {
-                                const cartItem = warehouseCart.find(it => it.product.id === p.id);
-                                if (cartItem) {
-                                  return { ...p, stock: Math.max(0, p.stock - cartItem.quantity) };
-                                }
-                                return p;
-                              });
-                            });
-                            setWarehouseCart([]);
-                            appToast('¡Venta completada con éxito! Se descontaron los stocks y se emitió boleta electrónica (simulación).', 'success');
-                          }}
-                          className="w-full mt-4 py-3 bg-emerald-500 hover:bg-emerald-600 text-[#0f172a] font-bold text-center rounded-xl text-xs transition-colors flex items-center justify-center gap-2 text-white font-bold"
-                        >
-                          <ShoppingCart size={14} /> Registrar Boleta / Transacción
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          {/* =========== TIENDA DEMO TAB =========== */}
+          {activeTab === 'demo-warehouse' && <StoreDemoView isDark={isDark} />}
 
           {/* =========== FARMACIA DEMO TAB =========== */}
-          {activeTab === 'demo-pharmacy' && (
-            <div className="space-y-6">
-              {/* Local Demo Navigation bar */}
-              <div className={cn("p-4 rounded-2xl border flex gap-4 items-center justify-between", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setPharmacySubTab('inventory')}
-                    className={cn(
-                      "px-4 py-2 rounded-xl text-xs font-bold transition-all",
-                      pharmacySubTab === 'inventory'
-                        ? (isDark ? "bg-brand-gold/20 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark border border-brand-gold/30")
-                        : "text-gray-400 hover:text-gray-200"
-                    )}
-                  >
-                    <Package size={14} className="inline mr-1.5" /> Fármacos y Control
-                  </button>
-                  <button
-                    onClick={() => setPharmacySubTab('dispensary')}
-                    className={cn(
-                      "px-4 py-2 rounded-xl text-xs font-bold transition-all",
-                      pharmacySubTab === 'dispensary'
-                        ? (isDark ? "bg-brand-gold/20 text-brand-gold" : "bg-brand-gold/10 text-brand-blue-dark border border-brand-gold/30")
-                        : "text-gray-400 hover:text-gray-200"
-                    )}
-                  >
-                    <FileText size={14} className="inline mr-1.5" /> Validador de Recetas
-                  </button>
-                </div>
-                <div className="flex items-center gap-2 text-xs font-mono font-bold text-red-500 px-3 py-1 bg-red-400/10 rounded-full border border-red-500/20">
-                  <Activity size={12} className="animate-pulse text-red-500" /> Rubro: Farmacia & Salud
-                </div>
-              </div>
-
-              {/* Pharmacy Subtab: Drugs & Warnings */}
-              {pharmacySubTab === 'inventory' && (
-                <div className="space-y-6 animate-in fade-in">
-                  {/* Alert summary bar */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className={cn("p-4 rounded-2xl border flex items-center justify-between", isDark ? "bg-red-500/5 border-red-500/20 text-red-400" : "bg-red-50 border-red-200 text-red-600")}>
-                      <div>
-                        <h4 className="font-bold text-sm">Fármacos Retenidos</h4>
-                        <span className="text-xs font-medium font-mono">Control de Psicotrópicos activo</span>
-                      </div>
-                      <AlertTriangle size={24} />
-                    </div>
-                    <div className={cn("p-4 rounded-2xl border flex items-center justify-between", isDark ? "bg-brand-gold/5 border-brand-gold/20 text-brand-gold" : "bg-yellow-50 border-yellow-250 text-yellow-600")}>
-                      <div>
-                        <h4 className="font-bold text-sm">Validaciones Receta</h4>
-                        <span className="text-xs font-medium font-mono">Leyes ISP Ley de Fármacos Chile</span>
-                      </div>
-                      <FileText size={24} />
-                    </div>
-                    <div className={cn("p-4 rounded-2xl border flex items-center justify-between", isDark ? "bg-green-500/5 border-green-500/20 text-green-400" : "bg-green-50 border-green-200 text-green-600")}>
-                      <div>
-                        <h4 className="font-bold text-sm">Frecuencia Alertas</h4>
-                        <span className="text-xs font-medium font-mono">Trazabilidad de Lotes Activo</span>
-                      </div>
-                      <CheckCircle2 size={24} />
-                    </div>
-                  </div>
-
-                  {/* Search and Grid list */}
-                  <div className="space-y-4">
-                    <div className={cn("p-4 rounded-2xl border flex items-center gap-3", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-                      <Search size={18} className="text-gray-400" />
-                      <input
-                        type="text"
-                        placeholder="Buscar medicamento o principio activo en farmacia... ej. Clonazepam, Ibuprofeno"
-                        value={pharmacySearch}
-                        onChange={(e) => setPharmacySearch(e.target.value)}
-                        className="flex-1 bg-transparent text-sm focus:outline-none"
-                      />
-                    </div>
-
-                    {/* Pharmacy products: Mobile cards */}
-                    <div className="grid grid-cols-1 gap-3 md:hidden">
-                      {pharmacyProducts
-                        .filter(p => !pharmacySearch || p.name.toLowerCase().includes(pharmacySearch.toLowerCase()) || p.category.toLowerCase().includes(pharmacySearch.toLowerCase()))
-                        .map(p => (
-                          <div
-                            key={p.id}
-                            className={cn(
-                              "p-4 rounded-2xl border space-y-2.5",
-                              isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm"
-                            )}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="font-bold text-sm text-brand-gold truncate">{p.name}</p>
-                                <p className="text-[11px] font-mono text-gray-400">{p.category} · {p.code}</p>
-                              </div>
-                              <span className={cn(
-                                "text-[11px] font-bold uppercase shrink-0",
-                                p.requiresPrescription ? "text-red-500 dark:text-red-400" : "text-green-600 dark:text-green-400"
-                              )}>
-                                {p.requiresPrescription ? 'Receta Retenida' : 'Venta Directa'}
-                              </span>
-                            </div>
-                            {p.drugWarning && (
-                              <p className="text-red-500 dark:text-red-400 flex items-center gap-1.5 font-semibold text-xs">
-                                <AlertTriangle size={13} className="shrink-0" /> {p.drugWarning}
-                              </p>
-                            )}
-                            <div className="flex items-center justify-between gap-2 pt-2 border-t border-black/5 dark:border-white/10">
-                              <span className={cn("font-mono tabular-nums font-bold text-sm", p.stock < p.minStock ? "text-red-500" : "text-green-500")}>
-                                {p.stock} u.
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  onClick={() => setPharmacyProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: Math.max(0, item.stock - 5) } : item))}
-                                  className="min-h-[38px] px-3 text-xs font-bold rounded-xl bg-white/5 border border-white/15"
-                                >
-                                  -5
-                                </button>
-                                <button
-                                  onClick={() => setPharmacyProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: item.stock + 10 } : item))}
-                                  className="min-h-[38px] px-3 text-xs font-bold rounded-xl bg-white/5 border border-white/15"
-                                >
-                                  +10
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-
-                    {/* Pharmacy products: Desktop */}
-                    <div className={cn("hidden md:block rounded-2xl border overflow-hidden", isDark ? "bg-[#0f172a]/30 border-white/5" : "bg-white border-gray-200 shadow-sm")}>
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className={cn("border-b text-xs uppercase tracking-wider font-bold text-gray-500", isDark ? "border-white/10 bg-white/5" : "border-gray-200 bg-gray-50")}>
-                            <th className="py-3 px-4">Medicamento</th>
-                            <th className="py-3 px-4">Código ISP / Registro</th>
-                            <th className="py-3 px-4 text-center">Tipo de Venta</th>
-                            <th className="py-3 px-4">Alerta Especial / Warning</th>
-                            <th className="py-3 px-4 text-center font-mono">Disponible</th>
-                          </tr>
-                        </thead>
-                        <tbody className="text-xs font-medium">
-                          {pharmacyProducts
-                            .filter(p => !pharmacySearch || p.name.toLowerCase().includes(pharmacySearch.toLowerCase()) || p.category.toLowerCase().includes(pharmacySearch.toLowerCase()))
-                            .map(p => (
-                              <tr key={p.id} className={cn("border-b last:border-0 hover:bg-white/5 transition-colors", isDark ? "border-white/5" : "border-gray-100")}>
-                                <td className="py-4 px-4">
-                                  <p className="font-bold text-brand-gold">{p.name}</p>
-                                  <p className="text-[10px] text-gray-400">{p.category}</p>
-                                </td>
-                                <td className="py-4 px-4 font-mono text-gray-400">{p.code}</td>
-                                <td className="py-4 px-4 text-center">
-                                  {p.requiresPrescription ? (
-                                    <span className="bg-red-500/10 text-red-500 dark:text-red-400 border border-red-500/30 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase">
-                                      Receta Retenida ⚕️
-                                    </span>
-                                  ) : (
-                                    <span className="bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/30 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase">
-                                      Venta Directa 👍
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-4 px-4">
-                                  {p.drugWarning ? (
-                                    <p className="text-red-500 dark:text-red-400 flex items-center gap-1.5 font-bold text-[10px]">
-                                      <AlertTriangle size={12} className="shrink-0 text-red-500" /> {p.drugWarning}
-                                    </p>
-                                  ) : (
-                                    <p className="text-gray-400 text-[10px]">Medicamento común, sin controles restrictivos especiales.</p>
-                                  )}
-                                </td>
-                                <td className="py-4 px-4 text-center font-mono font-bold text-sm">
-                                  <div className="flex items-center justify-center gap-3 text-black dark:text-white bg-transparent">
-                                    <button
-                                      onClick={() => {
-                                        setPharmacyProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: Math.max(0, item.stock - 5) } : item));
-                                      }}
-                                      className="p-1 px-1.5 text-[10px] rounded bg-white/5 border border-white/15 text-black dark:text-white"
-                                      title="Quitar 5"
-                                    >
-                                      -5
-                                    </button>
-                                    <span className={p.stock < p.minStock ? "text-red-505 dark:text-red-400 animate-pulse font-extrabold" : "text-green-500 dark:text-green-400"}>
-                                      {p.stock} u.
-                                    </span>
-                                    <button
-                                      onClick={() => {
-                                        setPharmacyProducts(prev => prev.map(item => item.id === p.id ? { ...item, stock: item.stock + 10 } : item));
-                                      }}
-                                      className="p-1 px-1.5 text-[10px] rounded bg-white/5 border border-white/15 text-black dark:text-white"
-                                      title="Cargar 10"
-                                    >
-                                      +10
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Pharmacy Subtab: Prescription Verification Simulator */}
-              {pharmacySubTab === 'dispensary' && (
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-in fade-in">
-                  {/* Left: Input Verification Form */}
-                  <div className={cn("p-8 rounded-3xl border space-y-6", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-                    <div>
-                      <h3 className="text-md font-display font-bold text-brand-gold flex items-center gap-2 mb-2">
-                        <FileText size={20} /> Validador Oficial ISP (Fármaco Controlado)
-                      </h3>
-                      <p className="text-xs text-gray-400">Todo medicamento catalogado como Psicotrópico o Antibiotico de receta retenida requiere que la caja valide la información del emisor antes del despacho.</p>
-                    </div>
-
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-[10px] uppercase font-bold text-gray-500 mb-1">Nombre del Paciente</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. Juan Pérez González"
-                            value={rxPatientName}
-                            onChange={(e) => setRxPatientName(e.target.value)}
-                            className={cn("w-full px-4 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] uppercase font-bold text-gray-500 mb-1">R.U.T. / D.N.I. Paciente</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. 12.345.678-K"
-                            value={rxPatientRUT}
-                            onChange={(e) => setRxPatientRUT(e.target.value)}
-                            className={cn("w-full px-4 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-brand-gold/40 text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-[10px] uppercase font-bold text-gray-500 mb-1">Registro Médico / Cédula Médico</label>
-                          <input
-                            type="text"
-                            placeholder="Ej. Reg. ISP N° 45920"
-                            value={rxDoctorLicense}
-                            onChange={(e) => setRxDoctorLicense(e.target.value)}
-                            className={cn("w-full px-4 py-2.5 rounded-xl border text-xs focus:outline-none text-black dark:text-white bg-transparent", isDark ? "border-white/10" : "border-gray-200")}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] uppercase font-bold text-gray-500 mb-1">Medicamento a Dispensar</label>
-                          <select
-                            value={rxSelectedDrugId}
-                            onChange={(e) => setRxSelectedDrugId(e.target.value)}
-                            className={cn("w-full px-4 py-2.5 rounded-xl border text-xs font-bold focus:outline-none text-black dark:text-white bg-transparent", isDark ? "border-white/20 bg-brand-blue" : "border-gray-300 bg-gray-50")}
-                          >
-                            {pharmacyProducts.map(p => (
-                              <option key={p.id} value={p.id} className="text-gray-900">
-                                {p.name} ({p.requiresPrescription ? 'Receta Requerida' : 'Venta Libre'})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className={cn("p-4 rounded-xl border flex items-start gap-3", isDark ? "bg-black/25 border-white/10" : "bg-gray-50 border-gray-200")}>
-                        <input
-                          type="checkbox"
-                          id="verifyRx"
-                          checked={rxDoctorLicense.length > 3 && rxPatientName.length > 3}
-                          disabled
-                          className="mt-1 h-4 w-4 text-brand-gold rounded border-white/10 bg-black/20 cursor-not-allowed text-brand-gold"
-                        />
-                        <label htmlFor="verifyRx" className="text-[11px] text-gray-600 dark:text-gray-300">
-                          <span className="font-bold text-gray-900 dark:text-gray-100 block">Detección de Legitimidad de Firma (Simulada)</span>
-                          El validador leerá el RUT del paciente y el Registro Médico del Especialista. Asegúrate de ingresar ambos campos.
-                        </label>
-                      </div>
-
-                      <button
-                        disabled={!rxPatientName.trim() || !rxDoctorLicense.trim() || !rxPatientRUT.trim()}
-                        onClick={() => {
-                          const drug = pharmacyProducts.find(p => p.id === rxSelectedDrugId);
-                          // Subtract stock
-                          setPharmacyProducts(prev => {
-                            return prev.map(p => p.id === rxSelectedDrugId ? { ...p, stock: Math.max(0, p.stock - 1) } : p);
-                          });
-                          setRxSuccessMsg(`¡Validación de Receta Aprobada! El fármaco [${drug?.name}] ha sido rebajado para el paciente ${rxPatientName} (${rxPatientRUT}) y la receta digital quedó sellada y retenida en la base de datos fiscal. (Simulado)`);
-                          
-                          // Clear fields
-                          setRxPatientName('');
-                          setRxPatientRUT('');
-                          setRxDoctorLicense('');
-                        }}
-                        className="w-full py-3 bg-red-500 hover:bg-red-600 font-bold text-white rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-lg"
-                      >
-                        <Sparkles size={14} /> Registrar y Sellar Receta Retenida
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Right: Real-time Fiscal Log feed */}
-                  <div className="space-y-6">
-                    <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-full", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
-                      <div>
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300 flex items-center gap-2 mb-4">
-                          <Clock size={14} className="text-brand-gold" /> Estado del Log de Fiscalía Sanitaria
-                        </h4>
-                        
-                        {rxSuccessMsg ? (
-                          <div className="p-4 rounded-xl bg-green-500/10 border border-green-500/20 text-xs text-green-700 dark:text-green-400 space-y-2 animate-in slide-in-from-top-2">
-                            <p className="font-bold">✓ DISPENSACIÓN AUTORIZADA</p>
-                            <p>{rxSuccessMsg}</p>
-                            <button onClick={() => setRxSuccessMsg('')} className="text-[10px] font-bold underline cursor-pointer hover:text-green-600 dark:hover:text-green-300">Borrar Alerta de Pantalla</button>
-                          </div>
-                        ) : (
-                          <div className="py-12 text-center text-gray-600 dark:text-gray-300">
-                            <Activity size={32} className="mx-auto opacity-40 mb-3 text-red-500" />
-                            <p className="text-xs max-w-xs mx-auto">Esperando confirmación de dispensación... Rellena la información del paciente para simular la trazabilidad de fármacos controlados.</p>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="border-t border-gray-200 dark:border-white/10 pt-4 mt-4 space-y-3">
-                        <div className="flex justify-between items-center text-[10px] font-mono text-gray-600 dark:text-gray-300">
-                          <span>Conexión Server ISP Fiscal:</span>
-                          <span className="text-green-600 dark:text-green-400 font-bold uppercase">Online y Cifrado</span>
-                        </div>
-                        <div className="flex justify-between items-center text-[10px] font-mono text-gray-600 dark:text-gray-300">
-                          <span>Certificación de Firma Digital:</span>
-                          <span className="text-green-600 dark:text-green-400 font-bold uppercase">Activo</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          {activeTab === 'demo-pharmacy' && <PharmacyDemoView isDark={isDark} />}
 
           {/* =========== RESTAURANTE DEMO TAB =========== */}
           {activeTab === 'demo-restaurant' && (
@@ -5189,10 +4620,41 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
       <CreateTenantModal
         isOpen={showCreateTenantModal}
         isDark={isDark}
+        plans={plans}
+        existingUsers={users}
         onClose={() => setShowCreateTenantModal(false)}
-        onCreate={async (name, type, initialSettings) => {
-          await onCreateTenant(name, type, initialSettings);
-          appToast(`Negocio "${name}" creado correctamente`, 'success');
+        onCreate={async (name, type, initialSettings, options) => {
+          const result = await onCreateTenant(name, type, initialSettings, options);
+          const ownerStatus = result ? result.ownerStatus : 'none';
+          if (ownerStatus === 'assigned' && options?.ownerEmail) {
+            appToast(`Negocio "${name}" creado y asignado a ${options.ownerEmail}. Ya puede ingresar.`, 'success');
+          } else if (ownerStatus === 'invited' && options?.ownerEmail) {
+            appToast(`Negocio "${name}" creado. ${options.ownerEmail} entrará como dueño al iniciar sesión con Google.`, 'success');
+          } else if (ownerStatus === 'self') {
+            appToast(`Negocio "${name}" creado bajo tu cuenta.`, 'success');
+          } else {
+            appToast(`Negocio "${name}" creado correctamente`, 'success');
+          }
+          return result;
+        }}
+      />
+
+      <AssignOwnerModal
+        tenant={assignOwnerTenant}
+        isDark={isDark}
+        existingUsers={users}
+        onClose={() => setAssignOwnerTenant(null)}
+        onAssign={async (tenantId, ownerEmail) => {
+          const status = await onAssignTenantOwner(tenantId, ownerEmail);
+          const tenantName = tenants.find(t => t.id === tenantId)?.name || 'el negocio';
+          if (status === 'assigned') {
+            appToast(`${ownerEmail} fue asignado como dueño de "${tenantName}".`, 'success');
+          } else if (status === 'invited') {
+            appToast(`Invitación creada. ${ownerEmail} entrará como dueño de "${tenantName}" al iniciar sesión.`, 'success');
+          } else {
+            appToast(`Tu cuenta quedó registrada como dueña de "${tenantName}".`, 'success');
+          }
+          return status;
         }}
       />
     </div>

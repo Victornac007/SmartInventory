@@ -293,8 +293,13 @@ service cloud.firestore {
     match /tenants/{tenantId} {
       allow get: if isSignedIn();
       allow list: if isSignedIn() && (isSuperAdmin() || isTenantUser(tenantId));
-      allow create: if isSignedIn() && isValidId(tenantId) && incoming().get('ownerId', '') == request.auth.uid;
-      allow update: if isSuperAdmin() || (isSignedIn() && hasUserRole('admin') && isTenantUser(tenantId));
+      allow create: if isSignedIn() && isValidId(tenantId) &&
+        (isSuperAdmin() || incoming().get('ownerId', '') == request.auth.uid) &&
+        isValidOptionalString(incoming().get('ownerEmail', null), 200);
+      allow update: if isSuperAdmin() || (
+        isSignedIn() && hasUserRole('admin') && isTenantUser(tenantId) &&
+        isValidOptionalString(incoming().get('ownerEmail', null), 200)
+      );
       allow delete: if isSuperAdmin();
     }
 

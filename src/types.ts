@@ -60,6 +60,7 @@ export interface SubscriptionPlan {
 export interface Tenant {
   id: string; // Document ID matches tenant ID
   ownerId?: string; // UID of the user who created the tenant
+  ownerEmail?: string; // Email of the assigned business owner
   name: string; // Business Name
   type?: BusinessType; // Business type format
   createdAt: string;
@@ -75,6 +76,7 @@ export interface Invitation {
   role: UserRole;
   roles?: UserRole[];
   tenantId?: string; // If invited to an existing tenant
+  isOwner?: boolean; // Marks this invitation as the assigned business owner
   createdAt: string;
 }
 

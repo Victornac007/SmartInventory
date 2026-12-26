@@ -159,28 +159,37 @@ export function useFirebaseSync() {
           if (invDoc && invDoc.exists()) {
              const invData = invDoc.data();
              const existingData = userDoc && userDoc.exists() ? userDoc.data() : {};
-             const newProfile: any = {
-               ...existingData,
-               id: u.uid,
-               email: (u.email || '').trim().toLowerCase(),
-               role: invData.role,
-               roles: [invData.role],
-               lastLogin: new Date().toISOString(),
-               displayName: u.displayName || existingData.displayName || '',
-               photoURL: u.photoURL || existingData.photoURL || '',
-             };
-             if (invData.tenantId) {
-               newProfile.tenantId = invData.tenantId;
+             const isProtectedSuperAdmin =
+               ALLOWED_EMAILS.includes(emailLower) ||
+               existingData.role === 'superadmin' ||
+               (Array.isArray(existingData.roles) && existingData.roles.includes('superadmin'));
+             if (!isProtectedSuperAdmin) {
+               const newProfile: any = {
+                 ...existingData,
+                 id: u.uid,
+                 email: emailLower,
+                 role: invData.role,
+                 roles: [invData.role],
+                 lastLogin: new Date().toISOString(),
+                 displayName: u.displayName || existingData.displayName || '',
+                 photoURL: u.photoURL || existingData.photoURL || '',
+               };
+               if (invData.tenantId) {
+                 newProfile.tenantId = invData.tenantId;
+               }
+               // Overwrite their role/tenantId because they accepted an invite
+               try {
+                 await setDoc(userDocRef, newProfile, { merge: true });
+               } catch (setErr) {
+                 console.warn("Failed to update user profile with invitation on Firestore (probably offline):", setErr);
+               }
+               setCurrentUserProfile(newProfile as UserProfile);
+               try { await deleteDoc(invRef); } catch (e) { console.error("Failed to delete invitation", e); }
+               handledByInvite = true;
+             } else {
+               // Never downgrade a superadmin; just clean up the stale invitation
+               try { await deleteDoc(invRef); } catch (e) { console.error("Failed to delete invitation", e); }
              }
-             // Overwrite their role/tenantId because they accepted an invite
-             try {
-               await setDoc(userDocRef, newProfile, { merge: true });
-             } catch (setErr) {
-               console.warn("Failed to update user profile with invitation on Firestore (probably offline):", setErr);
-             }
-             setCurrentUserProfile(newProfile as UserProfile);
-             try { await deleteDoc(invRef); } catch (e) { console.error("Failed to delete invitation", e); }
-             handledByInvite = true;
           }
 
           if (!handledByInvite) {
@@ -273,12 +282,21 @@ export function useFirebaseSync() {
       const invData = invSnap.data();
       if (!invData) return;
 
+      // Never downgrade a superadmin account via an invitation document
+      if (ALLOWED_EMAILS.includes(emailLower) || currentUserProfile?.role === 'superadmin') {
+        try { await deleteDoc(invRef); } catch {}
+        return;
+      }
+
+      const assignedRole = invData.role || 'waiter';
       const updates: any = {
         id: user.uid,
         email: emailLower,
-        role: invData.role || 'waiter',
-        roles: [invData.role || 'waiter'],
+        role: assignedRole,
+        roles: [assignedRole],
         lastLogin: new Date().toISOString(),
+        displayName: user.displayName || currentUserProfile?.displayName || '',
+        photoURL: user.photoURL || currentUserProfile?.photoURL || '',
       };
       if (invData.tenantId) {
         updates.tenantId = invData.tenantId;
@@ -295,7 +313,7 @@ export function useFirebaseSync() {
     });
 
     return () => unsubOwnInvite();
-  }, [user?.uid, user?.email]);
+  }, [user?.uid, user?.email, currentUserProfile?.role]);
 
   const [loggedSession, setLoggedSession] = useState<string | null>(null);
 
@@ -889,30 +907,98 @@ export function useFirebaseSync() {
         colorPalette?: StoreSettings['colorPalette'];
         logoUrl?: string;
         logoUpdatedAt?: string;
+      },
+      options?: {
+        ownerEmail?: string;
+        planId?: string;
       }
-    ) => {
-      if(!user) return;
-      const tenantId = `t_${Date.now()}`;
-      try {
-        await setDoc(doc(db, 'tenants', tenantId), { 
-          id: tenantId, 
-          ownerId: user.uid,
-          name, 
-          type, 
-          createdAt: new Date().toISOString(),
-          status: 'active',
-          planId: 'starter',
-          paymentDueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
-        });
-      } catch (e: any) {
-        throw new Error("Tenant creation failed: " + e.message);
+    ): Promise<{ tenantId: string; ownerStatus: 'none' | 'assigned' | 'invited' | 'self' }> => {
+      if (!user) throw new Error('Debes iniciar sesión para crear un negocio.');
+
+      const isCreatorSuperAdmin = currentUserProfile?.role === 'superadmin' || hasRole(currentUserProfile, 'superadmin');
+      const ownerEmailLower = (options?.ownerEmail || '').trim().toLowerCase();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (ownerEmailLower && !emailRegex.test(ownerEmailLower)) {
+        throw new Error('Ingresa un correo electrónico válido para el dueño.');
       }
 
-      if (currentUserProfile?.role !== 'superadmin') {
+      const tenantId = `t_${Date.now()}`;
+      const selfEmailLower = (user.email || '').trim().toLowerCase();
+      let ownerId = user.uid;
+      let ownerStatus: 'none' | 'assigned' | 'invited' | 'self' = 'none';
+      let matchedUser: UserProfile | undefined;
+
+      if (isCreatorSuperAdmin && ownerEmailLower) {
+        if (ownerEmailLower === selfEmailLower) {
+          ownerId = user.uid;
+          ownerStatus = 'self';
+        } else {
+          matchedUser = users.find(u => (u.email || '').trim().toLowerCase() === ownerEmailLower);
+          if (matchedUser) {
+            ownerId = matchedUser.id;
+            ownerStatus = 'assigned';
+          } else {
+            ownerStatus = 'invited';
+          }
+        }
+      }
+
+      const tenantPayload: Record<string, any> = {
+        id: tenantId,
+        ownerId,
+        name,
+        type,
+        createdAt: new Date().toISOString(),
+        status: 'active',
+        planId: options?.planId || 'starter',
+        paymentDueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+      };
+      if (isCreatorSuperAdmin && ownerEmailLower) {
+        tenantPayload.ownerEmail = ownerEmailLower;
+      } else if (!isCreatorSuperAdmin && selfEmailLower) {
+        tenantPayload.ownerEmail = selfEmailLower;
+      }
+
+      try {
+        await setDoc(doc(db, 'tenants', tenantId), tenantPayload);
+      } catch (e: any) {
+        throw new Error("No se pudo crear el negocio: " + e.message);
+      }
+
+      if (!isCreatorSuperAdmin) {
         try {
           await setDoc(doc(db, 'users', user.uid), { tenantId, role: 'admin', roles: ['admin'] }, { merge: true });
         } catch (e: any) {
-          throw new Error("User update failed: " + e.message);
+          throw new Error("No se pudo asignar el usuario al negocio: " + e.message);
+        }
+      } else if (ownerStatus === 'assigned' && matchedUser) {
+        const isTargetSuperAdmin =
+          matchedUser.role === 'superadmin' ||
+          hasRole(matchedUser, 'superadmin') ||
+          ALLOWED_EMAILS.includes(ownerEmailLower);
+        if (!isTargetSuperAdmin) {
+          try {
+            await setDoc(
+              doc(db, 'users', matchedUser.id),
+              { tenantId, role: 'admin', roles: ['admin'] },
+              { merge: true }
+            );
+          } catch (e: any) {
+            throw new Error("Negocio creado, pero no se pudo asignar el dueño: " + e.message);
+          }
+        }
+      } else if (ownerStatus === 'invited' && ownerEmailLower) {
+        try {
+          await setDoc(doc(db, 'invitations', ownerEmailLower), {
+            id: ownerEmailLower,
+            email: ownerEmailLower,
+            role: 'admin',
+            tenantId,
+            isOwner: true,
+            createdAt: new Date().toISOString()
+          });
+        } catch (e: any) {
+          throw new Error("Negocio creado, pero no se pudo crear la invitación del dueño: " + e.message);
         }
       }
 
@@ -933,6 +1019,87 @@ export function useFirebaseSync() {
           console.warn("Initial store settings save skipped:", e);
         }
       }
+
+      return { tenantId, ownerStatus };
+    },
+    assignTenantOwner: async (tenantId: string, ownerEmail: string): Promise<'assigned' | 'invited' | 'self'> => {
+      if (!user || !hasRole(currentUserProfile, 'superadmin')) {
+        throw new Error('Solo el SuperAdmin puede asignar el dueño de un negocio.');
+      }
+      const emailLower = ownerEmail.trim().toLowerCase();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(emailLower)) {
+        throw new Error('Ingresa un correo electrónico válido.');
+      }
+
+      const targetTenant = tenants.find(t => t.id === tenantId);
+      if (!targetTenant) {
+        throw new Error('No se encontró el negocio seleccionado.');
+      }
+
+      // Clean up any previous pending owner invitation tied to this tenant if switching email
+      const prevOwnerEmail = (targetTenant.ownerEmail || '').trim().toLowerCase();
+      if (prevOwnerEmail && prevOwnerEmail !== emailLower) {
+        const oldInv = invitations.find(
+          i => (i.email || '').trim().toLowerCase() === prevOwnerEmail && i.tenantId === tenantId && i.isOwner
+        );
+        if (oldInv) {
+          try {
+            await deleteDoc(doc(db, 'invitations', prevOwnerEmail));
+          } catch (err) {
+            console.warn('Could not clean up previous owner invitation:', err);
+          }
+        }
+      }
+
+      const selfEmailLower = (user.email || '').trim().toLowerCase();
+      if (emailLower === selfEmailLower) {
+        await updateDoc(doc(db, 'tenants', tenantId), {
+          ownerId: user.uid,
+          ownerEmail: emailLower
+        });
+        return 'self';
+      }
+
+      const matchedUser = users.find(u => (u.email || '').trim().toLowerCase() === emailLower);
+      if (matchedUser) {
+        await updateDoc(doc(db, 'tenants', tenantId), {
+          ownerId: matchedUser.id,
+          ownerEmail: emailLower
+        });
+        const isTargetSuperAdmin =
+          matchedUser.role === 'superadmin' ||
+          hasRole(matchedUser, 'superadmin') ||
+          ALLOWED_EMAILS.includes(emailLower);
+        if (!isTargetSuperAdmin) {
+          await setDoc(
+            doc(db, 'users', matchedUser.id),
+            { tenantId, role: 'admin', roles: ['admin'] },
+            { merge: true }
+          );
+        }
+        // Clean up any stale pending invite for this user & tenant
+        const staleInv = invitations.find(
+          i => (i.email || '').trim().toLowerCase() === emailLower && i.tenantId === tenantId
+        );
+        if (staleInv) {
+          try { await deleteDoc(doc(db, 'invitations', emailLower)); } catch {}
+        }
+        return 'assigned';
+      }
+
+      await updateDoc(doc(db, 'tenants', tenantId), {
+        ownerEmail: emailLower
+      });
+      await setDoc(doc(db, 'invitations', emailLower), {
+        id: emailLower,
+        email: emailLower,
+        role: 'admin',
+        tenantId,
+        isOwner: true,
+        createdAt: new Date().toISOString()
+      });
+      return 'invited';
     },
     updateTenant: async (tenantId: string, updates: Partial<Tenant>) => {
       if (!user || !tenantId) return;

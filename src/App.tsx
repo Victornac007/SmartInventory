@@ -216,6 +216,7 @@ export default function App() {
     createInvitation,
     deleteInvitation,
     createTenant,
+    assignTenantOwner,
     joinTenant,
     updateTenant,
     deleteTenant,
@@ -2931,6 +2932,7 @@ export default function App() {
           onUpdateUserRole={updateUserRole}
           onDeleteUser={deleteUser}
           onCreateTenant={createTenant}
+          onAssignTenantOwner={assignTenantOwner}
           onUpdateTenant={updateTenant}
           onDeleteTenant={deleteTenant}
           onCreateInvitation={createInvitation}
@@ -8612,10 +8614,19 @@ export default function App() {
       <CreateTenantModal
         isOpen={showCreateTenantModal}
         isDark={isDark}
+        plans={plans || []}
+        existingUsers={users}
         onClose={() => setShowCreateTenantModal(false)}
-        onCreate={async (name, type, initialSettings) => {
-          await createTenant(name, type, initialSettings);
-          appToast(`Negocio "${name}" creado correctamente`, 'success');
+        onCreate={async (name, type, initialSettings, options) => {
+          const result = await createTenant(name, type, initialSettings, options);
+          if (result?.ownerStatus === 'assigned' && options?.ownerEmail) {
+            appToast(`Negocio "${name}" creado y asignado a ${options.ownerEmail}.`, 'success');
+          } else if (result?.ownerStatus === 'invited' && options?.ownerEmail) {
+            appToast(`Negocio "${name}" creado. ${options.ownerEmail} entrará como dueño al iniciar sesión.`, 'success');
+          } else {
+            appToast(`Negocio "${name}" creado correctamente`, 'success');
+          }
+          return result;
         }}
       />
     </div>
