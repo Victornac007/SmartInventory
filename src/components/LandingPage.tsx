@@ -1,6 +1,13 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
-import { motion, AnimatePresence } from 'motion/react';
+import {
+  motion,
+  AnimatePresence,
+  useScroll,
+  useTransform,
+  useSpring,
+  useReducedMotion,
+} from 'motion/react';
 import {
   Loader2,
   ArrowRight,
@@ -22,31 +29,45 @@ import {
   CreditCard,
   Gift,
   BarChart3,
+  Pill,
   Clock,
+  ArrowDown,
 } from 'lucide-react';
 import { auth } from '../firebase';
 import { BrandLogo } from './BrandLogo';
 import { cn } from '../lib/utils';
 
+// Primary hero & close-up editorial photos
 import heroCommerceImg from '../assets/images/hero_si360_commerce_1798242743048.jpg';
-import restaurantPosImg from '../assets/images/vertical_restaurant_pos_1798242743633.jpg';
-import minimarketScannerImg from '../assets/images/vertical_minimarket_scanner_1798242745397.jpg';
-import pharmacyControlImg from '../assets/images/vertical_pharmacy_control_1798242743151.jpg';
+import restaurantCardImg from '../assets/images/vertical_restaurant_pos_1798242743633.jpg';
+import minimarketCardImg from '../assets/images/vertical_minimarket_scanner_1798242745397.jpg';
+import pharmacyCardImg from '../assets/images/vertical_pharmacy_control_1798242743151.jpg';
 
-type VerticalId = 'restaurant' | 'retail' | 'pharmacy';
+// Full-bleed widescreen parallax backdrops for the 3 business chapters
+import restaurantBgImg from '../assets/images/parallax_restaurant_scene_1798243717549.jpg';
+import minimarketBgImg from '../assets/images/parallax_minimarket_scene_1798243718513.jpg';
+import pharmacyBgImg from '../assets/images/parallax_pharmacy_scene_1798243716915.jpg';
+
 type FinanceTabId = 'cash' | 'agreements' | 'loyalty';
 type LandingPaletteId = 'gold' | 'terracotta' | 'emerald' | 'teal' | 'indigo';
 
-interface VerticalConfig {
-  id: VerticalId;
-  tabLabel: string;
-  headline: string;
-  summary: string;
-  image: string;
-  imageAlt: string;
-  fallbackLabel: string;
-  modules: string[];
-  outcomes: Array<{ title: string; detail: string }>;
+interface BusinessChapter {
+  id: string;
+  chapterNumber: string;
+  kicker: string;
+  title: string;
+  description: string;
+  bgImage: string;
+  bgAlt: string;
+  cardImage: string;
+  cardAlt: string;
+  cardCaption: string;
+  ctaLabel: string;
+  scrimClass: string;
+  reverse?: boolean;
+  accentIcon: React.FC<{ size?: number; className?: string; style?: React.CSSProperties }>;
+  features: Array<{ title: string; detail: string }>;
+  modulesLine: string;
 }
 
 const LANDING_PALETTES: Array<{
@@ -62,7 +83,7 @@ const LANDING_PALETTES: Array<{
     label: 'Oro Clásico',
     accent: '#f5b014',
     accentSoft: 'rgba(245, 176, 20, 0.14)',
-    accentBorder: 'rgba(245, 176, 20, 0.34)',
+    accentBorder: 'rgba(245, 176, 20, 0.36)',
     onAccent: '#0f172a',
   },
   {
@@ -70,7 +91,7 @@ const LANDING_PALETTES: Array<{
     label: 'Bistró',
     accent: '#fb923c',
     accentSoft: 'rgba(251, 146, 60, 0.14)',
-    accentBorder: 'rgba(251, 146, 60, 0.34)',
+    accentBorder: 'rgba(251, 146, 60, 0.36)',
     onAccent: '#0f172a',
   },
   {
@@ -78,7 +99,7 @@ const LANDING_PALETTES: Array<{
     label: 'Market',
     accent: '#34d399',
     accentSoft: 'rgba(52, 211, 153, 0.14)',
-    accentBorder: 'rgba(52, 211, 153, 0.34)',
+    accentBorder: 'rgba(52, 211, 153, 0.36)',
     onAccent: '#062016',
   },
   {
@@ -86,7 +107,7 @@ const LANDING_PALETTES: Array<{
     label: 'Farmacia',
     accent: '#22d3ee',
     accentSoft: 'rgba(34, 211, 238, 0.14)',
-    accentBorder: 'rgba(34, 211, 238, 0.34)',
+    accentBorder: 'rgba(34, 211, 238, 0.36)',
     onAccent: '#042029',
   },
   {
@@ -99,81 +120,100 @@ const LANDING_PALETTES: Array<{
   },
 ];
 
-const VERTICALS: VerticalConfig[] = [
+const BUSINESS_CHAPTERS: BusinessChapter[] = [
   {
-    id: 'restaurant',
-    tabLabel: 'Restaurantes y cafeterías',
-    headline: 'Del salón a la cocina sin perder ni una comanda',
-    summary:
-      'Organiza mesas, pedidos para llevar, delivery y pantallas de cocina sincronizadas al segundo. Descuenta recetas e ingredientes automáticamente en cada venta.',
-    image: restaurantPosImg,
-    imageAlt: 'Cocina de restaurante con monitor digital de pedidos y garzón tomando comanda en tablet',
-    fallbackLabel: 'Operación de restaurante y cocina digital',
-    modules: ['Plano de mesas', 'Monitor KDS', 'Recetas e insumos', 'Mostrador y delivery', 'Cartelería digital'],
-    outcomes: [
+    id: 'restaurante',
+    chapterNumber: '01',
+    kicker: 'Restaurantes, cafeterías y dark kitchens',
+    title: 'Salón, cocina y despacho sincronizados al segundo',
+    description:
+      'Cada comanda tomada en mesa, mostrador o delivery llega al instante a la estación correcta. Controla recetas, mermas, cuentas divididas y tiempos de entrega sin tickets perdidos.',
+    bgImage: restaurantBgImg,
+    bgAlt: 'Salón de restaurante contemporáneo con cocina abierta iluminada al atardecer',
+    cardImage: restaurantCardImg,
+    cardAlt: 'Chef emplatando junto a pantalla digital de cocina KDS y garzón con tablet',
+    cardCaption: 'Monitor de cocina KDS · Enrutamiento por área',
+    ctaLabel: 'Empezar con modo Restaurante',
+    scrimClass: 'bg-gradient-to-r from-[#090d16]/94 via-[#090d16]/82 to-[#090d16]/62',
+    accentIcon: ChefHat,
+    features: [
       {
-        title: 'Enrutamiento automático por estación',
-        detail: 'Cada plato o bebida llega al instante a cocina, barra o parrilla con alertas visuales de tiempo.',
+        title: 'Plano visual de mesas y estados',
+        detail: 'Identifica mesas libres, ocupadas o listas para cobrar desde tablet o computador.',
       },
       {
-        title: 'Control real de mermas y costos',
-        detail: 'Define recetas por plato para descontar gramos, mililitros o unidades al momento del cobro.',
+        title: 'Comandas digitales (KDS) por estación',
+        detail: 'Separa cocina, barra y parrilla con alertas claras de demora en cada pedido.',
       },
       {
-        title: 'Cuentas divididas y múltiples pagos',
-        detail: 'Cobra efectivo, tarjeta, transferencias o convenios corporativos sin frenar el servicio.',
+        title: 'Recetas que descuentan stock real',
+        detail: 'Al vender un plato se rebajan automáticamente gramos, mililitros o unidades de insumos.',
       },
     ],
+    modulesLine: 'Mesas · Monitor KDS · Recetas e insumos · Mostrador y delivery · Cartelería digital',
   },
   {
-    id: 'retail',
-    tabLabel: 'Tiendas y mini markets',
-    headline: 'Cobra más rápido con tu celular y repón en minutos',
-    summary:
-      'Escanea códigos de barras desde la cámara del teléfono o con lector USB/Bluetooth, vende productos a granel por peso y carga tus facturas de compra en foto o PDF.',
-    image: minimarketScannerImg,
-    imageAlt: 'Dueña de mini market escaneando un código de barras con la cámara del celular en el mostrador',
-    fallbackLabel: 'Cobro rápido y control para mini markets',
-    modules: ['Escáner de cámara', 'Venta por peso (kg/g)', 'Importar facturas', 'Impresión térmica', 'Stock mínimo'],
-    outcomes: [
+    id: 'minimarket',
+    chapterNumber: '02',
+    kicker: 'Tiendas de abarrotes y minimarkets',
+    title: 'Vende rápido con la cámara del celular y repón desde tus facturas',
+    description:
+      'Diseñado para el ritmo real de una tienda de barrio o minimarket. Convierte cualquier teléfono en escáner continuo, vende a granel por peso y suma stock fotografiando la factura del proveedor.',
+    bgImage: minimarketBgImg,
+    bgAlt: 'Tienda de abarrotes y minimarket moderno con estanterías de madera y luz natural',
+    cardImage: minimarketCardImg,
+    cardAlt: 'Comerciante escaneando un código de barras con la cámara del teléfono en caja',
+    cardCaption: 'Escáner de cámara continuo · Venta por peso',
+    ctaLabel: 'Empezar con modo Minimarket',
+    scrimClass: 'bg-gradient-to-l from-[#090d16]/94 via-[#090d16]/84 to-[#090d16]/62',
+    reverse: true,
+    accentIcon: Store,
+    features: [
       {
-        title: 'Sin hardware costoso para empezar',
-        detail: 'Convierte cualquier teléfono en lector de código de barras continuo para caja o inventario.',
+        title: 'Lectura de código de barras sin pistola extra',
+        detail: 'Usa la cámara trasera del celular en modo continuo para cobrar o buscar productos, más soporte USB/Bluetooth.',
       },
       {
-        title: 'Actualiza stock desde la factura',
-        detail: 'Fotografía o sube el PDF del proveedor, revisa cantidades y costos, y suma el stock en un clic.',
+        title: 'Facturas de proveedor a inventario (foto o PDF)',
+        detail: 'Extrae cantidades, códigos y costos unitarios, vincula productos existentes o crea nuevos antes de confirmar.',
       },
       {
-        title: 'Vende por unidad o por peso',
-        detail: 'Configura productos en kilos o gramos para fiambres, frutas, panadería o frutos secos.',
+        title: 'Cobro por unidad o fraccionado en kg/g',
+        detail: 'Ideal para fiambres, panadería, frutas, verduras y productos a granel con cierre de caja exacto.',
       },
     ],
+    modulesLine: 'Escáner cámara · Importar facturas · Venta por peso · Stock mínimo · Impresión térmica',
   },
   {
-    id: 'pharmacy',
-    tabLabel: 'Farmacias y salud',
-    headline: 'Trazabilidad por lote, vencimiento y receta en un solo panel',
-    summary:
-      'Registra principios activos, laboratorios, presentaciones y lotes desde cada ingreso de factura para vender con orden, cumplir requerimientos y evitar pérdidas por vencimiento.',
-    image: pharmacyControlImg,
-    imageAlt: 'Profesional de farmacia revisando existencias en tablet frente a estanterías ordenadas',
-    fallbackLabel: 'Control de inventario y vencimientos para farmacia',
-    modules: ['Lotes y vencimientos', 'Principio activo', 'Laboratorios', 'Alertas de reposición', 'Auditoría de caja'],
-    outcomes: [
+    id: 'farmacia',
+    chapterNumber: '03',
+    kicker: 'Farmacias y tiendas de salud',
+    title: 'Trazabilidad por lote, vencimiento y principio activo',
+    description:
+      'Mantén cada estantería bajo control con fichas preparadas para salud, búsqueda instantánea por laboratorio o compuesto, alertas de stock crítico y permisos separados por rol.',
+    bgImage: pharmacyBgImg,
+    bgAlt: 'Interior arquitectónico de farmacia moderna con estanterías minimalistas iluminadas',
+    cardImage: pharmacyCardImg,
+    cardAlt: 'Farmacéutica revisando inventario en una tablet frente a estanterías ordenadas',
+    cardCaption: 'Control por lote y vencimiento · Principio activo',
+    ctaLabel: 'Empezar con modo Farmacia',
+    scrimClass: 'bg-gradient-to-r from-[#090d16]/95 via-[#090d16]/86 to-[#090d16]/64',
+    accentIcon: Pill,
+    features: [
       {
-        title: 'Fichas diseñadas para salud',
-        detail: 'Marca productos con receta, laboratorio, presentación y búsqueda instantánea por principio activo.',
+        title: 'Fichas técnicas de salud',
+        detail: 'Registra principio activo, laboratorio, presentación y si el producto requiere receta.',
       },
       {
-        title: 'Registro exacto de cada ingreso',
-        detail: 'Asocia número de lote y fecha de vencimiento al actualizar existencias manualmente o por factura.',
+        title: 'Lote y vencimiento en cada ingreso',
+        detail: 'Asocia fecha de expiración y número de lote al actualizar stock manualmente o desde una factura.',
       },
       {
-        title: 'Permisos separados por rol',
-        detail: 'Define exactamente quién puede vender, ajustar inventario, modificar precios o cerrar turnos.',
+        title: 'Auditoría y accesos diferenciados',
+        detail: 'Separa permisos entre administrador, bodega y caja con registro claro de movimientos.',
       },
     ],
+    modulesLine: 'Lotes y vencimientos · Principio activo · Laboratorios · Alertas mínimas · Bitácora de auditoría',
   },
 ];
 
@@ -191,8 +231,8 @@ const FINANCE_TABS: Array<{
     icon: Wallet,
     title: 'Aperturas, arqueos y cierres sin sorpresas',
     description:
-      'Lleva cada peso desde el inicio del turno hasta el cierre diario. Registra retiros, ingresos extraordinarios, gastos operativos y compara el esperado contra el efectivo contado.',
-    points: ['Sesiones por cajero y caja', 'Gastos operativos clasificados', 'Exportación CSV de resumen fiscal'],
+      'Registra cada turno por caja y cajero, ingresos extraordinarios, retiros y gastos operativos, comparando el efectivo esperado contra el contado.',
+    points: ['Sesiones por cajero y caja', 'Gastos operativos clasificados', 'Resumen fiscal exportable en CSV'],
   },
   {
     id: 'agreements',
@@ -200,8 +240,8 @@ const FINANCE_TABS: Array<{
     icon: CreditCard,
     title: 'Cuentas corrientes para clientes y empresas',
     description:
-      'Gestiona líneas de crédito personal y convenios corporativos con vales o cuenta corriente, políticas de exceso y conciliación clara de cargos y abonos.',
-    points: ['Límites de crédito por cliente', 'Control de vales y empresas', 'Historial claro de movimientos'],
+      'Administra créditos personales con límite configurable y convenios corporativos por vales o cuenta corriente con conciliación clara de cargos y abonos.',
+    points: ['Límite de crédito por cliente', 'Control de vales empresariales', 'Historial transparente de saldos'],
   },
   {
     id: 'loyalty',
@@ -209,8 +249,8 @@ const FINANCE_TABS: Array<{
     icon: Gift,
     title: 'Premia la recompra y decide con datos reales',
     description:
-      'Activa campañas de fidelización acumulando progreso por cliente mientras consultas tus productos más vendidos, horas punta, márgenes e historial de costos.',
-    points: ['Campañas de premios configurables', 'Historial automático de costos', 'Comparativas por periodo y categoría'],
+      'Configura campañas de fidelización por compras acumuladas mientras analizas productos más vendidos, horas punta, márgenes e historial de costos.',
+    points: ['Campañas de premios configurables', 'Historial automático de costos', 'Reportes por periodo y categoría'],
   },
 ];
 
@@ -218,82 +258,40 @@ const ONBOARDING_STEPS = [
   {
     number: '01',
     title: 'Crea tu cuenta y elige tu rubro',
-    desc: 'Inicia con Google en segundos y selecciona restaurante, mini market o farmacia. El sistema adapta los módulos y el diseño al instante.',
+    desc: 'Entra con Google en segundos y selecciona restaurante, minimarket o farmacia. El sistema activa los módulos exactos para tu operación.',
   },
   {
     number: '02',
-    title: 'Carga tu inventario sin digitación eterna',
-    desc: 'Agrega productos con la cámara del celular o sube fotos y PDFs de tus facturas de proveedor para poblar existencias y costos.',
+    title: 'Carga tu catálogo sin digitar de más',
+    desc: 'Escanea códigos de barras con la cámara del celular o importa fotos y PDFs de facturas de proveedores para poblar stock y costos.',
   },
   {
     number: '03',
-    title: 'Abre caja y opera con tu equipo',
-    desc: 'Asigna roles a cajeros, bodega, garzones o cocina. Cada venta descuenta stock y alimenta tus reportes financieros en tiempo real.',
-  },
-];
-
-const PLAN_TIERS = [
-  {
-    name: 'Inicio',
-    audience: 'Para un local que quiere dejar el papel y las planillas',
-    highlights: [
-      'Punto de venta (POS) y caja diaria',
-      'Inventario con alertas de stock mínimo',
-      'Escáner de código de barras con cámara',
-      'Importación de facturas (foto o PDF)',
-      'Modo claro/oscuro y 5 paletas de color',
-    ],
-    ctaLabel: 'Empezar con Inicio',
-    featured: false,
-  },
-  {
-    name: 'Operación completa',
-    audience: 'Para negocios con alto movimiento, equipo y turnos',
-    highlights: [
-      'Todo lo incluido en Inicio',
-      'Gestión de mesas y monitor de cocina (KDS)',
-      'Mostrador, delivery e impresión térmica',
-      'Control de flujo de caja y gastos operativos',
-      'Clientes, créditos, convenios y lealtad',
-    ],
-    ctaLabel: 'Probar operación completa',
-    featured: true,
-  },
-  {
-    name: 'Multi-local',
-    audience: 'Para marcas y cadenas que administran varias sucursales',
-    highlights: [
-      'Todo lo incluido en Operación completa',
-      'Panel de administración por sucursal',
-      'Roles y permisos personalizados por usuario',
-      'Bitácora de auditoría y reportes comparativos',
-      'Cartelería digital sincronizada para pantallas',
-    ],
-    ctaLabel: 'Crear cuenta multi-local',
-    featured: false,
+    title: 'Abre caja y trabaja con tu equipo',
+    desc: 'Invita a cajeros, garzones, bodega o cocina con permisos propios. Cada venta actualiza existencias y finanzas en tiempo real.',
   },
 ];
 
 const FAQS = [
   {
-    q: '¿Necesito comprar lectores o computadores especiales?',
-    a: 'No. SI360 funciona en cualquier navegador moderno (computador, tablet o teléfono). Puedes escanear códigos de barras directamente con la cámara del celular, y si ya tienes lectores USB/Bluetooth o impresoras térmicas, también son compatibles.',
+    q: '¿Necesito comprar lectores o equipos especiales para empezar?',
+    a: 'No. SI360 corre en cualquier navegador moderno (computador, tablet o celular). Puedes escanear códigos de barras con la cámara del teléfono y, si ya usas lectores USB/Bluetooth o impresoras térmicas, también funcionan sin problema.',
   },
   {
-    q: '¿Cómo funciona la carga de facturas de proveedores?',
-    a: 'Toma una foto desde tu teléfono o sube el archivo PDF de la factura. El sistema extrae proveedor, folio, fecha, productos, cantidades, costos y lotes/vencimientos cuando aparecen. Siempre revisas y vinculas cada línea antes de modificar tu inventario.',
+    q: '¿Cómo funciona la importación de facturas por foto o PDF?',
+    a: 'Tomas una foto o subes el archivo PDF de tu proveedor. El sistema extrae datos del proveedor, folio, fecha, productos, cantidades, costos y lotes/vencimientos si aparecen. Siempre revisas y vinculas cada línea antes de actualizar el inventario.',
   },
   {
-    q: '¿Sirve solo para restaurantes o también para tiendas y farmacias?',
-    a: 'Está diseñado para los tres rubros. Al configurar tu local puedes activar mesas y cocina (KDS) para restaurantes; escáner continuo y venta por peso para tiendas y mini markets; o lotes, vencimientos y principio activo para farmacias.',
+    q: '¿Puedo cambiar el tipo de negocio o personalizar los colores?',
+    a: 'Sí. El sistema cuenta con configuraciones dedicadas para restaurante, tienda/minimarket y farmacia, además de modo claro/oscuro y 5 paletas de color profesionales.',
   },
   {
-    q: '¿Qué pasa si se corta internet durante el turno?',
-    a: 'SI360 mantiene caché local persistente en tu dispositivo para que la interfaz siga respondiendo y se sincronice automáticamente con la nube en cuanto regrese la conexión.',
+    q: '¿Qué ocurre si se cae internet durante el turno?',
+    a: 'SI360 mantiene caché local persistente en el dispositivo para conservar fluidez y se sincroniza automáticamente con la nube al recuperar la conexión.',
   },
   {
-    q: '¿Puedo limitar qué ve cada empleado?',
-    a: 'Sí. Incluye roles como administrador, cajero, bodega, cocina, garzón y reparto, además de permisos personalizables por módulo y registro de auditoría de cambios.',
+    q: '¿Puedo controlar qué acciones realiza cada persona de mi equipo?',
+    a: 'Sí. Dispones de roles definidos (administrador, cajero, bodega, cocina, garzón y delivery), permisos ajustables por módulo y registro de auditoría.',
   },
 ];
 
@@ -335,15 +333,196 @@ function ResilientImage({
   );
 }
 
+/**
+ * Full-bleed parallax chapter for each business vertical.
+ * Uses GPU compositor-only transform (y + scale) tied to scroll progress,
+ * working seamlessly on both window scroll and overflow-y-auto preview containers.
+ */
+function ParallaxBusinessSection({
+  chapter,
+  onStart,
+  isSigningIn,
+}: {
+  chapter: BusinessChapter;
+  onStart: () => void;
+  isSigningIn: boolean;
+}) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const prefersReduced = useReducedMotion();
+
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start end', 'end start'],
+  });
+
+  const bgY = useTransform(scrollYProgress, [0, 1], prefersReduced ? ['0%', '0%'] : ['-14%', '14%']);
+  const bgScale = useTransform(scrollYProgress, [0, 0.5, 1], prefersReduced ? [1.02, 1.02, 1.02] : [1.14, 1.06, 1.12]);
+  const cardY = useTransform(scrollYProgress, [0, 1], prefersReduced ? [0, 0] : [38, -38]);
+  const copyY = useTransform(scrollYProgress, [0, 1], prefersReduced ? [0, 0] : [18, -18]);
+
+  const Icon = chapter.accentIcon;
+
+  return (
+    <section
+      id={chapter.id}
+      ref={sectionRef}
+      className="scroll-mt-16 relative min-h-[82vh] lg:min-h-[88vh] flex items-center overflow-hidden border-t border-white/[0.08]"
+    >
+      {/* Parallax background layer */}
+      <motion.div
+        aria-hidden="true"
+        style={{ y: bgY, scale: bgScale }}
+        className="absolute inset-0 -top-[16%] -bottom-[16%] will-change-transform pointer-events-none"
+      >
+        <ResilientImage
+          src={chapter.bgImage}
+          alt={chapter.bgAlt}
+          fallbackLabel={chapter.kicker}
+          className="w-full h-full object-cover"
+        />
+      </motion.div>
+
+      {/* Measured contrast scrim + soft top/bottom vignette for seamless chapter blending */}
+      <div className={cn('absolute inset-0 pointer-events-none', chapter.scrimClass)} />
+      <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#080c15] to-transparent pointer-events-none" />
+      <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#080c15] to-transparent pointer-events-none" />
+
+      {/* Content */}
+      <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 py-24 lg:py-32 w-full">
+        <div
+          className={cn(
+            'grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center'
+          )}
+        >
+          {/* Text column */}
+          <motion.div
+            style={{ y: copyY }}
+            className={cn(
+              'lg:col-span-6 space-y-6 will-change-transform',
+              chapter.reverse ? 'lg:order-2' : 'lg:order-1'
+            )}
+          >
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-slate-300">
+              <span className="font-mono tabular-nums" style={{ color: 'var(--lp-accent)' }}>
+                {chapter.chapterNumber}.
+              </span>
+              <span aria-hidden="true" className="text-slate-500">·</span>
+              <span>{chapter.kicker}</span>
+            </div>
+
+            <h2
+              style={{ fontSize: 'clamp(1.9rem, 3.6vw, 3.1rem)', textWrap: 'balance' }}
+              className="font-extrabold tracking-tight text-white leading-[1.1]"
+            >
+              {chapter.title}
+            </h2>
+
+            <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-xl">
+              {chapter.description}
+            </p>
+
+            <div className="divide-y divide-white/12 border-y border-white/12">
+              {chapter.features.map((feat) => (
+                <div key={feat.title} className="py-4">
+                  <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                    <Check size={15} style={{ color: 'var(--lp-accent)' }} className="shrink-0" />
+                    {feat.title}
+                  </h3>
+                  <p className="mt-1 pl-[23px] text-sm text-slate-300 leading-relaxed">
+                    {feat.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <span className="text-white font-semibold">Incluye: </span>
+              {chapter.modulesLine}
+            </p>
+
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={onStart}
+                disabled={isSigningIn}
+                style={{ backgroundColor: 'var(--lp-accent)', color: 'var(--lp-on-accent)' }}
+                className="px-6 py-3.5 rounded-xl text-sm font-bold transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 inline-flex items-center gap-2 cursor-pointer"
+              >
+                {isSigningIn ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    Conectando...
+                  </>
+                ) : (
+                  <>
+                    <Icon size={16} />
+                    {chapter.ctaLabel}
+                    <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+            </div>
+          </motion.div>
+
+          {/* Counter-parallax editorial close-up frame */}
+          <motion.div
+            style={{ y: cardY }}
+            className={cn(
+              'lg:col-span-6 will-change-transform',
+              chapter.reverse ? 'lg:order-1' : 'lg:order-2'
+            )}
+          >
+            <div className="rounded-2xl overflow-hidden border border-white/15 bg-[#0b111d]/80 shadow-2xl">
+              <div className="aspect-[4/3] w-full overflow-hidden">
+                <ResilientImage
+                  src={chapter.cardImage}
+                  alt={chapter.cardAlt}
+                  fallbackLabel={chapter.cardCaption}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="px-5 py-4 flex items-center justify-between gap-4 border-t border-white/10">
+                <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                  {chapter.cardCaption}
+                </span>
+                <span
+                  style={{ color: 'var(--lp-accent)' }}
+                  className="text-xs font-mono font-semibold tabular-nums shrink-0"
+                >
+                  {chapter.chapterNumber} / 03
+                </span>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function LandingPage({ error }: { error?: string | null }) {
   const [isSigningIn, setIsSigningIn] = useState(false);
-  const [activeVertical, setActiveVertical] = useState<VerticalId>('retail');
   const [activeFinanceTab, setActiveFinanceTab] = useState<FinanceTabId>('cash');
   const [activePaletteId, setActivePaletteId] = useState<LandingPaletteId>('gold');
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
+  const heroRef = useRef<HTMLElement | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const prefersReduced = useReducedMotion();
+
+  const { scrollYProgress: heroScroll } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end start'],
+  });
+  const heroBgY = useTransform(heroScroll, [0, 1], prefersReduced ? ['0%', '0%'] : ['0%', '22%']);
+  const heroBgScale = useTransform(heroScroll, [0, 1], prefersReduced ? [1.02, 1.02] : [1.02, 1.12]);
+  const heroTextY = useTransform(heroScroll, [0, 1], prefersReduced ? [0, 0] : [0, 48]);
+  const heroOpacity = useTransform(heroScroll, [0, 0.85], prefersReduced ? [1, 1] : [1, 0.25]);
+
+  const { scrollYProgress: pageProgress } = useScroll();
+  const progressScaleX = useSpring(pageProgress, { stiffness: 160, damping: 28, restDelta: 0.001 });
+
   const palette = LANDING_PALETTES.find((p) => p.id === activePaletteId) || LANDING_PALETTES[0];
-  const currentVertical = VERTICALS.find((v) => v.id === activeVertical) || VERTICALS[0];
   const currentFinance = FINANCE_TABS.find((t) => t.id === activeFinanceTab) || FINANCE_TABS[0];
 
   const handleSignIn = () => {
@@ -376,11 +555,12 @@ export function LandingPage({ error }: { error?: string | null }) {
 
   return (
     <div
+      ref={pageRef}
       style={paletteVars}
-      className="min-h-screen bg-[#0a0f1c] text-slate-100 font-sans overflow-x-hidden flex flex-col selection:bg-[var(--lp-accent)] selection:text-[var(--lp-on-accent)]"
+      className="min-h-screen bg-[#080c15] text-slate-100 font-sans overflow-x-clip flex flex-col selection:bg-[var(--lp-accent)] selection:text-[var(--lp-on-accent)]"
     >
-      {/* Top Bar Contract: exactly 3 zones (wordmark — 4 concise links — 1 primary action) */}
-      <header className="sticky top-0 z-50 w-full bg-[#0a0f1c]/90 backdrop-blur-md border-b border-white/[0.08]">
+      {/* Top Bar Contract: exactly 3 zones (wordmark — 4 single-line links — 1 primary CTA) */}
+      <header className="sticky top-0 z-50 w-full bg-[#080c15]/85 backdrop-blur-md border-b border-white/[0.08]">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 h-16 md:h-20 flex items-center justify-between gap-8">
           <a
             href="#inicio"
@@ -396,10 +576,10 @@ export function LandingPage({ error }: { error?: string | null }) {
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
             {[
-              { id: 'rubros', label: 'Rubros' },
+              { id: 'restaurante', label: 'Restaurante' },
+              { id: 'minimarket', label: 'Minimarket' },
+              { id: 'farmacia', label: 'Farmacia' },
               { id: 'capacidades', label: 'Capacidades' },
-              { id: 'como-funciona', label: 'Cómo funciona' },
-              { id: 'planes', label: 'Planes' },
             ].map((link) => (
               <button
                 key={link.id}
@@ -423,65 +603,97 @@ export function LandingPage({ error }: { error?: string | null }) {
             {isSigningIn ? <Loader2 size={15} className="animate-spin" /> : 'Comenzar gratis'}
           </button>
         </div>
+
+        {/* Hairline scroll progress indicator */}
+        <motion.div
+          aria-hidden="true"
+          style={{ scaleX: progressScaleX, backgroundColor: 'var(--lp-accent)', transformOrigin: '0% 50%' }}
+          className="h-[2px] w-full"
+        />
       </header>
 
       <main id="inicio" className="flex-1">
         {error && (
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-6">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-6 relative z-30">
             <div className="p-4 bg-red-500/10 border border-red-500/25 text-red-300 rounded-xl text-sm font-medium text-center">
               {error}
             </div>
           </div>
         )}
 
-        {/* HERO: balanced 2-column split with dominant 16:9 editorial visual */}
-        <section className="max-w-7xl mx-auto px-5 sm:px-8 pt-10 pb-16 lg:pt-16 lg:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-            <div className="lg:col-span-6 flex flex-col justify-center">
+        {/* HERO: Full-bleed cinematic parallax welcome */}
+        <section
+          ref={heroRef}
+          className="relative min-h-[calc(100vh-4rem)] md:min-h-[calc(100vh-5rem)] flex flex-col justify-between overflow-hidden"
+        >
+          {/* Full-bleed parallax photograph */}
+          <motion.div
+            aria-hidden="true"
+            style={{ y: heroBgY, scale: heroBgScale }}
+            className="absolute inset-0 will-change-transform pointer-events-none"
+          >
+            <ResilientImage
+              src={heroCommerceImg}
+              alt="Mostrador moderno con terminal tablet de punto de venta, impresora térmica y lectura de código de barras con celular"
+              fallbackLabel="SI360 para restaurantes, minimarkets y farmacias"
+              className="w-full h-full object-cover"
+            />
+          </motion.div>
+
+          {/* Measured editorial scrims */}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#080c15]/92 via-[#080c15]/70 to-[#080c15]/38 pointer-events-none" />
+          <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#080c15] via-[#080c15]/70 to-transparent pointer-events-none" />
+
+          {/* Main hero statement */}
+          <motion.div
+            style={{ y: heroTextY, opacity: heroOpacity }}
+            className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 pt-20 pb-12 lg:pt-28 lg:pb-16 w-full my-auto will-change-transform"
+          >
+            <div className="max-w-3xl">
               <motion.p
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                className="text-xs sm:text-sm font-medium text-slate-400 mb-5 flex flex-wrap items-center gap-x-2.5 gap-y-1"
+                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                className="text-xs sm:text-sm font-medium text-slate-300 mb-6 flex flex-wrap items-center gap-x-2.5 gap-y-1"
               >
-                <span>Restaurantes</span>
+                <span>Restaurante</span>
                 <span aria-hidden="true">·</span>
-                <span>Mini Markets</span>
+                <span>Tienda de abarrotes (Minimarket)</span>
                 <span aria-hidden="true">·</span>
-                <span>Farmacias</span>
+                <span>Farmacia</span>
               </motion.p>
 
               <motion.h1
-                initial={{ opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.42, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
-                style={{ fontSize: 'clamp(2.35rem, 4.1vw, 3.75rem)', textWrap: 'balance' }}
-                className="font-extrabold tracking-tight text-white leading-[1.08] max-w-2xl"
+                transition={{ duration: 0.48, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
+                style={{ fontSize: 'clamp(2.5rem, 5.1vw, 4.45rem)', textWrap: 'balance' }}
+                className="font-extrabold tracking-tight text-white leading-[1.05]"
               >
-                Vende, controla tu stock y cuadra tu caja desde un solo lugar
+                Un solo sistema para operar tu negocio de principio a fin
               </motion.h1>
 
               <motion.p
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.42, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-                className="mt-6 text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl"
+                transition={{ duration: 0.46, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                className="mt-6 text-base sm:text-xl text-slate-200 leading-relaxed max-w-2xl"
               >
-                SI360 reúne punto de venta, escáner de código de barras con la cámara del celular, carga de facturas por foto o PDF, monitor de cocina y control financiero en la nube.
+                Punto de venta, escáner con la cámara del celular, carga de facturas por foto o PDF, monitor de cocina, inventario y caja cuadrada en la nube.
               </motion.p>
 
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                className="mt-8 flex flex-col sm:flex-row sm:items-center gap-4"
+                transition={{ duration: 0.44, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="mt-9 flex flex-col sm:flex-row sm:items-center gap-4"
               >
                 <button
                   type="button"
                   onClick={handleSignIn}
                   disabled={isSigningIn}
                   style={{ backgroundColor: 'var(--lp-accent)', color: 'var(--lp-on-accent)' }}
-                  className="px-7 py-3.5 rounded-xl text-sm sm:text-base font-bold transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+                  className="px-7 py-4 rounded-xl text-sm sm:text-base font-bold transition-transform duration-150 hover:brightness-105 active:scale-[0.97] disabled:opacity-60 inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                 >
                   {isSigningIn ? (
                     <>
@@ -490,264 +702,114 @@ export function LandingPage({ error }: { error?: string | null }) {
                     </>
                   ) : (
                     <>
-                      Crear cuenta gratis con Google
-                      <ArrowRight size={17} />
+                      Comenzar gratis con Google
+                      <ArrowRight size={18} />
                     </>
                   )}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => scrollToSection('capacidades')}
-                  className="px-4 py-3 text-sm font-semibold text-slate-300 hover:text-white transition-colors duration-150 whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5"
+                  onClick={() => scrollToSection('restaurante')}
+                  className="px-5 py-3.5 text-sm sm:text-base font-semibold text-white/90 hover:text-white transition-colors duration-150 inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                 >
-                  Ver todas las funciones
-                  <ChevronDown size={15} />
+                  Explorar los 3 rubros
+                  <ArrowDown size={16} />
                 </button>
               </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.4, delay: 0.24 }}
-                className="mt-9 pt-6 border-t border-white/[0.08] flex flex-wrap items-center gap-x-6 gap-y-2.5 text-xs sm:text-sm text-slate-400"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Check size={14} style={{ color: 'var(--lp-accent)' }} />
-                  Sin hardware obligatorio
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Check size={14} style={{ color: 'var(--lp-accent)' }} />
-                  Caché offline automática
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Check size={14} style={{ color: 'var(--lp-accent)' }} />
-                  Multi-usuario y roles
-                </span>
-              </motion.div>
             </div>
+          </motion.div>
 
-            <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.5, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-white/10 min-h-[280px] sm:min-h-[380px] lg:min-h-[460px]"
-            >
-              <ResilientImage
-                src={heroCommerceImg}
-                alt="Mostrador moderno con terminal tablet de punto de venta, impresora térmica y lectura de código de barras con celular"
-                fallbackLabel="SI360 para tiendas, cafés y farmacias"
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f1c]/90 via-[#0a0f1c]/20 to-transparent pointer-events-none" />
-              <div className="absolute bottom-0 inset-x-0 p-5 sm:p-7 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                  <p className="text-xs font-medium text-slate-300 mb-1">
-                    Operación real en un navegador
-                  </p>
-                  <p className="text-base sm:text-lg font-bold text-white leading-snug max-w-sm">
-                    Tablet en caja, celular como escáner e impresora térmica sincronizados al instante.
-                  </p>
-                </div>
-                <div className="text-xs font-mono tabular-nums text-slate-200 whitespace-nowrap shrink-0">
-                  POS · Stock · Facturas
-                </div>
-              </div>
-            </motion.div>
-          </div>
-
-          {/* Full-width 4-column capability strip below the hero split */}
-          <div className="mt-12 lg:mt-16 pt-8 border-t border-white/[0.08] grid grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
-            {[
-              { value: '3 rubros', label: 'Restaurante, mini market y farmacia en la misma plataforma' },
-              { value: 'Foto o PDF', label: 'Importa facturas de proveedor y suma stock en segundos' },
-              { value: '5 paletas', label: 'Identidad visual adaptable con modo claro y oscuro' },
-              { value: '7 roles', label: 'Admin, cajero, bodega, cocina, garzón, delivery y más' },
-            ].map((item) => (
-              <div key={item.value} className="space-y-1.5">
-                <p
-                  style={{ color: 'var(--lp-accent)' }}
-                  className="text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums"
+          {/* Bottom interactive chapter selector row */}
+          <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-8 pb-8 lg:pb-12 w-full">
+            <div className="grid grid-cols-1 sm:grid-cols-3 border-t border-white/15 pt-5 gap-4 sm:gap-8">
+              {[
+                { id: 'restaurante', num: '01', name: 'Restaurante', sub: 'Mesas, KDS y recetas' },
+                { id: 'minimarket', num: '02', name: 'Minimarket', sub: 'Cámara, facturas y peso' },
+                { id: 'farmacia', num: '03', name: 'Farmacia', sub: 'Lotes, vencimientos y receta' },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => scrollToSection(item.id)}
+                  className="group text-left flex items-center justify-between gap-4 py-2 cursor-pointer"
                 >
-                  {item.value}
-                </p>
-                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                  {item.label}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* INDUSTRIES: Interactive vertical selector with high-res photography */}
-        <section id="rubros" className="scroll-mt-20 py-20 lg:py-28 border-t border-white/[0.06] bg-[#0d1424]">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8">
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
-              <div className="max-w-2xl">
-                <p className="text-xs font-medium text-slate-400 mb-3">
-                  Adaptado a tu forma de trabajar
-                </p>
-                <h2
-                  style={{ textWrap: 'balance' }}
-                  className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight"
-                >
-                  Una sola plataforma que se moldea según el tipo de local
-                </h2>
-              </div>
-
-              {/* Interactive segmented control (functional buttons allowed) */}
-              <div
-                role="tablist"
-                aria-label="Seleccionar rubro de negocio"
-                className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/[0.08] self-start lg:self-auto"
-              >
-                {VERTICALS.map((vertical) => {
-                  const active = activeVertical === vertical.id;
-                  return (
-                    <button
-                      key={vertical.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setActiveVertical(vertical.id)}
-                      className={cn(
-                        'relative px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors duration-150 whitespace-nowrap cursor-pointer',
-                        active ? 'text-[var(--lp-on-accent)]' : 'text-slate-300 hover:text-white'
-                      )}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="landing-rubro-tab"
-                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          style={{ backgroundColor: 'var(--lp-accent)' }}
-                          className="absolute inset-0 rounded-lg"
-                        />
-                      )}
-                      <span className="relative z-10">{vertical.tabLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={currentVertical.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0, transitionEnd: { transform: 'none' } }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch"
-              >
-                <div className="lg:col-span-6 rounded-2xl overflow-hidden border border-white/10 aspect-[4/3] lg:aspect-auto lg:min-h-[420px]">
-                  <ResilientImage
-                    src={currentVertical.image}
-                    alt={currentVertical.imageAlt}
-                    fallbackLabel={currentVertical.fallbackLabel}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-
-                <div className="lg:col-span-6 flex flex-col justify-between gap-8">
-                  <div className="space-y-6">
-                    <div>
-                      <h3
-                        style={{ textWrap: 'balance' }}
-                        className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-snug"
-                      >
-                        {currentVertical.headline}
-                      </h3>
-                      <p className="mt-3 text-base text-slate-300 leading-relaxed max-w-xl">
-                        {currentVertical.summary}
-                      </p>
-                    </div>
-
-                    <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
-                      {currentVertical.outcomes.map((outcome) => (
-                        <div key={outcome.title} className="py-4">
-                          <h4 className="text-sm sm:text-base font-semibold text-white">
-                            {outcome.title}
-                          </h4>
-                          <p className="mt-1 text-sm text-slate-400 leading-relaxed">
-                            {outcome.detail}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-
-                    <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                      <span className="text-slate-200 font-semibold">Módulos incluidos: </span>
-                      {currentVertical.modules.join(' · ')}
-                    </p>
-                  </div>
-
                   <div>
-                    <button
-                      type="button"
-                      onClick={handleSignIn}
-                      disabled={isSigningIn}
-                      style={{ color: 'var(--lp-accent)' }}
-                      className="inline-flex items-center gap-2 text-sm font-bold hover:opacity-80 transition-opacity cursor-pointer"
-                    >
-                      Probar modo {currentVertical.tabLabel.toLowerCase()}
-                      <ArrowRight size={16} />
-                    </button>
+                    <p className="text-sm sm:text-base font-bold text-white flex items-center gap-2 group-hover:text-[var(--lp-accent)] transition-colors">
+                      <span className="font-mono text-xs tabular-nums text-slate-400">{item.num}</span>
+                      {item.name}
+                    </p>
+                    <p className="text-xs text-slate-300 mt-0.5 pl-6">{item.sub}</p>
                   </div>
-                </div>
-              </motion.div>
-            </AnimatePresence>
+                  <ArrowDown
+                    size={16}
+                    className="text-slate-400 group-hover:text-[var(--lp-accent)] group-hover:translate-y-0.5 transition-all shrink-0"
+                  />
+                </button>
+              ))}
+            </div>
           </div>
         </section>
 
-        {/* CAPABILITIES: Asymmetric editorial bento grid */}
-        <section id="capacidades" className="scroll-mt-20 py-20 lg:py-28 border-t border-white/[0.06]">
+        {/* THREE FULL-BLEED PARALLAX BUSINESS CHAPTERS */}
+        {BUSINESS_CHAPTERS.map((chapter) => (
+          <ParallaxBusinessSection
+            key={chapter.id}
+            chapter={chapter}
+            onStart={handleSignIn}
+            isSigningIn={isSigningIn}
+          />
+        ))}
+
+        {/* CAPABILITIES: Asymmetric editorial grid */}
+        <section id="capacidades" className="scroll-mt-20 py-24 lg:py-32 border-t border-white/[0.08] bg-[#0b111d]">
           <div className="max-w-7xl mx-auto px-5 sm:px-8">
             <div className="max-w-2xl mb-14">
               <p className="text-xs font-medium text-slate-400 mb-3">
-                Capacidades principales
+                Herramientas transversales
               </p>
               <h2
-                style={{ textWrap: 'balance' }}
-                className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight"
+                style={{ fontSize: 'clamp(1.85rem, 3.2vw, 2.75rem)', textWrap: 'balance' }}
+                className="font-extrabold tracking-tight text-white leading-tight"
               >
-                Todo lo que tu equipo necesita para vender rápido y comprar mejor
+                El respaldo completo que comparten los tres rubros
               </h2>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* 01. Spotlight: Invoice Photo/PDF import */}
+              {/* 01. Invoice import spotlight */}
               <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-white/[0.025] p-6 sm:p-8 flex flex-col justify-between gap-8">
                 <div className="max-w-2xl space-y-3">
                   <p className="text-xs font-semibold text-slate-400">
-                    01. Ingreso de mercadería
+                    01. Ingreso automático de mercadería
                   </p>
                   <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                    De la factura del proveedor al inventario actualizado en segundos
+                    De la factura del proveedor al stock actualizado en segundos
                   </h3>
                   <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                    Deja de digitar renglón por renglón. Sube una foto desde tu teléfono o un PDF digital: SI360 identifica proveedor, folio, fecha, productos, cantidades, costos unitarios y lotes o vencimientos para que solo revises y confirmes.
+                    Toma una foto desde tu teléfono o sube el PDF del proveedor: SI360 extrae productos, cantidades, códigos, costos y vencimientos para que solo revises, vincules y actualices el inventario.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 border-t border-white/[0.08]">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-6 border-t border-white/[0.08]">
                   {[
                     {
                       icon: Camera,
                       step: 'Paso 1',
-                      label: 'Fotografía o sube PDF',
+                      label: 'Foto o PDF',
                       detail: 'JPG, PNG, WEBP, HEIC o PDF hasta 10 MB',
                     },
                     {
                       icon: ReceiptText,
                       step: 'Paso 2',
                       label: 'Revisa y vincula',
-                      detail: 'Coincidencia automática por código o nombre',
+                      detail: 'Empareja por código de barras o nombre',
                     },
                     {
                       icon: FileSpreadsheet,
                       step: 'Paso 3',
-                      label: 'Actualiza stock y costo',
-                      detail: 'Registra historial de costos y movimientos',
+                      label: 'Actualiza stock',
+                      detail: 'Suma unidades y registra historial de costos',
                     },
                   ].map((s) => (
                     <div key={s.step} className="space-y-2">
@@ -772,10 +834,10 @@ export function LandingPage({ error }: { error?: string | null }) {
                     Escáner con la cámara del celular
                   </h3>
                   <p className="text-sm text-slate-300 leading-relaxed">
-                    Modo continuo para vender sin pausas en caja, búsqueda instantánea en inventario y compatibilidad total con lectores USB/Bluetooth.
+                    Modo continuo para vender sin pausas en caja, búsqueda rápida en inventario y compatibilidad con lectores USB/Bluetooth.
                   </p>
                 </div>
-                <div className="pt-5 border-t border-white/[0.08] space-y-2 text-xs text-slate-400">
+                <div className="pt-5 border-t border-white/[0.08] space-y-2.5 text-xs text-slate-400">
                   <p className="flex items-center gap-2 text-slate-200 font-medium">
                     <ScanBarcode size={15} style={{ color: 'var(--lp-accent)' }} />
                     EAN-13, UPC, Code 128 y QR
@@ -784,35 +846,39 @@ export function LandingPage({ error }: { error?: string | null }) {
                     <Scale size={15} style={{ color: 'var(--lp-accent)' }} />
                     Venta fraccionada por kilo o gramos
                   </p>
+                  <p className="flex items-center gap-2">
+                    <Clock size={15} style={{ color: 'var(--lp-accent)' }} />
+                    Sonido y respuesta inmediata al leer
+                  </p>
                 </div>
               </div>
 
-              {/* 03. POS, Tables & KDS */}
+              {/* 03. Roles & Audit */}
               <div className="rounded-2xl border border-white/10 bg-white/[0.025] p-6 sm:p-8 flex flex-col justify-between gap-6">
                 <div className="space-y-3">
                   <p className="text-xs font-semibold text-slate-400">
-                    03. Servicio en vivo
+                    03. Equipo y control
                   </p>
                   <h3 className="text-xl font-bold text-white tracking-tight">
-                    POS, mesas y monitor de cocina
+                    Roles, permisos y auditoría
                   </h3>
                   <p className="text-sm text-slate-300 leading-relaxed">
-                    Vende en mostrador, salón o delivery con comandas digitales por área, variantes de productos, modificadores e impresión de tickets.
+                    Invita a tu equipo por correo, asigna accesos por módulo y consulta quién realizó cada venta, ajuste o cierre de caja.
                   </p>
                 </div>
                 <div className="pt-5 border-t border-white/[0.08] space-y-2 text-xs text-slate-400">
                   <p className="flex items-center gap-2 text-slate-200 font-medium">
-                    <ChefHat size={15} style={{ color: 'var(--lp-accent)' }} />
-                    Envío directo a cocina y barra
+                    <Users size={15} style={{ color: 'var(--lp-accent)' }} />
+                    Admin, cajero, bodega, cocina, garzón y reparto
                   </p>
                   <p className="flex items-center gap-2">
-                    <Clock size={15} style={{ color: 'var(--lp-accent)' }} />
-                    Control de tiempos de preparación
+                    <ShieldCheck size={15} style={{ color: 'var(--lp-accent)' }} />
+                    Bitácora de acciones por usuario
                   </p>
                 </div>
               </div>
 
-              {/* 04. Spotlight: Interactive Finance / Agreements / Loyalty Switcher */}
+              {/* 04. Interactive Finance / Agreements / Loyalty Switcher */}
               <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-white/[0.025] p-6 sm:p-8 flex flex-col justify-between gap-6">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="space-y-2 max-w-md">
@@ -884,47 +950,22 @@ export function LandingPage({ error }: { error?: string | null }) {
                 </div>
               </div>
 
-              {/* 05. Roles, permissions & audit */}
-              <div className="rounded-2xl border border-white/10 bg-white/[0.025] p-6 sm:p-8 flex flex-col justify-between gap-6">
-                <div className="space-y-3">
+              {/* 05. Live palette preview + offline + signage */}
+              <div className="lg:col-span-3 rounded-2xl border border-white/10 bg-white/[0.025] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-8">
+                <div className="space-y-3 max-w-2xl">
                   <p className="text-xs font-semibold text-slate-400">
-                    05. Seguridad operativa
-                  </p>
-                  <h3 className="text-xl font-bold text-white tracking-tight">
-                    Roles, permisos y auditoría
-                  </h3>
-                  <p className="text-sm text-slate-300 leading-relaxed">
-                    Invita a tu equipo por correo, asigna accesos exactos por módulo y revisa quién registró cada ajuste, venta o cierre de caja.
-                  </p>
-                </div>
-                <div className="pt-5 border-t border-white/[0.08] flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-400">
-                  <span className="flex items-center gap-1.5 text-slate-200 font-medium">
-                    <Users size={14} style={{ color: 'var(--lp-accent)' }} />
-                    Equipos por sucursal
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <ShieldCheck size={14} style={{ color: 'var(--lp-accent)' }} />
-                    Bitácora de acciones
-                  </span>
-                </div>
-              </div>
-
-              {/* 06. Interactive Theme/Palette + Offline + Digital Signage */}
-              <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-white/[0.025] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-8">
-                <div className="space-y-3 max-w-xl">
-                  <p className="text-xs font-semibold text-slate-400">
-                    06. Diseño adaptable y continuidad
+                    05. Identidad visual y continuidad operativa
                   </p>
                   <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                    Personaliza los colores de tu marca y opera incluso sin conexión
+                    Ajusta la paleta a la imagen de tu marca y sigue operando sin interrupciones
                   </h3>
                   <p className="text-sm text-slate-300 leading-relaxed">
-                    Elige entre 5 paletas profesionales, alterna entre modo claro u oscuro, publica promociones en cartelería digital y trabaja con caché local sincronizada automáticamente en la nube.
+                    Incluye modo claro y oscuro con transición circular fluida, 5 paletas profesionales, cartelería digital para pantallas de salón y caché local persistente sincronizada en la nube.
                   </p>
-                  <div className="pt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400">
+                  <div className="pt-1 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-400">
                     <span className="flex items-center gap-1.5">
                       <WifiOff size={14} style={{ color: 'var(--lp-accent)' }} />
-                      Caché local persistente
+                      Caché offline persistente
                     </span>
                     <span className="flex items-center gap-1.5">
                       <MonitorPlay size={14} style={{ color: 'var(--lp-accent)' }} />
@@ -937,13 +978,12 @@ export function LandingPage({ error }: { error?: string | null }) {
                   </div>
                 </div>
 
-                {/* Real interactive palette preview */}
                 <div className="space-y-2.5 shrink-0">
                   <p className="text-xs font-medium text-slate-400 flex items-center gap-1.5">
                     <Palette size={13} />
                     Prueba las 5 paletas aquí
                   </p>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     {LANDING_PALETTES.map((p) => {
                       const selected = activePaletteId === p.id;
                       return (
@@ -954,25 +994,25 @@ export function LandingPage({ error }: { error?: string | null }) {
                           aria-label={`Probar paleta ${p.label}`}
                           title={p.label}
                           className={cn(
-                            'w-9 h-9 rounded-full flex items-center justify-center border transition-transform duration-150 cursor-pointer hover:scale-105 active:scale-95',
+                            'w-10 h-10 rounded-full flex items-center justify-center border transition-transform duration-150 cursor-pointer hover:scale-105 active:scale-95',
                             selected ? 'border-white scale-105' : 'border-white/20'
                           )}
                           style={{ backgroundColor: p.accent }}
                         >
-                          {selected && <Check size={15} style={{ color: p.onAccent }} />}
+                          {selected && <Check size={16} style={{ color: p.onAccent }} />}
                         </button>
                       );
                     })}
                   </div>
-                  <p className="text-xs font-semibold text-slate-300">{palette.label}</p>
+                  <p className="text-xs font-semibold text-slate-200">{palette.label}</p>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* HOW IT WORKS: Clean 3-step horizontal flow */}
-        <section id="como-funciona" className="scroll-mt-20 py-20 lg:py-24 border-t border-white/[0.06] bg-[#0d1424]">
+        {/* HOW IT WORKS */}
+        <section className="py-20 lg:py-24 border-t border-white/[0.06] bg-[#080c15]">
           <div className="max-w-7xl mx-auto px-5 sm:px-8">
             <div className="max-w-2xl mb-14">
               <p className="text-xs font-medium text-slate-400 mb-3">
@@ -982,7 +1022,7 @@ export function LandingPage({ error }: { error?: string | null }) {
                 style={{ textWrap: 'balance' }}
                 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight"
               >
-                Tres pasos para operar con orden desde hoy
+                Tres pasos para empezar a operar hoy mismo
               </h2>
             </div>
 
@@ -1007,94 +1047,8 @@ export function LandingPage({ error }: { error?: string | null }) {
           </div>
         </section>
 
-        {/* PLANS: Clear honest capability tiers */}
-        <section id="planes" className="scroll-mt-20 py-20 lg:py-28 border-t border-white/[0.06]">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-14">
-              <div className="max-w-2xl">
-                <p className="text-xs font-medium text-slate-400 mb-3">
-                  Escala según tu negocio
-                </p>
-                <h2
-                  style={{ textWrap: 'balance' }}
-                  className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-tight"
-                >
-                  Activa solo los módulos que tu operación necesita
-                </h2>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-400 max-w-xs">
-                Todos los planes incluyen actualizaciones continuas y sincronización en la nube.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-              {PLAN_TIERS.map((tier) => (
-                <div
-                  key={tier.name}
-                  style={
-                    tier.featured
-                      ? { borderColor: 'var(--lp-accent-border)', backgroundColor: 'var(--lp-accent-soft)' }
-                      : undefined
-                  }
-                  className={cn(
-                    'rounded-2xl p-6 sm:p-8 border flex flex-col justify-between gap-8',
-                    tier.featured ? '' : 'border-white/10 bg-white/[0.025]'
-                  )}
-                >
-                  <div className="space-y-6">
-                    <div className="space-y-2">
-                      <p className="text-xs font-medium text-slate-300">
-                        {tier.featured ? 'Plan más elegido' : 'Modalidad'}
-                      </p>
-                      <h3 className="text-2xl font-extrabold text-white tracking-tight">
-                        {tier.name}
-                      </h3>
-                      <p className="text-sm text-slate-300 leading-relaxed">
-                        {tier.audience}
-                      </p>
-                    </div>
-
-                    <ul className="space-y-3 pt-5 border-t border-white/10 text-sm text-slate-200">
-                      {tier.highlights.map((line) => (
-                        <li key={line} className="flex items-start gap-2.5">
-                          <Check
-                            size={16}
-                            className="shrink-0 mt-0.5"
-                            style={{ color: 'var(--lp-accent)' }}
-                          />
-                          <span>{line}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleSignIn}
-                    disabled={isSigningIn}
-                    style={
-                      tier.featured
-                        ? { backgroundColor: 'var(--lp-accent)', color: 'var(--lp-on-accent)' }
-                        : undefined
-                    }
-                    className={cn(
-                      'w-full py-3 rounded-xl text-sm font-bold transition-all duration-150 active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2',
-                      tier.featured
-                        ? 'hover:brightness-105'
-                        : 'border border-white/15 bg-white/5 text-white hover:bg-white/10'
-                    )}
-                  >
-                    {tier.ctaLabel}
-                    <ArrowRight size={15} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* FAQ ACCORDION */}
-        <section className="py-20 border-t border-white/[0.06] bg-[#0d1424]">
+        {/* FAQ */}
+        <section className="py-20 border-t border-white/[0.06] bg-[#0b111d]">
           <div className="max-w-3xl mx-auto px-5 sm:px-8">
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mb-10 text-center">
               Preguntas frecuentes
@@ -1145,16 +1099,16 @@ export function LandingPage({ error }: { error?: string | null }) {
         </section>
 
         {/* FINAL CTA */}
-        <section className="py-24 lg:py-32 border-t border-white/[0.06]">
+        <section className="py-24 lg:py-32 border-t border-white/[0.06] bg-[#080c15]">
           <div className="max-w-4xl mx-auto px-5 sm:px-8 text-center">
             <h2
-              style={{ fontSize: 'clamp(2rem, 3.8vw, 3.25rem)', textWrap: 'balance' }}
+              style={{ fontSize: 'clamp(2rem, 3.8vw, 3.35rem)', textWrap: 'balance' }}
               className="font-extrabold tracking-tight text-white leading-tight"
             >
-              Lleva el control diario de tu negocio en una sola pantalla
+              Lleva tu restaurante, minimarket o farmacia en una sola pantalla
             </h2>
             <p className="mt-5 text-base sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed">
-              Crea tu cuenta con Google, configura tu rubro y empieza a vender, escanear productos e importar tus facturas sin instalaciones complicadas.
+              Ingresa con tu cuenta de Google, elige el formato de tu negocio y comienza a vender, escanear productos e importar facturas al instante.
             </p>
             <div className="mt-9 flex justify-center">
               <button
@@ -1182,25 +1136,28 @@ export function LandingPage({ error }: { error?: string | null }) {
       </main>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-white/[0.08] bg-[#080c16] py-10">
+      <footer className="border-t border-white/[0.08] bg-[#060910] py-10">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2.5">
             <BrandLogo size="sm" />
             <span className="text-base font-bold text-white">SI360</span>
             <span className="text-xs text-slate-500 ml-2">
-              Restaurantes · Mini Markets · Farmacias
+              Restaurante · Minimarket · Farmacia
             </span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-6 text-xs text-slate-400">
-            <button type="button" onClick={() => scrollToSection('rubros')} className="hover:text-white transition-colors cursor-pointer">
-              Rubros
+            <button type="button" onClick={() => scrollToSection('restaurante')} className="hover:text-white transition-colors cursor-pointer">
+              Restaurante
+            </button>
+            <button type="button" onClick={() => scrollToSection('minimarket')} className="hover:text-white transition-colors cursor-pointer">
+              Minimarket
+            </button>
+            <button type="button" onClick={() => scrollToSection('farmacia')} className="hover:text-white transition-colors cursor-pointer">
+              Farmacia
             </button>
             <button type="button" onClick={() => scrollToSection('capacidades')} className="hover:text-white transition-colors cursor-pointer">
               Capacidades
-            </button>
-            <button type="button" onClick={() => scrollToSection('planes')} className="hover:text-white transition-colors cursor-pointer">
-              Planes
             </button>
             <span className="text-slate-500">
               © {new Date().getFullYear()} SI360
