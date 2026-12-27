@@ -165,6 +165,8 @@ const DigitalSignageAdmin = lazy(() => import('./components/DigitalSignageAdmin'
 const DigitalSignageViewer = lazy(() => import('./components/DigitalSignageViewer').then(m => ({ default: m.DigitalSignageViewer })));
 const AgreementsView = lazy(() => import('./components/AgreementsView'));
 const LoyaltyCampaignsView = lazy(() => import('./components/LoyaltyCampaignsView').then(m => ({ default: m.LoyaltyCampaignsView })));
+const PublicMenuView = lazy(() => import('./components/PublicMenuView').then(m => ({ default: m.PublicMenuView })));
+const PublicRewardsView = lazy(() => import('./components/PublicRewardsView').then(m => ({ default: m.PublicRewardsView })));
 import { loadQzTray, isQzActive, withQzTimeout, withCrossTabPrintLock } from './services/printService';
 import { useBarcodeScanner, playBarcodeBeep } from './hooks/useBarcodeScanner';
 import type { CameraScanResult } from './components/CameraBarcodeScannerModal';
@@ -290,6 +292,9 @@ export default function App() {
 
   const [isExploring, setIsExploring] = useState(false);
   const [displayViewerId, setDisplayViewerId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('display'));
+  const [publicMenuId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('carta'));
+  const [publicMenuTable] = useState<string | null>(() => new URLSearchParams(window.location.search).get('mesa'));
+  const [publicRewardsId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('recompensas'));
 
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window !== 'undefined') {
@@ -2886,6 +2891,22 @@ export default function App() {
     );
   };
 
+  if (publicMenuId) {
+    return (
+      <Suspense fallback={<FullScreenSkeleton label="Cargando carta..." />}>
+        <PublicMenuView tenantId={publicMenuId} tableLabel={publicMenuTable} />
+      </Suspense>
+    );
+  }
+
+  if (publicRewardsId) {
+    return (
+      <Suspense fallback={<FullScreenSkeleton label="Cargando recompensas..." />}>
+        <PublicRewardsView tenantId={publicRewardsId} />
+      </Suspense>
+    );
+  }
+
   if (displayViewerId) {
     const screenConfig = displayScreens.find(s => s.id === displayViewerId);
     if (screenConfig) {
@@ -5182,6 +5203,9 @@ export default function App() {
               <LoyaltyCampaignsView
                 campaigns={loyaltyCampaigns}
                 products={products}
+                categories={sortedCategories}
+                tenant={currentTenant}
+                storeSettings={storeSettings}
                 onAdd={addLoyaltyCampaign}
                 onUpdate={updateLoyaltyCampaign}
                 onDelete={deleteLoyaltyCampaign}

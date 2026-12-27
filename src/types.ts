@@ -632,3 +632,100 @@ export interface DisplayScreen {
   updatedAt: string;
 }
 
+export interface PublicMenuCategory {
+  id: string;
+  name: string;
+  sortOrder?: number;
+}
+
+export interface PublicMenuOption {
+  name: string;
+  priceModifier?: number;
+}
+
+export interface PublicMenuModifierGroup {
+  id: string;
+  name: string;
+  isRequired: boolean;
+  allowMultiple: boolean;
+  options: PublicMenuOption[];
+}
+
+export interface PublicMenuProduct {
+  id: string;
+  name: string;
+  categoryId: string;
+  price: number;
+  imageUrl?: string;
+  description?: string;
+  available: boolean;
+  saleByWeight?: boolean;
+  unit?: string;
+  modifierGroups?: PublicMenuModifierGroup[];
+}
+
+export interface PublicMenu {
+  tenantId: string;
+  businessName: string;
+  businessType: BusinessType;
+  logoUrl?: string;
+  colorPalette?: StoreSettings['colorPalette'];
+  currencyDecimals?: number;
+  tagline?: string;
+  isPublished: boolean;
+  updatedAt: string;
+  categories: PublicMenuCategory[];
+  products: PublicMenuProduct[];
+}
+
+export interface PublicLoyaltyCampaign {
+  id: string;
+  name: string;
+  description?: string;
+  requiredQuantity: number;
+  rewardType: 'free_product' | 'discount_percentage';
+  rewardProductName?: string;
+  targetProductName?: string;
+  rewardValue?: number;
+}
+
+export interface PublicLoyaltyProgram {
+  tenantId: string;
+  businessName: string;
+  businessType: BusinessType;
+  logoUrl?: string;
+  colorPalette?: StoreSettings['colorPalette'];
+  stampLabel?: string;
+  welcomeMessage?: string;
+  isEnabled: boolean;
+  updatedAt: string;
+  campaigns: PublicLoyaltyCampaign[];
+}
+
+export interface PublicRewardCard {
+  cardKey: string;
+  tenantId: string;
+  firstName?: string;
+  progress: Record<string, number>;
+  totalStamps: number;
+  redeemedCount: number;
+  lastClaimCode?: string;
+  lastCampaignId?: string;
+  lastStampsAdded?: number;
+  lastStampAt?: string;
+  updatedAt: string;
+}
+
+export interface RewardClaimCode {
+  code: string;
+  tenantId: string;
+  campaignId: string;
+  campaignName: string;
+  stamps: number;
+  used: boolean;
+  usedByCardKey?: string;
+  usedAt?: string;
+  createdAt: string;
+  createdBy: string;
+  expiresAt?: string;
+}

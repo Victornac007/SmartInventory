@@ -234,10 +234,103 @@ service cloud.firestore {
       return data.keys().hasAll(['id', 'userId', 'email', 'displayName', 'role', 'timestamp']) &&
              isValidString(data.id, 128) &&
              isValidString(data.userId, 128) &&
-             isValidString(data.displayName, 150) &&
-             isValidString(data.role, 50) &&
-             isValidString(data.timestamp, 50) &&
-             isValidOptionalString(data.get('userAgent', null), 500);
+              isValidString(data.displayName, 150) &&
+              isValidString(data.role, 50) &&
+              isValidString(data.timestamp, 50) &&
+              isValidOptionalString(data.get('userAgent', null), 500);
+    }
+
+    function isValidPublicMenu(data) {
+      return data.keys().hasAll(['tenantId', 'businessName', 'businessType', 'isPublished', 'updatedAt', 'categories', 'products']) &&
+             data.keys().hasOnly(['tenantId', 'businessName', 'businessType', 'logoUrl', 'colorPalette', 'currencyDecimals', 'tagline', 'isPublished', 'updatedAt', 'categories', 'products']) &&
+             isValidId(data.tenantId) &&
+             isValidString(data.businessName, 100) &&
+             data.businessType in ['generic', 'pharmacy', 'restaurant'] &&
+             isValidImageUrl(data.get('logoUrl', null)) &&
+             isValidOptionalString(data.get('colorPalette', null), 40) &&
+             (data.get('currencyDecimals', null) == null || (data.currencyDecimals is number && data.currencyDecimals >= 0 && data.currencyDecimals <= 4)) &&
+             isValidOptionalString(data.get('tagline', null), 140) &&
+             data.isPublished is bool &&
+             isValidString(data.updatedAt, 50) &&
+             data.categories is list && data.categories.size() <= 40 &&
+             data.products is list && data.products.size() <= 250;
+    }
+
+    function isValidPublicLoyalty(data) {
+      return data.keys().hasAll(['tenantId', 'businessName', 'isEnabled', 'updatedAt', 'campaigns']) &&
+             data.keys().hasOnly(['tenantId', 'businessName', 'businessType', 'logoUrl', 'colorPalette', 'stampLabel', 'welcomeMessage', 'isEnabled', 'updatedAt', 'campaigns']) &&
+             isValidId(data.tenantId) &&
+             isValidString(data.businessName, 100) &&
+             isValidOptionalString(data.get('businessType', null), 30) &&
+             isValidImageUrl(data.get('logoUrl', null)) &&
+             isValidOptionalString(data.get('colorPalette', null), 40) &&
+             isValidOptionalString(data.get('stampLabel', null), 30) &&
+             isValidOptionalString(data.get('welcomeMessage', null), 160) &&
+             data.isEnabled is bool &&
+             isValidString(data.updatedAt, 50) &&
+             data.campaigns is list && data.campaigns.size() <= 20;
+    }
+
+    function isValidCardKey(key) {
+      return key is string && key.size() == 64 && key.matches('^[a-f0-9]+$');
+    }
+
+    function isValidPublicRewardCard(data) {
+      return data.keys().hasAll(['cardKey', 'tenantId', 'progress', 'totalStamps', 'redeemedCount', 'updatedAt']) &&
+             data.keys().hasOnly(['cardKey', 'tenantId', 'firstName', 'progress', 'totalStamps', 'redeemedCount', 'lastClaimCode', 'lastCampaignId', 'lastStampsAdded', 'lastStampAt', 'updatedAt']) &&
+             isValidCardKey(data.cardKey) &&
+             isValidId(data.tenantId) &&
+             isValidOptionalString(data.get('firstName', null), 60) &&
+             data.progress is map && data.progress.size() <= 50 &&
+             data.totalStamps is number && data.totalStamps >= 0 && data.totalStamps <= 100000 &&
+             data.redeemedCount is number && data.redeemedCount >= 0 && data.redeemedCount <= 10000 &&
+             isValidOptionalString(data.get('lastClaimCode', null), 16) &&
+             isValidOptionalString(data.get('lastCampaignId', null), 128) &&
+             (data.get('lastStampsAdded', null) == null || (data.lastStampsAdded is number && data.lastStampsAdded >= 1 && data.lastStampsAdded <= 10)) &&
+             isValidOptionalString(data.get('lastStampAt', null), 50) &&
+             isValidString(data.updatedAt, 50);
+    }
+
+    function isValidRewardClaimCode(data) {
+      return data.keys().hasAll(['code', 'tenantId', 'campaignId', 'campaignName', 'stamps', 'used', 'createdAt', 'createdBy']) &&
+             data.keys().hasOnly(['code', 'tenantId', 'campaignId', 'campaignName', 'stamps', 'used', 'usedByCardKey', 'usedAt', 'createdAt', 'createdBy', 'expiresAt']) &&
+             isValidId(data.code) && data.code.size() <= 16 &&
+             isValidId(data.tenantId) &&
+             isValidId(data.campaignId) &&
+             isValidString(data.campaignName, 80) &&
+             data.stamps is number && data.stamps >= 1 && data.stamps <= 10 &&
+             data.used is bool &&
+             (data.get('usedByCardKey', null) == null || isValidCardKey(data.usedByCardKey)) &&
+             isValidOptionalString(data.get('usedAt', null), 50) &&
+             isValidString(data.createdAt, 50) &&
+             isValidString(data.createdBy, 128) &&
+             isValidOptionalString(data.get('expiresAt', null), 50);
+    }
+
+    function isValidAtomicStampClaim(tenantId, cardKey, data, prevCard) {
+      let codeId = data.get('lastClaimCode', '');
+      let codePath = /databases/$(database)/documents/public_loyalty/$(tenantId)/claim_codes/$(codeId);
+      let codeBefore = get(codePath).data;
+      let codeAfter = getAfter(codePath).data;
+      let campId = codeBefore.campaignId;
+      let added = codeBefore.stamps;
+      let prevTotal = prevCard == null ? 0 : prevCard.totalStamps;
+      let prevRedeemed = prevCard == null ? 0 : prevCard.redeemedCount;
+      let prevCamp = prevCard == null ? 0 : prevCard.progress.get(campId, 0);
+      return codeId is string && codeId.size() >= 4 && codeId.size() <= 16 &&
+             isValidId(codeId) &&
+             exists(codePath) &&
+             codeBefore.used == false &&
+             codeAfter.used == true &&
+             codeAfter.usedByCardKey == cardKey &&
+             data.lastCampaignId == campId &&
+             data.lastStampsAdded == added &&
+             data.totalStamps == prevTotal + added &&
+             data.redeemedCount == prevRedeemed &&
+             data.progress.get(campId, -1) == prevCamp + added &&
+             (prevCard == null
+               ? data.progress.keys().hasOnly([campId])
+               : data.progress.diff(prevCard.progress).affectedKeys().hasOnly([campId]));
     }
 
     // Path definitions
@@ -435,6 +528,105 @@ service cloud.firestore {
         (collection in ['orders', 'tables'] && (isCashierOrAbove() || hasUserRole('waiter') || hasUserRole('delivery'))) ||
         (collection == 'print_jobs' && isActiveTenantStaff())
       );
+    }
+
+    // Public QR Digital Menu (sanitized read-only snapshot; no costs, suppliers, or stock secrets)
+    match /public_menus/{tenantId} {
+      allow get: if isValidId(tenantId) && (
+        (resource != null && resource.data.get('isPublished', false) == true) ||
+        (isSignedIn() && (isSuperAdmin() || isTenantUser(tenantId)))
+      );
+      allow list: if isSuperAdmin();
+      allow create, update: if isSignedIn() &&
+        isValidId(tenantId) &&
+        isValidPublicMenu(incoming()) &&
+        incoming().tenantId == tenantId &&
+        (isSuperAdmin() || (isTenantUser(tenantId) && isAdminOrManager()));
+      allow delete: if isSignedIn() &&
+        isValidId(tenantId) &&
+        (isSuperAdmin() || (isTenantUser(tenantId) && isAdminOrManager()));
+    }
+
+    // Public Single-QR Loyalty Program (no customer PII, no secret claim codes)
+    match /public_loyalty/{tenantId} {
+      allow get: if isValidId(tenantId) && (
+        (resource != null && resource.data.get('isEnabled', false) == true) ||
+        (isSignedIn() && (isSuperAdmin() || isTenantUser(tenantId)))
+      );
+      allow list: if isSuperAdmin();
+      allow create, update: if isSignedIn() &&
+        isValidId(tenantId) &&
+        isValidPublicLoyalty(incoming()) &&
+        incoming().tenantId == tenantId &&
+        (isSuperAdmin() || (isTenantUser(tenantId) && isAdminOrManager()));
+      allow delete: if isSignedIn() &&
+        isValidId(tenantId) &&
+        (isSuperAdmin() || (isTenantUser(tenantId) && isAdminOrManager()));
+
+      // Customer digital stamp cards keyed by 64-char SHA-256 hash (no raw phone/email)
+      match /cards/{cardKey} {
+        allow get: if isValidId(tenantId) && isValidCardKey(cardKey);
+        allow list: if isSignedIn() && isValidId(tenantId) && isTenantUser(tenantId) && isAdminOrManager();
+        allow create: if isValidId(tenantId) &&
+          isValidCardKey(cardKey) &&
+          isValidPublicRewardCard(incoming()) &&
+          incoming().tenantId == tenantId &&
+          incoming().cardKey == cardKey && (
+            (isSignedIn() && isTenantUser(tenantId) && canProcessSales()) ||
+            isValidAtomicStampClaim(tenantId, cardKey, incoming(), null)
+          );
+        allow update: if isValidId(tenantId) &&
+          isValidCardKey(cardKey) &&
+          isValidPublicRewardCard(incoming()) &&
+          incoming().tenantId == tenantId &&
+          incoming().cardKey == existing().cardKey && (
+            (isSignedIn() && isTenantUser(tenantId) && canProcessSales()) ||
+            isValidAtomicStampClaim(tenantId, cardKey, incoming(), existing())
+          );
+        allow delete: if isSignedIn() &&
+          isValidId(tenantId) &&
+          isValidCardKey(cardKey) &&
+          isTenantUser(tenantId) &&
+          isAdminOrManager();
+      }
+
+      // Single-use claim codes generated by staff; redeemed atomically with cards/{cardKey}
+      match /claim_codes/{codeId} {
+        allow get: if isValidId(tenantId) && isValidId(codeId) && codeId.size() <= 16;
+        allow list: if isSignedIn() && isValidId(tenantId) && isTenantUser(tenantId) && isActiveTenantStaff();
+        allow create: if isSignedIn() &&
+          isValidId(tenantId) &&
+          isValidId(codeId) &&
+          isValidRewardClaimCode(incoming()) &&
+          isTenantUser(tenantId) &&
+          canProcessSales() &&
+          incoming().tenantId == tenantId &&
+          incoming().code == codeId &&
+          incoming().used == false &&
+          incoming().createdBy == request.auth.uid;
+        allow update: if isValidId(tenantId) &&
+          isValidId(codeId) &&
+          isValidRewardClaimCode(incoming()) &&
+          incoming().tenantId == tenantId &&
+          incoming().code == existing().code &&
+          incoming().campaignId == existing().campaignId &&
+          incoming().stamps == existing().stamps &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().createdBy == existing().createdBy && (
+            (isSignedIn() && isTenantUser(tenantId) && isAdminOrManager()) ||
+            (existing().used == false &&
+             incoming().used == true &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedByCardKey', 'usedAt']) &&
+             isValidCardKey(incoming().get('usedByCardKey', '')) &&
+             existsAfter(/databases/$(database)/documents/public_loyalty/$(tenantId)/cards/$(incoming().usedByCardKey)) &&
+             getAfter(/databases/$(database)/documents/public_loyalty/$(tenantId)/cards/$(incoming().usedByCardKey)).data.lastClaimCode == codeId)
+          );
+        allow delete: if isSignedIn() &&
+          isValidId(tenantId) &&
+          isValidId(codeId) &&
+          isTenantUser(tenantId) &&
+          (isAdminOrManager() || canProcessSales());
+      }
     }
   }
 }

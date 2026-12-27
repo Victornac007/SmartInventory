@@ -1,21 +1,36 @@
 import React, { useState } from 'react';
-import { LoyaltyCampaign, Product } from '../types';
-import { Plus, Edit2, Trash2, Gift, Search, Tag, AlertCircle } from 'lucide-react';
+import { Category, LoyaltyCampaign, Product, StoreSettings, Tenant } from '../types';
+import { Plus, Edit2, Trash2, Gift, Search, Tag, QrCode } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { appConfirm } from './AppFeedbackProvider';
 import { useGenieMotion } from '../lib/genieMotion';
+import { QrCenterView } from './QrCenterView';
 
 interface LoyaltyCampaignsViewProps {
   campaigns: LoyaltyCampaign[];
   products: Product[];
+  categories?: Category[];
+  tenant?: Tenant | null;
+  storeSettings?: StoreSettings;
   onAdd: (campaign: LoyaltyCampaign) => void;
   onUpdate: (campaign: LoyaltyCampaign) => void;
   onDelete: (id: string) => void;
   isDark: boolean;
 }
 
-export function LoyaltyCampaignsView({ campaigns, products, onAdd, onUpdate, onDelete, isDark }: LoyaltyCampaignsViewProps) {
+export function LoyaltyCampaignsView({
+  campaigns,
+  products,
+  categories = [],
+  tenant,
+  storeSettings,
+  onAdd,
+  onUpdate,
+  onDelete,
+  isDark,
+}: LoyaltyCampaignsViewProps) {
+  const [activeTab, setActiveTab] = useState<'campaigns' | 'qr'>('campaigns');
   const [isEditing, setIsEditing] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const campaignGenie = useGenieMotion(isEditing);
@@ -50,30 +65,81 @@ export function LoyaltyCampaignsView({ campaigns, products, onAdd, onUpdate, onD
   const getProductName = (id: string) => products.find(p => p.id === id)?.name || 'Producto Desconocido';
 
   return (
-    <div className="p-6 h-full flex flex-col max-w-6xl mx-auto">
-      <div className="flex justify-between items-center mb-6">
+    <div className="p-4 sm:p-6 h-full flex flex-col max-w-6xl mx-auto">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
         <div>
           <h2 className="text-2xl font-bold font-display flex items-center gap-2">
             <Gift className="text-brand-gold" />
-            Campañas de Fidelización
+            Fidelización y Códigos QR
           </h2>
-          <p className={cn("text-sm mt-1", isDark ? "text-slate-300" : "text-slate-600")}>Premiar a clientes frecuentes automáticamente.</p>
+          <p className={cn("text-sm mt-1", isDark ? "text-slate-300" : "text-slate-600")}>
+            Campañas de premios, carta interactiva y tarjeta de sellos con QR único.
+          </p>
         </div>
-        <button
-          onClick={() => {
-            setCurrentCampaign({
-              name: '', description: '', isActive: true, targetProductId: '',
-              requiredQuantity: 5, rewardType: 'free_product', rewardProductId: '', rewardValue: 0
-            });
-            setIsEditing(true);
-          }}
-          className="bg-brand-gold text-brand-blue-dark px-4 py-2 rounded-xl font-bold hover:brightness-110 flex items-center gap-2"
-        >
-          <Plus size={18} />
-          Nueva Campaña
-        </button>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {tenant && storeSettings && (
+            <div className="inline-flex p-1 rounded-xl apple-segmented-track">
+              {[
+                { id: 'campaigns' as const, label: 'Campañas', icon: Gift },
+                { id: 'qr' as const, label: 'Códigos QR y Sellos', icon: QrCode },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={cn(
+                      'relative px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors apple-press',
+                      active ? '' : 'opacity-70 hover:opacity-100'
+                    )}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="loyalty-tab-thumb"
+                        transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                        className="absolute inset-0 rounded-lg apple-segmented-thumb"
+                      />
+                    )}
+                    <Icon size={14} className="relative z-10" />
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {activeTab === 'campaigns' && (
+            <button
+              onClick={() => {
+                setCurrentCampaign({
+                  name: '', description: '', isActive: true, targetProductId: '',
+                  requiredQuantity: 5, rewardType: 'free_product', rewardProductId: '', rewardValue: 0
+                });
+                setIsEditing(true);
+              }}
+              className="apple-press bg-brand-gold text-brand-blue-dark px-4 py-2 rounded-xl font-bold hover:brightness-110 flex items-center gap-2 text-sm"
+            >
+              <Plus size={18} />
+              Nueva Campaña
+            </button>
+          )}
+        </div>
       </div>
 
+      {activeTab === 'qr' && tenant && storeSettings ? (
+        <QrCenterView
+          tenant={tenant}
+          storeSettings={storeSettings}
+          products={products}
+          categories={categories}
+          campaigns={campaigns}
+          isDark={isDark}
+        />
+      ) : (
+      <>
       <div className="relative mb-6">
         <Search className={cn("absolute left-3 top-1/2 -translate-y-1/2", isDark ? "text-slate-300" : "text-slate-500")} size={20} />
         <input
@@ -268,6 +334,8 @@ export function LoyaltyCampaignsView({ campaigns, products, onAdd, onUpdate, onD
           </motion.div>
         )}
       </AnimatePresence>
+      </>
+      )}
     </div>
   );
 }
