@@ -206,9 +206,7 @@ export function PharmacyDemoView({ isDark }: { isDark: boolean }) {
     appToast('Datos DEMO de Farmacia restaurados', 'info');
   };
 
-  const cardSurface = isDark
-    ? 'bg-[#0f172a]/70 border-white/10 apple-card'
-    : 'bg-white border-slate-200 apple-card';
+  const cardSurface = 'apple-surface';
 
   return (
     <div className="space-y-6">
@@ -226,34 +224,48 @@ export function PharmacyDemoView({ isDark }: { isDark: boolean }) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {([
-            { id: 'pos', label: 'Mostrador / POS', icon: ShoppingCart },
-            { id: 'inventory', label: 'Fármacos y Lotes', icon: Package },
-            { id: 'rx', label: 'Recetas y Control', icon: FileText },
-            { id: 'alerts', label: 'Vencimientos', icon: Calendar },
-          ] as const).map((t) => {
-            const Icon = t.icon;
-            const active = subTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSubTab(t.id)}
-                className={cn(
-                  'px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer',
-                  active
-                    ? 'bg-cyan-700 text-white shadow-sm'
-                    : isDark
-                      ? 'text-slate-300 hover:bg-white/5 hover:text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                )}
-              >
-                <Icon size={14} />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-0.5 p-1 rounded-xl apple-segmented-track">
+            {([
+              { id: 'pos', label: 'Mostrador / POS', icon: ShoppingCart },
+              { id: 'inventory', label: 'Fármacos y Lotes', icon: Package },
+              { id: 'rx', label: 'Recetas y Control', icon: FileText },
+              { id: 'alerts', label: 'Vencimientos', icon: Calendar },
+            ] as const).map((t) => {
+              const Icon = t.icon;
+              const active = subTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setSubTab(t.id)}
+                  className={cn(
+                    'relative px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer apple-press',
+                    active
+                      ? isDark
+                        ? 'text-white'
+                        : 'text-slate-900'
+                      : isDark
+                        ? 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="pharmacy-demo-segmented-pill"
+                      aria-hidden="true"
+                      transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                      className="absolute inset-0 rounded-lg apple-segmented-thumb"
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    <Icon size={14} className={active ? 'text-cyan-600 dark:text-cyan-400' : undefined} />
+                    <span>{t.label}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
           <button
             type="button"
             onClick={handleResetDemo}

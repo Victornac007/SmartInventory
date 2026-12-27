@@ -379,7 +379,7 @@ export function SuperAdminDashboard({
               isSuSidebarCollapsed ? "opacity-0 max-w-0 scale-90 translate-x-[-10px]" : "opacity-100 max-w-[150px] scale-100 translate-x-0"
             )}>
               <span className={cn("font-display font-bold text-2xl tracking-tighter leading-none", isDark ? "text-white" : "text-brand-blue-dark")}>SI360</span>
-              <p className="text-[10px] uppercase tracking-widest font-bold text-gray-500 mt-1 leading-none">Superadmin</p>
+              <p className="text-[11px] font-medium text-gray-500 mt-1 leading-none">Superadmin</p>
             </div>
           </div>
         </div>
@@ -500,10 +500,7 @@ export function SuperAdminDashboard({
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto">
-        <header className={cn(
-          "sticky top-0 z-10 px-6 py-5 border-b backdrop-blur-md",
-          isDark ? "bg-[#0B1120]/80 border-white/5" : "bg-gray-50/80 border-gray-200"
-        )}>
+        <header className="sticky top-0 z-10 px-6 py-4 border-b apple-frosted">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-4 min-w-0">
               <button
@@ -575,39 +572,39 @@ export function SuperAdminDashboard({
           {/* OVERVIEW TAB */}
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
-                  <div className="flex items-center gap-3 text-brand-gold mb-3">
-                    <Building2 size={20} />
-                    <span className="text-sm font-bold uppercase tracking-wider">Locales Activos</span>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+                <div className="p-6 rounded-2xl border flex flex-col justify-center apple-surface">
+                  <div className="flex items-center gap-2.5 text-brand-gold mb-2.5">
+                    <Building2 size={18} />
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Locales activos</span>
                   </div>
-                  <p className="text-4xl font-display font-bold">{tenants.filter(t => t.status !== 'suspended').length}</p>
+                  <p className="text-4xl font-display font-bold tabular-nums">{tenants.filter(t => t.status !== 'suspended').length}</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
-                  <div className="flex items-center gap-3 text-red-400 mb-3">
-                    <Building2 size={20} />
-                    <span className="text-sm font-bold uppercase tracking-wider">Suspendidos</span>
+                <div className="p-6 rounded-2xl border flex flex-col justify-center apple-surface">
+                  <div className="flex items-center gap-2.5 text-red-500 dark:text-red-400 mb-2.5">
+                    <Building2 size={18} />
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Suspendidos</span>
                   </div>
-                  <p className="text-4xl font-display font-bold">{tenants.filter(t => t.status === 'suspended').length}</p>
+                  <p className="text-4xl font-display font-bold tabular-nums">{tenants.filter(t => t.status === 'suspended').length}</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
-                  <div className="flex items-center gap-3 text-blue-400 mb-3">
-                    <Users size={20} />
-                    <span className="text-sm font-bold uppercase tracking-wider">Usuarios Totales</span>
+                <div className="p-6 rounded-2xl border flex flex-col justify-center apple-surface">
+                  <div className="flex items-center gap-2.5 text-blue-500 dark:text-blue-400 mb-2.5">
+                    <Users size={18} />
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Usuarios totales</span>
                   </div>
-                  <p className="text-4xl font-display font-bold">{users.length}</p>
+                  <p className="text-4xl font-display font-bold tabular-nums">{users.length}</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
-                  <div className="flex items-center gap-3 text-green-400 mb-3">
-                    <Shield size={20} />
-                    <span className="text-sm font-bold uppercase tracking-wider">Plan Premium</span>
+                <div className="p-6 rounded-2xl border flex flex-col justify-center apple-surface">
+                  <div className="flex items-center gap-2.5 text-emerald-600 dark:text-emerald-400 mb-2.5">
+                    <Shield size={18} />
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Plan premium</span>
                   </div>
-                  <p className="text-4xl font-display font-bold">{tenants.filter(t => plans.find(p => p.id === t.planId)?.isPopular).length}</p>
+                  <p className="text-4xl font-display font-bold tabular-nums">{tenants.filter(t => plans.find(p => p.id === t.planId)?.isPopular).length}</p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className={cn("p-8 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+                <div className={cn("p-8 rounded-2xl border flex flex-col", "apple-surface")}>
                   <h3 className="text-xl font-display font-bold flex items-center gap-2 mb-6">
                     <Mail className="text-brand-gold" /> Anuncios Globales
                   </h3>
@@ -633,7 +630,7 @@ export function SuperAdminDashboard({
                   </button>
                 </div>
 
-                <div className={cn("p-8 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+                <div className={cn("p-8 rounded-2xl border flex flex-col", "apple-surface")}>
                   <div className="flex items-center gap-4 mb-6">
                     <Shield className="text-brand-gold" size={32} />
                     <div>
@@ -662,7 +659,7 @@ export function SuperAdminDashboard({
 
           {/* TENANTS TAB */}
           {activeTab === 'tenants' && (
-             <div className={cn("rounded-3xl border overflow-hidden pb-4", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+             <div className={cn("rounded-2xl border overflow-hidden pb-4", "apple-surface")}>
               {/* Mobile cards */}
               <div className="grid grid-cols-1 gap-3 p-4 md:hidden">
                 {tenants.map(t => {
@@ -1044,7 +1041,7 @@ export function SuperAdminDashboard({
           {activeTab === 'users' && (
             <div className="space-y-6">
               {/* Controles de Filtco y Búsqueda */}
-              <div className={cn("p-6 rounded-3xl border space-y-4", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className={cn("p-6 rounded-2xl border space-y-4", "apple-surface")}>
                 <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
                   {/* Búsqueda */}
                   <div className="relative w-full md:w-80">
@@ -1146,7 +1143,7 @@ export function SuperAdminDashboard({
               {/* Vista de Usuarios - Responsivo */}
               <div className="space-y-4">
                 {/* Desktop view table */}
-                <div className={cn("hidden md:block rounded-3xl border overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+                <div className={cn("hidden md:block rounded-2xl border overflow-hidden", "apple-surface")}>
                   <div className="overflow-x-auto w-full">
                   <table className="w-full text-left border-collapse min-w-[800px]">
                     <thead>
@@ -1268,7 +1265,7 @@ export function SuperAdminDashboard({
                     .map(u => (
                       <div 
                         key={u.id} 
-                        className={cn("p-5 rounded-2xl border space-y-4", isDark ? "bg-[#0f172a]/80 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}
+                        className={cn("p-5 rounded-2xl border space-y-4", "apple-surface")}
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
@@ -1307,7 +1304,7 @@ export function SuperAdminDashboard({
                         </div>
 
                         <div className="space-y-1">
-                          <span className={cn("text-[10px] uppercase font-black tracking-widest block", isDark ? "text-gray-300" : "text-gray-600")}>Correo Electrónico:</span>
+                          <span className={cn("text-[11px] font-medium block", isDark ? "text-slate-400" : "text-slate-500")}>Correo electrónico</span>
                           <span className="text-xs font-mono break-all text-gray-700 dark:text-gray-200 block">{u.email}</span>
                         </div>
 
@@ -1362,7 +1359,7 @@ export function SuperAdminDashboard({
           {/* INVITES TAB */}
           {activeTab === 'invites' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className={cn("p-6 rounded-2xl border flex flex-col md:flex-row gap-4", "apple-surface")}>
                 <input 
                   type="email" 
                   placeholder="Correo del nuevo usuario (ej. cuenta@gmail.com)" 
@@ -1417,7 +1414,7 @@ export function SuperAdminDashboard({
               {invitations.length > 0 ? (
                 <div className="space-y-4">
                   {/* Desktop view */}
-                  <div className={cn("hidden md:block rounded-3xl border overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+                  <div className={cn("hidden md:block rounded-2xl border overflow-hidden", "apple-surface")}>
                     <div className="overflow-x-auto w-full">
                     <table className="w-full text-left border-collapse min-w-[760px]">
                       <thead>
@@ -1465,7 +1462,7 @@ export function SuperAdminDashboard({
                       return (
                       <div 
                         key={inv.id}
-                        className={cn("p-4 rounded-2xl border space-y-2.5", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}
+                        className={cn("p-4 rounded-2xl border space-y-2.5", "apple-surface")}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-sm text-gray-950 dark:text-gray-50 break-all">{inv.email}</span>
@@ -1505,7 +1502,7 @@ export function SuperAdminDashboard({
           {/* AUDITS TAB */}
           {activeTab === 'audits' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className={cn("p-6 rounded-2xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", "apple-surface")}>
                 <div>
                   <h3 className="font-display font-bold text-lg">Registro de Auditoría (Audit Trail)</h3>
                   <p className={cn("text-sm", isDark ? "text-gray-300" : "text-gray-600")}>Traza de eventos críticos del sistema y accesos.</p>
@@ -1523,7 +1520,7 @@ export function SuperAdminDashboard({
                 </div>
               </div>
               
-              <div className={cn("rounded-3xl border overflow-hidden p-8 text-center", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className={cn("rounded-2xl border overflow-hidden p-8 text-center", "apple-surface")}>
                 <Shield size={48} className="mx-auto text-brand-gold opacity-70 mb-4" />
                 <h4 className="font-display font-bold text-xl mb-2">Módulo en Desarrollo</h4>
                 <p className={cn("max-w-md mx-auto", isDark ? "text-gray-300" : "text-gray-600")}>Para mantener el rendimiento, los logs detallados requerirán un Bucket de Storage específico o conexión a Cloud Logging. Próximamente integrado.</p>
@@ -1534,7 +1531,7 @@ export function SuperAdminDashboard({
           {/* BILLING TAB */}
           {activeTab === 'billing' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className={cn("p-6 rounded-2xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", "apple-surface")}>
                 <div>
                   <h3 className="font-display font-bold text-lg">Facturación y Planes de Suscripción</h3>
                   <p className={cn("text-sm", isDark ? "text-gray-300" : "text-gray-600")}>Gestión de paquetes de servicio, límites y cobros recurrentes de los locales.</p>
@@ -1563,33 +1560,33 @@ export function SuperAdminDashboard({
               
               {/* Resumen de Suscripciones */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+                <div className={cn("p-6 rounded-2xl border relative overflow-hidden", "apple-surface")}>
                   <div className="absolute top-0 right-0 p-6 opacity-10"><Building2 size={64} /></div>
-                  <p className="text-sm text-gray-500 font-bold tracking-wider uppercase mb-1">Cuentas Activas</p>
-                  <h4 className="text-4xl font-display font-black text-brand-blue dark:text-brand-gold mb-2">{tenants.filter(t => t.status === 'active').length}</h4>
-                  <p className="text-xs text-green-500 font-bold">Total registrados: {tenants.length}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mb-1.5">Cuentas activas</p>
+                  <h4 className="text-4xl font-display font-bold tabular-nums text-brand-blue dark:text-brand-gold mb-2">{tenants.filter(t => t.status === 'active').length}</h4>
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium tabular-nums">Total registrados: {tenants.length}</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+                <div className={cn("p-6 rounded-2xl border relative overflow-hidden", "apple-surface")}>
                   <div className="absolute top-0 right-0 p-6 opacity-10"><DollarSign size={64} /></div>
-                  <p className="text-sm text-gray-500 font-bold tracking-wider uppercase mb-1">MRR Estimado</p>
-                  <h4 className="text-4xl font-display font-black text-brand-blue dark:text-brand-gold mb-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mb-1.5">MRR estimado</p>
+                  <h4 className="text-4xl font-display font-bold tabular-nums text-brand-blue dark:text-brand-gold mb-2">
                     ${tenants.filter(t => t.status === 'active').reduce((sum, currentTarget) => {
                       const plan = plans.find(p => p.id === currentTarget.planId);
                       return sum + (plan?.price || 0);
                     }, 0)}
                   </h4>
-                  <p className={cn("text-xs font-bold", isDark ? "text-brand-gold/80" : "text-brand-blue/80")}>Sujeto a Pasarela Activa</p>
+                  <p className={cn("text-xs font-medium", isDark ? "text-brand-gold/80" : "text-brand-blue/80")}>Sujeto a pasarela activa</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+                <div className={cn("p-6 rounded-2xl border relative overflow-hidden", "apple-surface")}>
                   <div className="absolute top-0 right-0 p-6 opacity-10"><AlertTriangle size={64} /></div>
-                  <p className={cn("text-sm font-bold tracking-wider uppercase mb-1", isDark ? "text-gray-300" : "text-gray-600")}>Cuentas en Mora / Suspendidas</p>
-                  <h4 className="text-4xl font-display font-black text-red-500 mb-2">{tenants.filter(t => t.status === 'suspended' || t.status === 'overdue').length}</h4>
-                  <p className="text-xs text-red-600 dark:text-red-400 font-bold">Requieren atención</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold mb-1.5">Cuentas en mora o suspendidas</p>
+                  <h4 className="text-4xl font-display font-bold tabular-nums text-red-500 mb-2">{tenants.filter(t => t.status === 'suspended' || t.status === 'overdue').length}</h4>
+                  <p className="text-xs text-red-600 dark:text-red-400 font-medium">Requieren atención</p>
                 </div>
               </div>
 
               {/* MÓDULO DE SEGUIMIENTO Y CONTROL DE VENCIMIENTOS */}
-              <div className={cn("p-6 rounded-3xl border mt-8", isDark ? "bg-[#0f172a]/40 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className={cn("p-6 rounded-2xl border mt-8", isDark ? "apple-surface" : "apple-surface")}>
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 border-b pb-4 border-current/10">
                   <div>
                     <h3 className="font-display font-bold text-xl flex items-center gap-2">
@@ -2036,10 +2033,10 @@ export function SuperAdminDashboard({
                     <div 
                       key={plan.id}
                       className={cn(
-                        "rounded-3xl border p-6 flex flex-col relative", 
+                        "rounded-2xl border p-6 flex flex-col relative", 
                         plan.isPopular 
-                          ? (isDark ? "bg-[#0b1221] border-brand-blue apple-card-elevated" : "bg-blue-50/30 border-brand-blue apple-card-elevated") 
-                          : (isDark ? "bg-[#0f172a]/30 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")
+                          ? "apple-surface border-brand-blue apple-card-elevated" 
+                          : "apple-surface"
                       )}
                     >
                       {plan.isPopular && (
@@ -2055,7 +2052,7 @@ export function SuperAdminDashboard({
                           {plan.name}
                         </span>
                       </div>
-                      <h3 className="text-3xl font-display font-black mb-1">{new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(plan.price)}<span className="text-sm font-sans text-gray-500 font-normal">/mes</span></h3>
+                      <h3 className="text-3xl font-display font-bold tabular-nums mb-1">{new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(plan.price)}<span className="text-sm font-sans text-gray-500 font-normal">/mes</span></h3>
                       <p className={cn(
                         "text-xs mb-6 border-b pb-4",
                         plan.isPopular ? "text-gray-500 border-brand-blue/10" : "text-gray-500 border-gray-100 dark:border-white/5"
@@ -2118,7 +2115,7 @@ export function SuperAdminDashboard({
           {/* REPORTS TAB */}
           {activeTab === 'reports' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className={cn("p-6 rounded-2xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", "apple-surface")}>
                 <div>
                   <h3 className="font-display font-bold text-lg">Reportes Financieros Consolidados</h3>
                   <p className={cn("text-sm", isDark ? "text-gray-300" : "text-gray-600")}>Analíticas de ventas y rentabilidad a nivel macro (Todos los negocios).</p>
@@ -2131,7 +2128,7 @@ export function SuperAdminDashboard({
                 </button>
               </div>
               
-              <div className={cn("rounded-3xl border overflow-hidden p-8 text-center", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className={cn("rounded-2xl border overflow-hidden p-8 text-center", "apple-surface")}>
                 <BarChart3 size={48} className="mx-auto text-green-500 opacity-70 mb-4" />
                 <h4 className="font-display font-bold text-xl mb-2">Consolidado Mensual</h4>
                 <p className={cn("max-w-md mx-auto", isDark ? "text-gray-300" : "text-gray-600")}>Esta sección agregará los datos contables de los diferentes módulos (Punto de Venta de Restaurante, Farmacia y Bodega) para mostrarte las métricas unificadas.</p>
@@ -2142,7 +2139,7 @@ export function SuperAdminDashboard({
           {/* NOTIFICATIONS TAB */}
           {activeTab === 'notifications' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className="p-6 rounded-2xl border apple-surface flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
                 <div>
                   <h3 className="font-display font-bold text-lg">Comunicados Globales a Negocios</h3>
                   <p className={cn("text-sm", isDark ? "text-gray-300" : "text-gray-600")}>Envíe anuncios, actualizaciones o alertas a los usuarios de sus Tenants.</p>
@@ -2152,7 +2149,7 @@ export function SuperAdminDashboard({
                 </button>
               </div>
               
-              <div className={cn("rounded-3xl border overflow-hidden p-8 text-center", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
+              <div className="rounded-2xl border overflow-hidden p-8 text-center apple-surface">
                 <Bell size={48} className="mx-auto text-amber-500 opacity-70 mb-4" />
                 <h4 className="font-display font-bold text-xl mb-2">Historial de Anuncios</h4>
                 <p className={cn("max-w-md mx-auto", isDark ? "text-gray-300" : "text-gray-600")}>No hay comunicados enviados. Al enviar un aviso desde aquí, aparecerá en el Dashboard de todos los usuarios según los permisos.</p>
@@ -2254,7 +2251,7 @@ export function SuperAdminDashboard({
                     {/* Section: MAIN OPERATIONS */}
                     <div className="space-y-1">
                       <p className={cn(
-                        "px-3 text-[10px] uppercase font-bold tracking-wider text-gray-600 dark:text-gray-300 mb-2 transition-all duration-300 whitespace-nowrap overflow-hidden origin-left",
+                        "px-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2 transition-all duration-300 whitespace-nowrap overflow-hidden origin-left",
                         isEffectiveCollapsed ? "opacity-0 max-h-0 mb-0 translate-x-[-10px]" : "opacity-100 max-h-4 mb-2 translate-x-0"
                       )}>
                         Restaurante
@@ -2327,7 +2324,7 @@ export function SuperAdminDashboard({
                     {/* Section: CASH REGISTER */}
                     <div className="space-y-1">
                       <p className={cn(
-                        "px-3 text-[10px] uppercase font-bold tracking-wider text-gray-600 dark:text-gray-300 mb-2 transition-all duration-300 whitespace-nowrap overflow-hidden origin-left",
+                        "px-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2 transition-all duration-300 whitespace-nowrap overflow-hidden origin-left",
                         isEffectiveCollapsed ? "opacity-0 max-h-0 mb-0 translate-x-[-10px]" : "opacity-100 max-h-4 mb-2 translate-x-0"
                       )}>
                         Fudo Pagos
@@ -2356,7 +2353,7 @@ export function SuperAdminDashboard({
                     {/* Section: INVENTORY */}
                     <div className="space-y-1">
                       <p className={cn(
-                        "px-3 text-[10px] uppercase font-bold tracking-wider text-gray-600 dark:text-gray-300 mb-2 transition-all duration-300 whitespace-nowrap overflow-hidden origin-left",
+                        "px-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2 transition-all duration-300 whitespace-nowrap overflow-hidden origin-left",
                         isEffectiveCollapsed ? "opacity-0 max-h-0 mb-0 translate-x-[-10px]" : "opacity-100 max-h-4 mb-2 translate-x-0"
                       )}>
                         Abastecimiento
@@ -2396,7 +2393,7 @@ export function SuperAdminDashboard({
                     {/* Section: CONFIGURATION */}
                     <div className="space-y-1">
                       <p className={cn(
-                        "px-3 text-[10px] uppercase font-bold tracking-wider text-gray-600 dark:text-gray-300 mb-2 transition-all duration-300 whitespace-nowrap overflow-hidden origin-left",
+                        "px-3 text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2 transition-all duration-300 whitespace-nowrap overflow-hidden origin-left",
                         isEffectiveCollapsed ? "opacity-0 max-h-0 mb-0 translate-x-[-10px]" : "opacity-100 max-h-4 mb-2 translate-x-0"
                       )}>
                         Configuración
@@ -2428,7 +2425,7 @@ export function SuperAdminDashboard({
                       isEffectiveCollapsed ? "opacity-0 max-h-0 mt-0 pointer-events-none" : "opacity-100 max-h-40 mt-2"
                     )}>
                       <div className="pt-2 border-t border-gray-200 dark:border-white/10">
-                        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-orange-500/10 to-amber-500/10 border border-orange-500/20 text-center">
+                        <div className="p-3.5 rounded-2xl border apple-well text-center">
                           <Gift size={20} className="text-[#d94600] mx-auto mb-1" />
                           <h4 className="text-[11px] font-bold text-gray-800 dark:text-gray-100">¡Recomienda y gana!</h4>
                           <p className="text-[9px] text-gray-600 dark:text-gray-300 mt-1 leading-normal">Invita locales amigos y obtén 1 mes gratis.</p>
@@ -3814,49 +3811,49 @@ Siga participando del módulo DTE.
                       
                       {/* Financial KPI Dashboard */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 apple-card flex items-center gap-3">
+                        <div className="p-4 border rounded-2xl apple-surface flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-orange-500/10 text-[#d94600] flex items-center justify-center">
                             <DollarSign size={20} />
                           </div>
                           <div>
-                            <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold uppercase font-mono">Total Caja Hoy</p>
-                            <h3 className="text-lg font-mono font-black text-gray-900 dark:text-white">
+                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Total Caja Hoy</p>
+                            <h3 className="text-lg font-mono font-bold tabular-nums text-gray-900 dark:text-white">
                               ${(cashTransactions.reduce((s, t) => s + t.amount, 100000)).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}
                             </h3>
                           </div>
                         </div>
 
-                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 apple-card flex items-center gap-3">
+                        <div className="p-4 border rounded-2xl apple-surface flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                             <CheckCircle2 size={20} />
                           </div>
                           <div>
-                            <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold uppercase font-mono">Boletas Emitidas</p>
-                            <h3 className="text-lg font-mono font-black text-gray-900 dark:text-white">
+                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Boletas Emitidas</p>
+                            <h3 className="text-lg font-mono font-bold tabular-nums text-gray-900 dark:text-white">
                               {cashTransactions.length} DTE
                             </h3>
                           </div>
                         </div>
 
-                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 apple-card flex items-center gap-3">
+                        <div className="p-4 border rounded-2xl apple-surface flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                             <Activity size={20} />
                           </div>
                           <div>
-                            <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold uppercase font-mono">Tickets Mesa</p>
-                            <h3 className="text-lg font-mono font-black text-gray-900 dark:text-white">
+                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Tickets Mesa</p>
+                            <h3 className="text-lg font-mono font-bold tabular-nums text-gray-900 dark:text-white">
                               ${cashTransactions.filter(t => t.customer.includes('Mesa')).reduce((s,t) => s+t.amount, 0).toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}
                             </h3>
                           </div>
                         </div>
 
-                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 apple-card flex items-center gap-3">
+                        <div className="p-4 border rounded-2xl apple-surface flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                             <Clock size={20} />
                           </div>
                           <div>
-                            <p className="text-[10px] text-gray-600 dark:text-gray-300 font-bold uppercase font-mono">Fondo de Apertura</p>
-                            <h3 className="text-lg font-mono font-black text-gray-700 dark:text-gray-200">$100.000</h3>
+                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Fondo de Apertura</p>
+                            <h3 className="text-lg font-mono font-bold tabular-nums text-gray-700 dark:text-gray-200">$100.000</h3>
                           </div>
                         </div>
                       </div>
@@ -3865,7 +3862,7 @@ Siga participando del módulo DTE.
                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                         
                         {/* Interactive transaction feeds */}
-                        <div className="lg:col-span-2 border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 apple-card space-y-4">
+                        <div className="lg:col-span-2 border rounded-2xl p-5 apple-surface space-y-4">
                           <div className="flex items-center justify-between">
                             <h3 className="text-sm font-bold text-gray-800 dark:text-gray-200">Historial Diario de Ventas (Boletas SII)</h3>
                             <button 
@@ -3917,7 +3914,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                         </div>
 
                         {/* Visual daily billing metrics chart representation */}
-                        <div className="border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 apple-card flex flex-col justify-between">
+                        <div className="border rounded-2xl p-5 apple-surface flex flex-col justify-between">
                           <div>
                             <h4 className="text-xs font-bold text-gray-800 dark:text-gray-200 mb-1">Tendencia de Venta por Hora</h4>
                             <p className="text-[10px] text-gray-600 dark:text-gray-300">Curva simulada de consumo de barra vs salón.</p>
@@ -4073,7 +4070,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         
                         {/* Hardware Thermal Printers Simulator */}
-                        <div className="border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 apple-card space-y-4">
+                        <div className="border rounded-2xl p-5 apple-surface space-y-4">
                           <div>
                             <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
                               <Printer size={16} className="text-[#d94600]" /> Hardware: Cola de Impresión Térmica
@@ -4130,7 +4127,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                         </div>
 
                         {/* Tax Entity Billing (DTE Schema) */}
-                        <div className="border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 apple-card space-y-4">
+                        <div className="border rounded-2xl p-5 apple-surface space-y-4">
                           <div>
                             <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
                               <FileText size={16} className="text-[#d94600]" /> Configuración Tributaria DTE (Certificación SII)

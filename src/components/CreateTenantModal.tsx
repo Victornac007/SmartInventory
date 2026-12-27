@@ -151,18 +151,18 @@ export function CreateTenantModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           onClick={() => !isSubmitting && onClose()}
-          className="fixed inset-0 z-[120] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[120] apple-sheet-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <motion.form
             onSubmit={handleSubmit}
             onClick={(e) => e.stopPropagation()}
-            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 18 }}
             animate={prefersReduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 6 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 12 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              'w-full max-w-xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden',
-              isDark ? 'bg-[#0f172a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-900'
+              'w-full max-w-xl max-h-[92vh] sm:max-h-[90vh] flex flex-col rounded-t-3xl sm:rounded-2xl apple-sheet overflow-hidden',
+              isDark ? 'text-white' : 'text-slate-900'
             )}
           >
             {/* Header */}

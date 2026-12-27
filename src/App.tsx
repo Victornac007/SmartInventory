@@ -2808,7 +2808,7 @@ export default function App() {
               <h1 className="font-display font-bold text-xl tracking-tight truncate max-w-[150px]" title={currentTenant?.name || 'SI360'}>
                 {currentTenant?.name || 'SI360'}
               </h1>
-              <p className={cn("text-[10px] uppercase tracking-widest font-semibold truncate", isDark ? "text-brand-gold" : "text-brand-gold")}>
+              <p className="text-[11px] font-medium truncate text-brand-gold">
                 {currentTenant?.type === 'restaurant' ? 'Restaurante' : currentTenant?.type === 'pharmacy' ? 'Farmacia' : 'Mini Market'}
               </p>
             </div>
@@ -3263,12 +3263,12 @@ export default function App() {
                     
                     <div className="flex items-end gap-3 mb-6">
                       <div>
-                        <p className="text-[10px] uppercase font-bold text-gray-500 dark:text-gray-300">Actual</p>
-                        <p className="text-2xl font-display font-black text-red-500">{product.currentStock} <span className="text-sm font-bold text-gray-600 dark:text-gray-300">{product.unit}</span></p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Actual</p>
+                        <p className="text-2xl font-display font-bold tabular-nums text-red-500">{product.currentStock} <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">{product.unit}</span></p>
                       </div>
                       <div className="mb-1">
-                        <p className="text-[10px] uppercase font-bold text-gray-500 dark:text-gray-300">Mínimo</p>
-                        <p className="text-sm font-bold">{product.minStock} {product.unit}</p>
+                        <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Mínimo</p>
+                        <p className="text-sm font-semibold tabular-nums">{product.minStock} {product.unit}</p>
                       </div>
                     </div>
                   </div>
@@ -3277,7 +3277,7 @@ export default function App() {
                     href={getWhatsAppLink(product)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-3 bg-[#25D366] text-white rounded-xl flex items-center justify-center gap-2 font-bold shadow-lg shadow-green-500/20 hover:scale-[1.02] active:scale-95 transition-all"
+                    className="w-full py-2.5 bg-[#25D366] text-white rounded-xl flex items-center justify-center gap-2 text-sm font-semibold shadow-sm hover:brightness-95 active:scale-[0.98] transition-all"
                   >
                     <MessageCircle size={18} />
                     Generar Pedido (WhatsApp)
@@ -3338,15 +3338,15 @@ export default function App() {
                       
                       <div className="flex items-end gap-3 mb-2">
                         <div>
-                          <p className="text-[10px] uppercase font-bold text-gray-500 dark:text-gray-300">Anterior</p>
-                          <p className="text-sm font-medium text-gray-600 dark:text-gray-300">${change.previousCost.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
+                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Anterior</p>
+                          <p className="text-sm font-medium tabular-nums text-slate-600 dark:text-slate-300">${change.previousCost.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}</p>
                         </div>
                         <div className="mb-0.5">
                           <ArrowUpRight size={14} className={cn("inline-block", isIncrease ? "text-red-500" : "text-green-500 scale-y-[-1]")} />
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase font-bold text-gray-500 dark:text-gray-300">Nuevo Costo</p>
-                          <p className={cn("text-xl font-display font-black", isIncrease ? "text-red-500" : "text-green-500")}>
+                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Nuevo costo</p>
+                          <p className={cn("text-xl font-display font-bold tabular-nums", isIncrease ? "text-red-500" : "text-green-500")}>
                             ${change.newCost.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 })}
                           </p>
                         </div>
@@ -3582,10 +3582,7 @@ export default function App() {
         )}
       >
         {/* Top Header */}
-        <header className={cn(
-          "h-16 md:h-[72px] border-b flex items-center justify-between px-4 md:px-6 lg:px-8 mode-transition shrink-0 gap-3",
-          isDark ? "bg-[#0f172a]/90 border-white/10 backdrop-blur-md" : "bg-white/95 border-slate-200 backdrop-blur-md"
-        )}>
+        <header className="h-16 md:h-[72px] border-b flex items-center justify-between px-4 md:px-6 lg:px-8 mode-transition shrink-0 gap-3 apple-frosted sticky top-0 z-20">
           <div className="flex items-center gap-2 md:gap-4 truncate mr-2">
             {navigationStyle === 'collapsible' ? (
               <button 
@@ -3595,8 +3592,8 @@ export default function App() {
                 className={cn(
                   "min-h-[44px] min-w-[44px] md:min-h-[40px] md:min-w-[40px] rounded-xl border transition-colors cursor-pointer mr-1 flex items-center justify-center shrink-0",
                   isDark 
-                    ? "border-white/10 bg-white/5 text-brand-gold hover:bg-white/10 hover:text-yellow-400" 
-                    : "border-slate-300 bg-white text-brand-blue hover:bg-slate-50 hover:border-slate-400 shadow-sm"
+                    ? "border-white/10 bg-white/5 text-brand-gold hover:bg-white/10" 
+                    : "border-slate-200 bg-white text-brand-blue hover:bg-slate-50"
                 )}
                 title="Abrir Menú"
               >
@@ -4330,14 +4327,14 @@ export default function App() {
                             type="button"
                             onClick={() => handlePosProductSelect(product)}
                             className={cn(
-                              "text-left rounded-xl border cursor-pointer transition-colors flex flex-col justify-between min-h-[118px] h-full relative overflow-hidden group active:brightness-95",
+                              "text-left rounded-xl border cursor-pointer flex flex-col justify-between min-h-[126px] h-full relative overflow-hidden group active:brightness-95 transition-all",
                               isDark
                                 ? "bg-[#162036] border-white/10 hover:border-brand-gold/60 hover:bg-[#1c2842]"
-                                : "bg-white border-slate-200 hover:border-amber-400 hover:bg-amber-50/40"
+                                : "bg-white border-slate-200 hover:border-amber-400 hover:bg-amber-50/35"
                             )}
                           >
                             {product.imageUrl && (
-                              <div className="w-full h-20 overflow-hidden bg-slate-200 dark:bg-slate-800 shrink-0">
+                              <div className="w-full h-24 overflow-hidden bg-slate-100 dark:bg-slate-800 border-b border-black/5 dark:border-white/5 shrink-0">
                                 <img
                                   src={product.imageUrl}
                                   alt={product.name}
@@ -4373,7 +4370,7 @@ export default function App() {
                                   <p className={cn("text-[11px] line-clamp-1", isDark ? "text-slate-400" : "text-slate-500")}>{product.activeIngredient}</p>
                                 )}
                               </div>
-                              <div className="flex items-end justify-between gap-2 pt-1">
+                              <div className="flex items-end justify-between gap-2 pt-1.5 mt-auto">
                                 <p className="font-bold text-base sm:text-lg font-mono tabular-nums text-brand-gold leading-none">
                                   ${product.price?.toLocaleString('es-CL', { minimumFractionDigits: (window as any).appCurrencyDecimals ?? 0, maximumFractionDigits: (window as any).appCurrencyDecimals ?? 0 }) || '0'}
                                   {product.saleByWeight && <span className={cn("text-[11px] font-semibold ml-0.5", isDark ? "text-slate-300" : "text-slate-600")}>/kg</span>}
@@ -5309,11 +5306,11 @@ export default function App() {
                 exit={{ opacity: 0, scale: 0.98 }}
                 className="max-w-4xl mx-auto"
               >
-                <div className={cn("p-5 md:p-8 rounded-3xl border mb-6 apple-card", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
+                <div className="p-5 md:p-8 rounded-2xl border mb-6 apple-surface">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                     <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-brand-gold to-orange-400 flex items-center justify-center text-brand-blue-dark">
-                        <Users size={24} />
+                      <div className="w-11 h-11 rounded-xl bg-brand-gold/15 border border-brand-gold/25 flex items-center justify-center text-brand-gold shrink-0">
+                        <Users size={22} />
                       </div>
                       <div>
                         <h3 className="text-xl font-bold font-display">Gestión de Usuarios (RBAC)</h3>
@@ -5582,7 +5579,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className={cn("p-5 md:p-8 rounded-3xl border mb-6 apple-card", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
+                <div className="p-5 md:p-8 rounded-2xl border mb-6 apple-surface">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                     <div>
                       <h3 className="text-xl font-bold font-display">Invitaciones y Sincronización de Equipo</h3>
@@ -5679,24 +5676,24 @@ export default function App() {
                         <table className="w-full text-left border-collapse">
                           <thead>
                             <tr className="border-b border-slate-200 dark:border-white/10">
-                              <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Email</th>
-                              <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Rol Asignado</th>
-                              <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300">Fecha de Invitación</th>
-                              <th className="py-4 px-4 text-xs font-bold uppercase tracking-widest text-slate-600 dark:text-slate-300 text-right">Acción</th>
+                              <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">Email</th>
+                              <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">Rol asignado</th>
+                              <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">Fecha de invitación</th>
+                              <th className="py-3.5 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300 text-right">Acción</th>
                             </tr>
                           </thead>
                           <tbody>
                             {invitations.map(i => (
                               <tr key={i.id} className={cn("border-b border-black/5 hover:bg-black/5 transition-colors", isDark ? "border-white/5 hover:bg-white/5" : "")}>
-                                <td className="py-4 px-4 text-sm font-bold text-gray-900 dark:text-white">{i.email}</td>
-                                <td className="py-4 px-4 text-xs uppercase tracking-wider font-bold text-gray-500">{i.role}</td>
-                                <td className="py-4 px-4 text-sm text-gray-400 font-mono text-xs">
+                                <td className="py-3.5 px-4 text-sm font-semibold text-slate-900 dark:text-white">{i.email}</td>
+                                <td className="py-3.5 px-4 text-xs font-medium text-slate-600 dark:text-slate-300 capitalize">{i.role}</td>
+                                <td className="py-3.5 px-4 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                                   {new Date(i.createdAt).toLocaleDateString()}
                                 </td>
-                                <td className="py-4 px-4 text-right">
+                                <td className="py-3.5 px-4 text-right">
                                   <button 
                                     onClick={() => deleteInvitation(i.id)}
-                                    className="text-red-500 hover:text-red-400 font-bold text-xs uppercase"
+                                    className="text-red-600 dark:text-red-400 hover:underline font-medium text-xs"
                                   >
                                     Eliminar
                                   </button>
@@ -5712,19 +5709,20 @@ export default function App() {
                         {invitations.map(i => (
                           <div 
                             key={i.id}
-                            className={cn("p-4 rounded-2xl border space-y-3", isDark ? "bg-black/20 border-white/10" : "bg-white border-gray-200 shadow-sm")}
+                            className="p-4 rounded-xl border apple-well space-y-2.5"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-sm text-gray-950 dark:text-gray-50 break-all">{i.email}</span>
-                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-brand-gold/20 text-brand-gold tracking-wider shrink-0">
+                              <span className="font-semibold text-sm text-slate-900 dark:text-slate-50 break-all">{i.email}</span>
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-brand-gold capitalize shrink-0">
+                                <span className="w-1.5 h-1.5 rounded-full bg-brand-gold" aria-hidden="true" />
                                 {i.role}
                               </span>
                             </div>
                             <div className="flex items-center justify-between pt-2 border-t border-black/5 dark:border-white/5">
-                              <span className="text-[10px] text-gray-400 font-mono">Enviada: {new Date(i.createdAt).toLocaleDateString()}</span>
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">Enviada: {new Date(i.createdAt).toLocaleDateString()}</span>
                               <button 
                                 onClick={() => deleteInvitation(i.id)}
-                                className="text-red-500 hover:text-red-400 font-bold text-xs uppercase"
+                                className="text-red-600 dark:text-red-400 hover:underline font-medium text-xs"
                               >
                                 Eliminar
                               </button>
@@ -5739,11 +5737,11 @@ export default function App() {
                 </div>
 
                 {/* HISTORIAL DE ACCESOS Y SESIONES */}
-                <div className={cn("p-5 md:p-8 rounded-3xl border mb-6 apple-card", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
+                <div className="p-5 md:p-8 rounded-2xl border mb-6 apple-surface">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                     <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-cyan-400 to-indigo-500 flex items-center justify-center text-white">
-                        <History size={24} />
+                      <div className="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-500/25 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
+                        <History size={22} />
                       </div>
                       <div>
                         <h3 className="text-xl font-bold font-display">Historial de Accesos y Sesiones</h3>
@@ -8139,7 +8137,7 @@ export default function App() {
                   setShowPrintModal(false);
                   setLastReceiptSnapshot(null);
                 }}
-                className="no-print absolute inset-0 bg-brand-blue-dark/90 backdrop-blur-md"
+                className="no-print absolute inset-0 apple-sheet-backdrop"
               />
               <motion.div 
                 {...printGenie.panelProps}
@@ -8147,8 +8145,8 @@ export default function App() {
                 animate={printGenie.panelAnimate}
                 exit={printGenie.panelExit}
                 className={cn(
-                  "receipt-print-modal-shell relative w-full max-w-md max-h-[92vh] rounded-3xl shadow-2xl border flex flex-col overflow-hidden",
-                  isDark ? "bg-brand-blue border-white/10 text-white" : "bg-white border-slate-200 text-slate-900"
+                  "receipt-print-modal-shell relative w-full max-w-md max-h-[92vh] rounded-3xl apple-sheet flex flex-col overflow-hidden",
+                  isDark ? "text-white" : "text-slate-900"
                 )}
               >
                 {/* Compact Pinned Header */}
@@ -8219,7 +8217,7 @@ export default function App() {
                   <button 
                     type="button"
                     onClick={triggerBrowserReceiptPrint}
-                    className="flex-[1.7] py-3 px-4 bg-brand-gold text-brand-blue-dark rounded-xl font-bold text-sm shadow-lg shadow-brand-gold/20 hover:brightness-105 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                    className="flex-[1.7] py-3 px-4 bg-brand-gold text-brand-blue-dark rounded-xl font-semibold text-sm shadow-sm hover:brightness-105 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                   >
                     <Printer size={18} />
                     Imprimir Boleta (F1)
@@ -8338,17 +8336,14 @@ export default function App() {
             <nav
               aria-label="Navegación móvil"
               className={cn(
-                "md:hidden fixed bottom-0 left-0 right-0 z-40 grid items-stretch border-t pb-safe backdrop-blur-xl",
+                "md:hidden fixed bottom-0 left-0 right-0 z-40 grid items-stretch border-t pb-safe apple-frosted",
                 tabCount === 5
                   ? "grid-cols-5"
                   : tabCount === 4
                     ? "grid-cols-4"
                     : tabCount === 3
                       ? "grid-cols-3"
-                      : "grid-cols-2",
-                isDark
-                  ? "bg-brand-blue-dark/95 border-white/10"
-                  : "bg-white/95 border-slate-200"
+                      : "grid-cols-2"
               )}
             >
               {primaryModules.map(m => {

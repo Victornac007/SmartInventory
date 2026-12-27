@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   LineChart,
   Line,
@@ -100,9 +101,7 @@ export function DashboardFinanceOverview({
     [metrics.projections]
   );
 
-  const surfaceClass = isDark
-    ? 'bg-brand-blue-dark/50 border-white/10 apple-card'
-    : 'bg-white border-gray-200 apple-card';
+  const surfaceClass = 'apple-surface';
   const mutedText = isDark ? 'text-slate-400' : 'text-slate-500';
   const bodyText = isDark ? 'text-slate-200' : 'text-slate-800';
   const dividerColor = isDark ? 'border-white/10' : 'border-slate-200';
@@ -139,54 +138,41 @@ export function DashboardFinanceOverview({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            className={cn(
-              'flex items-center gap-1 p-1 rounded-xl border',
-              isDark ? 'bg-black/25 border-white/10' : 'bg-slate-100 border-slate-200'
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => setSourceMode('synced')}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                sourceMode === 'synced'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : isDark
-                    ? 'text-slate-300 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              Sincronizado
-            </button>
-            <button
-              type="button"
-              onClick={() => setSourceMode('excel_only')}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                sourceMode === 'excel_only'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : isDark
-                    ? 'text-slate-300 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              Planillas Excel
-            </button>
-            <button
-              type="button"
-              onClick={() => setSourceMode('pos_only')}
-              className={cn(
-                'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                sourceMode === 'pos_only'
-                  ? 'bg-brand-gold text-brand-blue-dark shadow-sm'
-                  : isDark
-                    ? 'text-slate-300 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              Solo POS
-            </button>
+          <div className="inline-flex items-center gap-0.5 p-1 rounded-xl apple-segmented-track">
+            {([
+              { id: 'synced', label: 'Sincronizado' },
+              { id: 'excel_only', label: 'Planillas Excel' },
+              { id: 'pos_only', label: 'Solo POS' },
+            ] as const).map((opt) => {
+              const active = sourceMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSourceMode(opt.id)}
+                  className={cn(
+                    'relative px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer apple-press',
+                    active
+                      ? isDark
+                        ? 'text-white'
+                        : 'text-slate-900'
+                      : isDark
+                        ? 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="finance-overview-source-pill"
+                      aria-hidden="true"
+                      transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                      className="absolute inset-0 rounded-lg apple-segmented-thumb"
+                    />
+                  )}
+                  <span className="relative z-10">{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <button
