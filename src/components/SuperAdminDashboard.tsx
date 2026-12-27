@@ -576,28 +576,28 @@ export function SuperAdminDashboard({
           {activeTab === 'overview' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <div className="flex items-center gap-3 text-brand-gold mb-3">
                     <Building2 size={20} />
                     <span className="text-sm font-bold uppercase tracking-wider">Locales Activos</span>
                   </div>
                   <p className="text-4xl font-display font-bold">{tenants.filter(t => t.status !== 'suspended').length}</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <div className="flex items-center gap-3 text-red-400 mb-3">
                     <Building2 size={20} />
                     <span className="text-sm font-bold uppercase tracking-wider">Suspendidos</span>
                   </div>
                   <p className="text-4xl font-display font-bold">{tenants.filter(t => t.status === 'suspended').length}</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <div className="flex items-center gap-3 text-blue-400 mb-3">
                     <Users size={20} />
                     <span className="text-sm font-bold uppercase tracking-wider">Usuarios Totales</span>
                   </div>
                   <p className="text-4xl font-display font-bold">{users.length}</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("p-6 rounded-3xl border flex flex-col justify-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <div className="flex items-center gap-3 text-green-400 mb-3">
                     <Shield size={20} />
                     <span className="text-sm font-bold uppercase tracking-wider">Plan Premium</span>
@@ -607,7 +607,7 @@ export function SuperAdminDashboard({
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className={cn("p-8 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("p-8 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <h3 className="text-xl font-display font-bold flex items-center gap-2 mb-6">
                     <Mail className="text-brand-gold" /> Anuncios Globales
                   </h3>
@@ -633,7 +633,7 @@ export function SuperAdminDashboard({
                   </button>
                 </div>
 
-                <div className={cn("p-8 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("p-8 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <div className="flex items-center gap-4 mb-6">
                     <Shield className="text-brand-gold" size={32} />
                     <div>
@@ -662,7 +662,7 @@ export function SuperAdminDashboard({
 
           {/* TENANTS TAB */}
           {activeTab === 'tenants' && (
-             <div className={cn("rounded-3xl border overflow-hidden pb-4", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+             <div className={cn("rounded-3xl border overflow-hidden pb-4", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               {/* Mobile cards */}
               <div className="grid grid-cols-1 gap-3 p-4 md:hidden">
                 {tenants.map(t => {
@@ -1044,7 +1044,7 @@ export function SuperAdminDashboard({
           {activeTab === 'users' && (
             <div className="space-y-6">
               {/* Controles de Filtco y Búsqueda */}
-              <div className={cn("p-6 rounded-3xl border space-y-4", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border space-y-4", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
                   {/* Búsqueda */}
                   <div className="relative w-full md:w-80">
@@ -1146,7 +1146,7 @@ export function SuperAdminDashboard({
               {/* Vista de Usuarios - Responsivo */}
               <div className="space-y-4">
                 {/* Desktop view table */}
-                <div className={cn("hidden md:block rounded-3xl border overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("hidden md:block rounded-3xl border overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <div className="overflow-x-auto w-full">
                   <table className="w-full text-left border-collapse min-w-[800px]">
                     <thead>
@@ -1268,7 +1268,7 @@ export function SuperAdminDashboard({
                     .map(u => (
                       <div 
                         key={u.id} 
-                        className={cn("p-5 rounded-2xl border space-y-4", isDark ? "bg-[#0f172a]/80 border-white/10" : "bg-white border-gray-200 shadow-sm")}
+                        className={cn("p-5 rounded-2xl border space-y-4", isDark ? "bg-[#0f172a]/80 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
@@ -1362,7 +1362,7 @@ export function SuperAdminDashboard({
           {/* INVITES TAB */}
           {activeTab === 'invites' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <input 
                   type="email" 
                   placeholder="Correo del nuevo usuario (ej. cuenta@gmail.com)" 
@@ -1417,7 +1417,7 @@ export function SuperAdminDashboard({
               {invitations.length > 0 ? (
                 <div className="space-y-4">
                   {/* Desktop view */}
-                  <div className={cn("hidden md:block rounded-3xl border overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                  <div className={cn("hidden md:block rounded-3xl border overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                     <div className="overflow-x-auto w-full">
                     <table className="w-full text-left border-collapse min-w-[760px]">
                       <thead>
@@ -1465,7 +1465,7 @@ export function SuperAdminDashboard({
                       return (
                       <div 
                         key={inv.id}
-                        className={cn("p-4 rounded-2xl border space-y-2.5", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}
+                        className={cn("p-4 rounded-2xl border space-y-2.5", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-bold text-sm text-gray-950 dark:text-gray-50 break-all">{inv.email}</span>
@@ -1505,7 +1505,7 @@ export function SuperAdminDashboard({
           {/* AUDITS TAB */}
           {activeTab === 'audits' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div>
                   <h3 className="font-display font-bold text-lg">Registro de Auditoría (Audit Trail)</h3>
                   <p className={cn("text-sm", isDark ? "text-gray-300" : "text-gray-600")}>Traza de eventos críticos del sistema y accesos.</p>
@@ -1523,7 +1523,7 @@ export function SuperAdminDashboard({
                 </div>
               </div>
               
-              <div className={cn("rounded-3xl border overflow-hidden p-8 text-center", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("rounded-3xl border overflow-hidden p-8 text-center", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <Shield size={48} className="mx-auto text-brand-gold opacity-70 mb-4" />
                 <h4 className="font-display font-bold text-xl mb-2">Módulo en Desarrollo</h4>
                 <p className={cn("max-w-md mx-auto", isDark ? "text-gray-300" : "text-gray-600")}>Para mantener el rendimiento, los logs detallados requerirán un Bucket de Storage específico o conexión a Cloud Logging. Próximamente integrado.</p>
@@ -1534,7 +1534,7 @@ export function SuperAdminDashboard({
           {/* BILLING TAB */}
           {activeTab === 'billing' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div>
                   <h3 className="font-display font-bold text-lg">Facturación y Planes de Suscripción</h3>
                   <p className={cn("text-sm", isDark ? "text-gray-300" : "text-gray-600")}>Gestión de paquetes de servicio, límites y cobros recurrentes de los locales.</p>
@@ -1563,13 +1563,13 @@ export function SuperAdminDashboard({
               
               {/* Resumen de Suscripciones */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <div className="absolute top-0 right-0 p-6 opacity-10"><Building2 size={64} /></div>
                   <p className="text-sm text-gray-500 font-bold tracking-wider uppercase mb-1">Cuentas Activas</p>
                   <h4 className="text-4xl font-display font-black text-brand-blue dark:text-brand-gold mb-2">{tenants.filter(t => t.status === 'active').length}</h4>
                   <p className="text-xs text-green-500 font-bold">Total registrados: {tenants.length}</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <div className="absolute top-0 right-0 p-6 opacity-10"><DollarSign size={64} /></div>
                   <p className="text-sm text-gray-500 font-bold tracking-wider uppercase mb-1">MRR Estimado</p>
                   <h4 className="text-4xl font-display font-black text-brand-blue dark:text-brand-gold mb-2">
@@ -1580,7 +1580,7 @@ export function SuperAdminDashboard({
                   </h4>
                   <p className={cn("text-xs font-bold", isDark ? "text-brand-gold/80" : "text-brand-blue/80")}>Sujeto a Pasarela Activa</p>
                 </div>
-                <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+                <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                   <div className="absolute top-0 right-0 p-6 opacity-10"><AlertTriangle size={64} /></div>
                   <p className={cn("text-sm font-bold tracking-wider uppercase mb-1", isDark ? "text-gray-300" : "text-gray-600")}>Cuentas en Mora / Suspendidas</p>
                   <h4 className="text-4xl font-display font-black text-red-500 mb-2">{tenants.filter(t => t.status === 'suspended' || t.status === 'overdue').length}</h4>
@@ -1589,7 +1589,7 @@ export function SuperAdminDashboard({
               </div>
 
               {/* MÓDULO DE SEGUIMIENTO Y CONTROL DE VENCIMIENTOS */}
-              <div className={cn("p-6 rounded-3xl border mt-8", isDark ? "bg-[#0f172a]/40 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border mt-8", isDark ? "bg-[#0f172a]/40 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 border-b pb-4 border-current/10">
                   <div>
                     <h3 className="font-display font-bold text-xl flex items-center gap-2">
@@ -2038,8 +2038,8 @@ export function SuperAdminDashboard({
                       className={cn(
                         "rounded-3xl border p-6 flex flex-col relative", 
                         plan.isPopular 
-                          ? (isDark ? "bg-[#0b1221] border-brand-blue" : "bg-blue-50/30 border-brand-blue shadow-md") 
-                          : (isDark ? "bg-[#0f172a]/30 border-white/10" : "bg-white border-gray-200 shadow-sm")
+                          ? (isDark ? "bg-[#0b1221] border-brand-blue apple-card-elevated" : "bg-blue-50/30 border-brand-blue apple-card-elevated") 
+                          : (isDark ? "bg-[#0f172a]/30 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")
                       )}
                     >
                       {plan.isPopular && (
@@ -2118,7 +2118,7 @@ export function SuperAdminDashboard({
           {/* REPORTS TAB */}
           {activeTab === 'reports' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div>
                   <h3 className="font-display font-bold text-lg">Reportes Financieros Consolidados</h3>
                   <p className={cn("text-sm", isDark ? "text-gray-300" : "text-gray-600")}>Analíticas de ventas y rentabilidad a nivel macro (Todos los negocios).</p>
@@ -2131,7 +2131,7 @@ export function SuperAdminDashboard({
                 </button>
               </div>
               
-              <div className={cn("rounded-3xl border overflow-hidden p-8 text-center", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("rounded-3xl border overflow-hidden p-8 text-center", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <BarChart3 size={48} className="mx-auto text-green-500 opacity-70 mb-4" />
                 <h4 className="font-display font-bold text-xl mb-2">Consolidado Mensual</h4>
                 <p className={cn("max-w-md mx-auto", isDark ? "text-gray-300" : "text-gray-600")}>Esta sección agregará los datos contables de los diferentes módulos (Punto de Venta de Restaurante, Farmacia y Bodega) para mostrarte las métricas unificadas.</p>
@@ -2142,7 +2142,7 @@ export function SuperAdminDashboard({
           {/* NOTIFICATIONS TAB */}
           {activeTab === 'notifications' && (
             <div className="space-y-6">
-              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border flex flex-col md:flex-row gap-4 justify-between items-start md:items-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div>
                   <h3 className="font-display font-bold text-lg">Comunicados Globales a Negocios</h3>
                   <p className={cn("text-sm", isDark ? "text-gray-300" : "text-gray-600")}>Envíe anuncios, actualizaciones o alertas a los usuarios de sus Tenants.</p>
@@ -2152,7 +2152,7 @@ export function SuperAdminDashboard({
                 </button>
               </div>
               
-              <div className={cn("rounded-3xl border overflow-hidden p-8 text-center", isDark ? "bg-[#0f172a]/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("rounded-3xl border overflow-hidden p-8 text-center", isDark ? "bg-[#0f172a]/50 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <Bell size={48} className="mx-auto text-amber-500 opacity-70 mb-4" />
                 <h4 className="font-display font-bold text-xl mb-2">Historial de Anuncios</h4>
                 <p className={cn("max-w-md mx-auto", isDark ? "text-gray-300" : "text-gray-600")}>No hay comunicados enviados. Al enviar un aviso desde aquí, aparecerá en el Dashboard de todos los usuarios según los permisos.</p>
@@ -3814,7 +3814,7 @@ Siga participando del módulo DTE.
                       
                       {/* Financial KPI Dashboard */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 flex items-center gap-3">
+                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 apple-card flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-orange-500/10 text-[#d94600] flex items-center justify-center">
                             <DollarSign size={20} />
                           </div>
@@ -3826,7 +3826,7 @@ Siga participando del módulo DTE.
                           </div>
                         </div>
 
-                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 flex items-center gap-3">
+                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 apple-card flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                             <CheckCircle2 size={20} />
                           </div>
@@ -3838,7 +3838,7 @@ Siga participando del módulo DTE.
                           </div>
                         </div>
 
-                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 flex items-center gap-3">
+                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 apple-card flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                             <Activity size={20} />
                           </div>
@@ -3850,7 +3850,7 @@ Siga participando del módulo DTE.
                           </div>
                         </div>
 
-                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 flex items-center gap-3">
+                        <div className="p-4 bg-white dark:bg-[#0d121e] border rounded-2xl border-gray-200 dark:border-white/10 apple-card flex items-center gap-3">
                           <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                             <Clock size={20} />
                           </div>
@@ -3865,7 +3865,7 @@ Siga participando del módulo DTE.
                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                         
                         {/* Interactive transaction feeds */}
-                        <div className="lg:col-span-2 border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 space-y-4">
+                        <div className="lg:col-span-2 border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 apple-card space-y-4">
                           <div className="flex items-center justify-between">
                             <h3 className="text-sm font-bold text-gray-800 dark:text-gray-200">Historial Diario de Ventas (Boletas SII)</h3>
                             <button 
@@ -3917,7 +3917,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                         </div>
 
                         {/* Visual daily billing metrics chart representation */}
-                        <div className="border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 flex flex-col justify-between">
+                        <div className="border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 apple-card flex flex-col justify-between">
                           <div>
                             <h4 className="text-xs font-bold text-gray-800 dark:text-gray-200 mb-1">Tendencia de Venta por Hora</h4>
                             <p className="text-[10px] text-gray-600 dark:text-gray-300">Curva simulada de consumo de barra vs salón.</p>
@@ -4073,7 +4073,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         
                         {/* Hardware Thermal Printers Simulator */}
-                        <div className="border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 space-y-4">
+                        <div className="border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 apple-card space-y-4">
                           <div>
                             <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
                               <Printer size={16} className="text-[#d94600]" /> Hardware: Cola de Impresión Térmica
@@ -4130,7 +4130,7 @@ Detalle de Boletas SII registradas:\n` + cashTransactions.map(t => ` - #${t.id} 
                         </div>
 
                         {/* Tax Entity Billing (DTE Schema) */}
-                        <div className="border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 space-y-4">
+                        <div className="border rounded-3xl p-5 bg-white dark:bg-[#0d121e] border-gray-200 dark:border-white/10 apple-card space-y-4">
                           <div>
                             <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
                               <FileText size={16} className="text-[#d94600]" /> Configuración Tributaria DTE (Certificación SII)

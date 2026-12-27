@@ -284,7 +284,7 @@ export function FinanceView({
     >
       {/* Panel de Monitoreo en Vivo de Hoy (Solo para Administradores) */}
       {(currentUserProfile?.role === 'admin' || currentUserProfile?.role === 'superadmin' || isAdmin) && (
-        <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+        <div className={cn("p-6 rounded-3xl border relative overflow-hidden", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
           <div className="absolute top-4 right-4 flex items-center gap-1.5 px-3 py-1 bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 rounded-full text-[11px] font-bold tracking-wider uppercase">
             <span className="w-1.5 h-1.5 bg-amber-600 dark:bg-amber-400 rounded-full" aria-hidden="true"></span>
             En Vivo (Hoy)
@@ -452,7 +452,7 @@ export function FinanceView({
         ) : (
         <div className="space-y-6">
           {!currentSession ? (
-            <div className={cn("p-8 rounded-3xl border flex flex-col items-center text-center", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-8 rounded-3xl border flex flex-col items-center text-center", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <div className="w-16 h-16 rounded-full bg-brand-gold/20 flex items-center justify-center text-brand-gold mb-4">
                 <HandCoins size={32} />
               </div>
@@ -480,7 +480,7 @@ export function FinanceView({
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Egresos de Turno */}
-              <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div className="flex items-center gap-3 mb-6">
                   <HandCoins className="text-red-700 dark:text-red-400" />
                   <h3 className="font-display font-bold text-lg">Egresos de Turno (Retiros)</h3>
@@ -535,7 +535,7 @@ export function FinanceView({
               </div>
 
               {/* Cierre de Caja */}
-              <div className={cn("p-6 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border flex flex-col", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div className="flex items-center gap-3 mb-6">
                   <AlertCircle className="text-brand-gold" />
                   <h3 className="font-display font-bold text-lg">Cierre de Caja (X/Z Report)</h3>
@@ -614,7 +614,7 @@ export function FinanceView({
               .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
             const totalIncomes = incomeTxs.reduce((s, t) => s + t.amount, 0);
             return (
-              <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div>
                     <h3 className="font-display font-bold text-lg">Ingresos por Abonos y Convenios</h3>
@@ -653,7 +653,7 @@ export function FinanceView({
           })()}
 
           {/* Historial de Turnos */}
-          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
             <h3 className="font-display font-bold text-lg mb-4">Historial de Turnos</h3>
             {/* Mobile cards */}
             <div className="grid grid-cols-1 gap-3 md:hidden">
@@ -855,7 +855,7 @@ export function FinanceView({
           {/* Configuration */}
           {isSuperAdmin && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-              <div className={cn("p-6 rounded-3xl border flex items-center justify-between gap-4", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border flex items-center justify-between gap-4", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div>
                   <h3 className="font-display font-bold text-lg">Configuración de Impuestos</h3>
                   <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>El porcentaje definido se aplicará a todas las nuevas ventas.</p>
@@ -871,7 +871,7 @@ export function FinanceView({
                   <span className="font-bold">%</span>
                 </div>
               </div>
-              <div className={cn("p-6 rounded-3xl border flex items-center justify-between gap-4", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("p-6 rounded-3xl border flex items-center justify-between gap-4", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                 <div>
                   <h3 className="font-display font-bold text-lg">Formato de Moneda</h3>
                   <p className={cn("text-sm", isDark ? "text-slate-300" : "text-slate-600")}>Cantidad de decimales para mostrar en precios.</p>
@@ -889,7 +889,7 @@ export function FinanceView({
                   </select>
                 </div>
               </div>
-              <div className={cn("md:col-span-2 p-6 rounded-3xl border space-y-5", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+              <div className={cn("md:col-span-2 p-6 rounded-3xl border space-y-5", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
                  <h3 className="font-display font-bold text-lg">Datos Legales para Facturación Electrónica</h3>
                  <StoreLogoUploader
                    isDark={isDark}
@@ -954,7 +954,7 @@ export function FinanceView({
           )}
 
           {/* Barra de sincronización con Planillas Excel */}
-          <div className={cn("p-4 rounded-2xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+          <div className={cn("p-4 rounded-2xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
             <div className="space-y-0.5">
               <div className="flex items-center gap-2 text-sm font-bold">
                 <FileSpreadsheet size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -1017,7 +1017,7 @@ export function FinanceView({
 
           {/* Scorecards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <div className={cn("flex items-center gap-3 mb-2", isDark ? "text-slate-200" : "text-slate-700")}>
                 <Wallet size={20} className="text-brand-gold" />
                 <span className="font-bold text-sm uppercase tracking-widest">Cartera del Local</span>
@@ -1030,7 +1030,7 @@ export function FinanceView({
               </div>
             </div>
             
-            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <div className="flex items-center gap-3 mb-2">
                 <Landmark size={20} className="text-blue-700 dark:text-blue-400" />
                 <span className="font-bold text-sm uppercase tracking-widest text-blue-700 dark:text-blue-400">Cartera de IVA</span>
@@ -1045,7 +1045,7 @@ export function FinanceView({
               </div>
             </div>
 
-            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <div className="flex items-center gap-3 mb-2">
                 <TrendingUp size={20} className="text-emerald-700 dark:text-emerald-400" />
                 <span className="font-bold text-sm uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Ingresos Totales</span>
@@ -1066,7 +1066,7 @@ export function FinanceView({
           </div>
 
           {/* Chart */}
-          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
               <div>
                 <h3 className={cn("font-bold text-base", isDark ? "text-slate-100" : "text-slate-800")}>
@@ -1227,7 +1227,7 @@ export function FinanceView({
           </div>
 
           {/* Proyecciones de Rendimiento Financiero */}
-          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
             <div className="flex items-center gap-2 mb-2">
               <TrendingUp className="text-brand-gold" size={20} />
               <h3 className="font-display font-bold text-lg">Proyecciones y Estimación de Rendimiento</h3>
@@ -1342,7 +1342,7 @@ export function FinanceView({
             })}
           </div>
 
-          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
             {/* Mobile cards */}
             <div className="grid grid-cols-1 gap-3 md:hidden max-h-[60vh] overflow-y-auto custom-scrollbar">
               {sortedSales.slice(0, 100).map((sale) => (
@@ -1465,7 +1465,7 @@ export function FinanceView({
       {activeTab === 'tips' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <div className="flex items-center gap-3 mb-2">
                 <Users size={20} className="text-brand-gold" />
                 <span className="font-bold text-sm uppercase tracking-widest text-brand-gold">Total Propinas</span>
@@ -1478,7 +1478,7 @@ export function FinanceView({
               </div>
             </div>
             
-            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <div className="flex items-center gap-3 mb-2">
                 <HandCoins size={20} className="text-emerald-700 dark:text-emerald-400" />
                 <span className="font-bold text-sm uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Propinas en Efectivo</span>
@@ -1491,7 +1491,7 @@ export function FinanceView({
               </div>
             </div>
 
-            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-6 rounded-3xl border flex flex-col justify-between h-40", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <div className="flex items-center gap-3 mb-2">
                 <Landmark size={20} className="text-blue-700 dark:text-blue-400" />
                 <span className="font-bold text-sm uppercase tracking-widest text-blue-700 dark:text-blue-400">Propinas en Tarjeta</span>
@@ -1506,7 +1506,7 @@ export function FinanceView({
           </div>
 
           {/* Listado de propinas por mesero */}
-          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display font-bold text-lg">Distribución de Propinas por Mesero</h3>
             </div>
@@ -1621,7 +1621,7 @@ export function FinanceView({
             </div>
           </div>
 
-          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+          <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
             {/* Mobile cards */}
             <div className="grid grid-cols-1 gap-3 md:hidden max-h-[60vh] overflow-y-auto custom-scrollbar">
               {(() => {
@@ -1864,7 +1864,7 @@ export function FinanceView({
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Formulario OPEX */}
-            <div className={cn("p-6 rounded-3xl border h-fit", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-6 rounded-3xl border h-fit", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <h3 className="font-display font-bold text-lg mb-4">Registrar Nuevo Gasto</h3>
               <form onSubmit={(e) => {
                 e.preventDefault();
@@ -1914,7 +1914,7 @@ export function FinanceView({
             </div>
 
             {/* Listado OPEX */}
-            <div className={cn("lg:col-span-2 p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("lg:col-span-2 p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <h3 className="font-display font-bold text-lg mb-4">Gastos Operativos Registrados</h3>
               {/* Mobile cards */}
               <div className="grid grid-cols-1 gap-3 md:hidden max-h-[60vh] overflow-y-auto custom-scrollbar">
@@ -2030,7 +2030,7 @@ export function FinanceView({
           
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Pie Chart - Contribución por Categoría */}
-            <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <h3 className="font-display font-bold text-lg mb-2">Contribución al Margen por Categoría</h3>
               <p className={cn("text-xs mb-6", isDark ? "text-slate-300" : "text-slate-600")}>¿Qué familias de productos generan la mayor rentabilidad (Ingresos - COGS)?</p>
               
@@ -2089,7 +2089,7 @@ export function FinanceView({
             </div>
 
             {/* Composed Chart - Ingresos y Ticket Promedio por Hora */}
-            <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-6 rounded-3xl border", isDark ? "bg-white/5 border-white/10 apple-card" : "bg-white border-gray-200 apple-card")}>
               <h3 className="font-display font-bold text-lg mb-2">Ingresos y Ticket Promedio por Hora</h3>
               <p className={cn("text-xs mb-6", isDark ? "text-slate-300" : "text-slate-600")}>Visualiza la concentración de ventas y el valor promedio de compra por cada hora.</p>
 

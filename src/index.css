@@ -17,6 +17,19 @@
   --app-border: #e2e8f0;
   --app-text: #0f172a;
   --app-text-muted: #475569;
+  /* Apple-style multi-layered physical card elevation (light) */
+  --apple-shadow-card:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 4px 12px -2px rgba(15, 23, 42, 0.06),
+    0 16px 36px -14px rgba(15, 23, 42, 0.11);
+  --apple-shadow-card-hover:
+    0 2px 4px rgba(15, 23, 42, 0.05),
+    0 10px 24px -4px rgba(15, 23, 42, 0.09),
+    0 26px 48px -14px rgba(15, 23, 42, 0.15);
+  --apple-shadow-elevated:
+    0 2px 6px rgba(15, 23, 42, 0.05),
+    0 14px 32px -6px rgba(15, 23, 42, 0.10),
+    0 32px 64px -16px rgba(15, 23, 42, 0.17);
   color-scheme: light;
 }
 .dark,
@@ -34,6 +47,22 @@
   --app-border: rgba(255, 255, 255, 0.09);
   --app-text: #f8fafc;
   --app-text-muted: #cbd5e1;
+  /* Apple-style dark elevation: top inner specular rim + deep ambient grounding */
+  --apple-shadow-card:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 3px rgba(0, 0, 0, 0.34),
+    0 8px 20px -6px rgba(0, 0, 0, 0.42),
+    0 20px 42px -14px rgba(0, 0, 0, 0.48);
+  --apple-shadow-card-hover:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    0 2px 6px rgba(0, 0, 0, 0.40),
+    0 14px 30px -6px rgba(0, 0, 0, 0.50),
+    0 28px 56px -14px rgba(0, 0, 0, 0.58);
+  --apple-shadow-elevated:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 4px 10px rgba(0, 0, 0, 0.45),
+    0 18px 40px -8px rgba(0, 0, 0, 0.56),
+    0 36px 72px -16px rgba(0, 0, 0, 0.65);
   color-scheme: dark;
 }
 
@@ -234,15 +263,41 @@
   }
 }
 
-/* Single-elevation flat surfaces with subtle hairline borders */
+/* Apple-style layered elevation surfaces with subtle hairline borders */
 .glass-card {
   background-color: var(--app-surface);
   border: 1px solid var(--app-border);
+  box-shadow: var(--apple-shadow-card);
   @apply rounded-2xl;
 }
 
 .glass-card-light {
-  @apply bg-white border border-slate-200 shadow-xs rounded-2xl;
+  @apply bg-white border border-slate-200 rounded-2xl;
+  box-shadow: var(--apple-shadow-card);
+}
+
+.apple-card {
+  box-shadow: var(--apple-shadow-card);
+}
+
+.apple-card-hover {
+  box-shadow: var(--apple-shadow-card);
+  transition:
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .apple-card-hover:hover {
+    box-shadow: var(--apple-shadow-card-hover);
+    transform: translateY(-2px);
+  }
+}
+
+.apple-card-elevated {
+  box-shadow: var(--apple-shadow-elevated);
 }
 
 .active-nav-item {
@@ -590,6 +645,14 @@ html.theme-transitioning .theme-wave-ring {
     box-shadow: none !important;
     background: transparent !important;
     transform: none !important;
+  }
+
+  .glass-card,
+  .glass-card-light,
+  .apple-card,
+  .apple-card-hover,
+  .apple-card-elevated {
+    box-shadow: none !important;
   }
 
   .receipt-print-area, .receipt-print-area * {

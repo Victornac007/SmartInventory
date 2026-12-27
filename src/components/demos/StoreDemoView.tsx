@@ -318,8 +318,8 @@ export function StoreDemoView({ isDark }: { isDark: boolean }) {
   }, [sales]);
 
   const cardSurface = isDark
-    ? 'bg-[#0f172a]/70 border-white/10'
-    : 'bg-white border-slate-200 shadow-sm';
+    ? 'bg-[#0f172a]/70 border-white/10 apple-card'
+    : 'bg-white border-slate-200 apple-card';
 
   return (
     <div className="space-y-6">

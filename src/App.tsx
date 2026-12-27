@@ -3086,7 +3086,7 @@ export default function App() {
       case 'trend':
         return (
           <div className="space-y-8">
-            <div className={cn("p-5 md:p-8 rounded-2xl border", isDark ? "bg-brand-blue-dark/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+            <div className={cn("p-5 md:p-8 rounded-2xl border apple-card", isDark ? "bg-brand-blue-dark/50 border-white/10" : "bg-white border-gray-200")}>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                 <h3 className="font-display font-bold text-lg">Tendencia Histórica (30 días)</h3>
                 <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
@@ -3245,8 +3245,8 @@ export default function App() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {criticalProducts.map(product => (
                 <div key={product.id} className={cn(
-                  "p-5 rounded-2xl border transition-all duration-300 flex flex-col justify-between group",
-                  isDark ? "bg-brand-blue-dark/50 border-white/10 hover:border-brand-gold/50" : "bg-gray-50 border-gray-200 hover:border-brand-gold hover:shadow-lg"
+                  "p-5 rounded-2xl border apple-card-hover flex flex-col justify-between group",
+                  isDark ? "bg-brand-blue-dark/50 border-white/10 hover:border-brand-gold/50" : "bg-white border-gray-200 hover:border-brand-gold"
                 )}>
                   <div>
                     <div className="flex justify-between items-start mb-3">
@@ -3300,7 +3300,7 @@ export default function App() {
         ).sort((a, b) => getTimeSafe(b.date) - getTimeSafe(a.date)).slice(0, 6);
 
         return (
-          <div className={cn("p-5 md:p-8 rounded-2xl border", isDark ? "bg-brand-blue-dark/50 border-white/10" : "bg-white border-gray-200 shadow-sm")}>
+          <div className={cn("p-5 md:p-8 rounded-2xl border apple-card", isDark ? "bg-brand-blue-dark/50 border-white/10" : "bg-white border-gray-200")}>
             <div className="flex items-center justify-between mb-8">
               <div>
                 <h3 className="font-display font-bold text-lg">Alertas de Costos (Proveedores)</h3>
@@ -3437,7 +3437,7 @@ export default function App() {
 
       case 'scanner':
         return (
-          <div className={cn("p-5 md:p-8 rounded-2xl flex flex-col md:flex-row gap-6 items-start md:items-center justify-between", isDark ? "glass-card border border-white/10" : "bg-white border border-gray-200 shadow-sm")}>
+          <div className={cn("p-5 md:p-8 rounded-2xl flex flex-col md:flex-row gap-6 items-start md:items-center justify-between apple-card", isDark ? "glass-card border border-white/10" : "bg-white border border-gray-200")}>
             <div className="flex gap-4 items-start">
               <div className="w-12 h-12 rounded-xl bg-brand-gold/10 text-brand-gold flex items-center justify-center shrink-0">
                 <Barcode size={24} />
@@ -4173,7 +4173,7 @@ export default function App() {
                 className="h-auto md:h-[calc(100vh-10.5rem)] lg:h-[calc(100vh-11rem)] flex flex-col md:flex-row gap-4 lg:gap-5 -mx-4 -mb-24 sm:-mx-5 sm:-mb-8 lg:-mx-6 lg:-mb-8 p-3 sm:p-4 lg:p-5"
               >
                 {/* Product Selection / Search */}
-                <div className={cn("flex-1 rounded-2xl border flex flex-col overflow-hidden max-h-full", isDark ? "bg-[#0f172a] border-white/10" : "bg-white border-slate-200 shadow-xs")}>
+                <div className={cn("flex-1 rounded-2xl border flex flex-col overflow-hidden max-h-full apple-card", isDark ? "bg-[#0f172a] border-white/10" : "bg-white border-slate-200")}>
                   {/* Compact Single-Band POS Toolbar */}
                   <div className={cn("p-3.5 sm:p-4 border-b shrink-0 space-y-3", isDark ? "border-white/10" : "border-slate-200")}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4413,7 +4413,7 @@ export default function App() {
                 </div>
 
                 {/* Cart & Checkout */}
-                <div className={cn("w-full md:w-[370px] lg:w-[390px] shrink-0 rounded-2xl border flex flex-col h-[50vh] md:h-full md:max-h-full overflow-hidden", isDark ? "bg-[#0f172a] border-white/10" : "bg-white border-slate-200 shadow-xs")}>
+                <div className={cn("w-full md:w-[370px] lg:w-[390px] shrink-0 rounded-2xl border flex flex-col h-[50vh] md:h-full md:max-h-full overflow-hidden apple-card", isDark ? "bg-[#0f172a] border-white/10" : "bg-white border-slate-200")}>
                   <div className={cn("px-4 py-3.5 border-b shrink-0 space-y-2", isDark ? "border-white/10" : "border-slate-200")}>
                     <h3 className="font-display font-bold text-base flex items-center justify-between">
                        <div className="flex items-center gap-2">
@@ -5309,7 +5309,7 @@ export default function App() {
                 exit={{ opacity: 0, scale: 0.98 }}
                 className="max-w-4xl mx-auto"
               >
-                <div className={cn("p-5 md:p-8 rounded-3xl shadow-xl border mb-6", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
+                <div className={cn("p-5 md:p-8 rounded-3xl border mb-6 apple-card", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-brand-gold to-orange-400 flex items-center justify-center text-brand-blue-dark">
@@ -5582,7 +5582,7 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className={cn("p-5 md:p-8 rounded-3xl shadow-xl border mb-6", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
+                <div className={cn("p-5 md:p-8 rounded-3xl border mb-6 apple-card", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                     <div>
                       <h3 className="text-xl font-bold font-display">Invitaciones y Sincronización de Equipo</h3>
@@ -5739,7 +5739,7 @@ export default function App() {
                 </div>
 
                 {/* HISTORIAL DE ACCESOS Y SESIONES */}
-                <div className={cn("p-5 md:p-8 rounded-3xl shadow-xl border mb-6", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
+                <div className={cn("p-5 md:p-8 rounded-3xl border mb-6 apple-card", isDark ? "glass-card border-white/10" : "bg-white border-gray-200")}>
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-cyan-400 to-indigo-500 flex items-center justify-center text-white">
@@ -8754,7 +8754,7 @@ function NavItem({
 function StatCard({ icon, title, value, trend, trendColor = 'green', isDark }: { icon: React.ReactNode, title: string, value: string, trend?: string, trendColor?: 'green' | 'red', isDark: boolean }) {
   return (
     <div className={cn(
-      "p-5 rounded-2xl border flex flex-col justify-between min-h-[7.75rem] transition-colors duration-200",
+      "p-5 rounded-2xl border apple-card-hover flex flex-col justify-between min-h-[7.75rem]",
       isDark 
         ? "bg-brand-blue border-white/10 hover:border-brand-gold/40" 
         : "bg-white border-slate-200 hover:border-slate-300"

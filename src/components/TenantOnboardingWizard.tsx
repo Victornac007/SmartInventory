@@ -295,10 +295,10 @@ export function TenantOnboardingWizard({
                     type="button"
                     onClick={() => setScreen('step-type')}
                     className={cn(
-                      'group text-left rounded-2xl border p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-200 cursor-pointer hover:-translate-y-0.5 shadow-sm',
+                      'group text-left rounded-2xl border p-6 sm:p-7 flex flex-col justify-between gap-6 apple-card-hover cursor-pointer',
                       isDark
                         ? 'bg-white/[0.04] border-white/12 hover:border-amber-400/60 hover:bg-white/[0.06]'
-                        : 'bg-white border-slate-200 hover:border-amber-500/60 hover:shadow-md'
+                        : 'bg-white border-slate-200 hover:border-amber-500/60'
                     )}
                   >
                     <div className="space-y-4">
@@ -326,7 +326,7 @@ export function TenantOnboardingWizard({
                   {/* Join existing business card */}
                   <div
                     className={cn(
-                      'rounded-2xl border p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-200 shadow-sm',
+                      'rounded-2xl border p-6 sm:p-7 flex flex-col justify-between gap-6 apple-card transition-colors duration-200',
                       isDark
                         ? 'bg-white/[0.025] border-white/12'
                         : 'bg-white border-slate-200'
@@ -473,10 +473,10 @@ export function TenantOnboardingWizard({
                             : undefined
                         }
                         className={cn(
-                          'group text-left rounded-2xl border overflow-hidden flex flex-col transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
+                          'group text-left rounded-2xl border overflow-hidden flex flex-col apple-card-hover cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2',
                           isDark
                             ? 'bg-white/[0.03] border-white/12 hover:bg-white/[0.05] focus-visible:ring-offset-[#080c15]'
-                            : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm focus-visible:ring-offset-white'
+                            : 'bg-white border-slate-200 hover:border-slate-300 focus-visible:ring-offset-white'
                         )}
                       >
                         {/* Photographic header */}
@@ -633,8 +633,8 @@ export function TenantOnboardingWizard({
                     {/* Store Name */}
                     <div
                       className={cn(
-                        'rounded-2xl border p-5 sm:p-6 space-y-3',
-                        isDark ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200 shadow-sm'
+                        'rounded-2xl border p-5 sm:p-6 space-y-3 apple-card',
+                        isDark ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200'
                       )}
                     >
                       <label
@@ -674,8 +674,8 @@ export function TenantOnboardingWizard({
                     {/* Color Palette */}
                     <div
                       className={cn(
-                        'rounded-2xl border p-5 sm:p-6 space-y-4',
-                        isDark ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200 shadow-sm'
+                        'rounded-2xl border p-5 sm:p-6 space-y-4 apple-card',
+                        isDark ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200'
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -828,8 +828,8 @@ export function TenantOnboardingWizard({
                   <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
                     <div
                       className={cn(
-                        'rounded-2xl border p-5 space-y-5',
-                        isDark ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200 shadow-sm'
+                        'rounded-2xl border p-5 space-y-5 apple-card',
+                        isDark ? 'bg-white/[0.03] border-white/10' : 'bg-white border-slate-200'
                       )}
                     >
                       <div className="flex items-center justify-between text-xs">

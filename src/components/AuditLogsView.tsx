@@ -29,7 +29,7 @@ export function AuditLogsView({ auditLogs, accessLogs = [], isDark }: AuditLogsV
   );
 
   return (
-    <div className={cn("rounded-3xl p-6 md:p-8 shadow-xl min-h-[60vh] flex flex-col", isDark ? "glass-card border border-white/10" : "bg-white border border-gray-200")}>
+    <div className={cn("rounded-3xl p-6 md:p-8 min-h-[60vh] flex flex-col apple-card", isDark ? "glass-card border border-white/10" : "bg-white border border-gray-200")}>
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
         <div>
           <h2 className="text-2xl font-bold font-display flex items-center gap-3">

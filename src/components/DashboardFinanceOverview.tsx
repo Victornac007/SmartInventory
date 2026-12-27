@@ -101,8 +101,8 @@ export function DashboardFinanceOverview({
   );
 
   const surfaceClass = isDark
-    ? 'bg-brand-blue-dark/50 border-white/10'
-    : 'bg-white border-gray-200 shadow-sm';
+    ? 'bg-brand-blue-dark/50 border-white/10 apple-card'
+    : 'bg-white border-gray-200 apple-card';
   const mutedText = isDark ? 'text-slate-400' : 'text-slate-500';
   const bodyText = isDark ? 'text-slate-200' : 'text-slate-800';
   const dividerColor = isDark ? 'border-white/10' : 'border-slate-200';

@@ -679,7 +679,7 @@ function BusinessCapabilityCarousel({
         }
       }}
       className={cn(
-        'group rounded-2xl overflow-hidden border shadow-2xl select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lp-accent-on-photo)]',
+        'group rounded-2xl overflow-hidden border apple-card-elevated select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--lp-accent-on-photo)]',
         isDark ? 'border-white/15 bg-[#0b111d]/90' : 'border-white/30 bg-white'
       )}
     >
@@ -1576,8 +1576,8 @@ export function LandingPage({ error }: { error?: string | null }) {
                   {/* 01. Invoice import spotlight */}
                   <div
                     className={cn(
-                      'lg:col-span-2 rounded-2xl border p-6 sm:p-8 flex flex-col justify-between gap-8',
-                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-slate-50/70'
+                      'lg:col-span-2 rounded-2xl border p-6 sm:p-8 flex flex-col justify-between gap-8 apple-card',
+                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-white'
                     )}
                   >
                     <div className="max-w-2xl space-y-3">
@@ -1619,8 +1619,8 @@ export function LandingPage({ error }: { error?: string | null }) {
                   {/* 02. Camera Barcode Scanner */}
                   <div
                     className={cn(
-                      'rounded-2xl border p-6 sm:p-8 flex flex-col justify-between gap-6',
-                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-slate-50/70'
+                      'rounded-2xl border p-6 sm:p-8 flex flex-col justify-between gap-6 apple-card',
+                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-white'
                     )}
                   >
                     <div className="space-y-3">
@@ -1658,8 +1658,8 @@ export function LandingPage({ error }: { error?: string | null }) {
                   {/* 03. Roles & Audit */}
                   <div
                     className={cn(
-                      'rounded-2xl border p-6 sm:p-8 flex flex-col justify-between gap-6',
-                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-slate-50/70'
+                      'rounded-2xl border p-6 sm:p-8 flex flex-col justify-between gap-6 apple-card',
+                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-white'
                     )}
                   >
                     <div className="space-y-3">
@@ -1693,8 +1693,8 @@ export function LandingPage({ error }: { error?: string | null }) {
                   {/* 04. Interactive Finance / Agreements / Loyalty Switcher */}
                   <div
                     className={cn(
-                      'lg:col-span-2 rounded-2xl border p-6 sm:p-8 flex flex-col justify-between gap-6',
-                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-slate-50/70'
+                      'lg:col-span-2 rounded-2xl border p-6 sm:p-8 flex flex-col justify-between gap-6 apple-card',
+                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-white'
                     )}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -1779,8 +1779,8 @@ export function LandingPage({ error }: { error?: string | null }) {
                   {/* 05. Live palette preview + interactive branded receipt + offline + signage */}
                   <div
                     className={cn(
-                      'lg:col-span-3 rounded-2xl border p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-8',
-                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-slate-50/70'
+                      'lg:col-span-3 rounded-2xl border p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-8 apple-card',
+                      isDark ? 'border-white/10 bg-white/[0.025]' : 'border-slate-200 bg-white'
                     )}
                   >
                     <div className="space-y-6 max-w-2xl min-w-0">
