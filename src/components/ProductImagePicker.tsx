@@ -7,6 +7,7 @@ import {
   Grid,
   Loader2,
   Package,
+  Search,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -46,6 +47,7 @@ export function ProductImagePicker({
   const [galleryFilter, setGalleryFilter] = useState<PresetGalleryCategory | 'all'>(() =>
     getDefaultGalleryFilterForBusiness(businessType)
   );
+  const [gallerySearch, setGallerySearch] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -53,10 +55,22 @@ export function ProductImagePicker({
 
   const currentDataSizeKb = estimateProductImageSizeKb(imageUrl);
 
+  const categoryCounts = useMemo(() => {
+    const counts = { restaurant: 0, store: 0, pharmacy: 0, all: PRESET_PRODUCT_IMAGES.length };
+    for (const item of PRESET_PRODUCT_IMAGES) {
+      counts[item.category] += 1;
+    }
+    return counts;
+  }, []);
+
   const filteredPresets = useMemo(() => {
-    if (galleryFilter === 'all') return PRESET_PRODUCT_IMAGES;
-    return PRESET_PRODUCT_IMAGES.filter((item) => item.category === galleryFilter);
-  }, [galleryFilter]);
+    const q = gallerySearch.trim().toLowerCase();
+    return PRESET_PRODUCT_IMAGES.filter((item) => {
+      if (galleryFilter !== 'all' && item.category !== galleryFilter) return false;
+      if (q && !item.label.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [galleryFilter, gallerySearch]);
 
   const handleFile = async (file: File | undefined) => {
     if (!file || disabled) return;
@@ -283,11 +297,12 @@ export function ProductImagePicker({
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {([
-                    { id: 'store', label: 'Tienda (14)' },
-                    { id: 'pharmacy', label: 'Farmacia (8)' },
-                    { id: 'all', label: 'Todos (22)' },
+                    { id: 'restaurant', label: `Restaurante (${categoryCounts.restaurant})` },
+                    { id: 'store', label: `Tienda (${categoryCounts.store})` },
+                    { id: 'pharmacy', label: `Farmacia (${categoryCounts.pharmacy})` },
+                    { id: 'all', label: `Todos (${categoryCounts.all})` },
                   ] as const).map((tab) => {
                     const active = galleryFilter === tab.id;
                     return (
@@ -316,48 +331,82 @@ export function ProductImagePicker({
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 max-h-56 overflow-y-auto custom-scrollbar pr-1">
-                {filteredPresets.map((item) => {
-                  const selected = imageUrl === item.url;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleSelectPreset(item.url, item.label)}
-                      className={cn(
-                        'group relative rounded-xl border overflow-hidden text-left transition-all cursor-pointer flex flex-col',
-                        selected
-                          ? 'border-brand-gold ring-2 ring-brand-gold/50'
-                          : isDark
-                            ? 'border-white/10 hover:border-white/30 bg-white/[0.03]'
-                            : 'border-slate-200 hover:border-slate-400 bg-white'
-                      )}
-                    >
-                      <div className="relative aspect-square w-full bg-[#f4f4f5] overflow-hidden">
-                        <img
-                          src={item.url}
-                          alt={item.label}
-                          loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                        />
-                        {selected && (
-                          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-md bg-brand-gold text-brand-blue-dark flex items-center justify-center shadow">
-                            <Check size={12} strokeWidth={3} />
-                          </span>
-                        )}
-                      </div>
-                      <span
+              <div className="relative">
+                <Search
+                  size={13}
+                  className={cn(
+                    'absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none',
+                    isDark ? 'text-slate-400' : 'text-slate-500'
+                  )}
+                />
+                <input
+                  type="search"
+                  value={gallerySearch}
+                  onChange={(e) => setGallerySearch(e.target.value)}
+                  placeholder="Buscar ej: italiano, chacarero, huevo, aliado..."
+                  className={cn(
+                    'w-full pl-8 pr-3 py-1.5 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-brand-gold',
+                    isDark
+                      ? 'bg-black/25 border-white/10 text-white placeholder:text-slate-500'
+                      : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400'
+                  )}
+                />
+              </div>
+
+              {filteredPresets.length === 0 ? (
+                <p
+                  className={cn(
+                    'text-xs text-center py-6',
+                    isDark ? 'text-slate-400' : 'text-slate-500'
+                  )}
+                >
+                  No se encontraron imágenes para “{gallerySearch}”.
+                </p>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 max-h-64 overflow-y-auto custom-scrollbar pr-1">
+                  {filteredPresets.map((item) => {
+                    const selected = imageUrl === item.url;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectPreset(item.url, item.label)}
+                        title={item.label}
                         className={cn(
-                          'px-1.5 py-1 text-[10px] font-semibold truncate w-full',
-                          isDark ? 'text-slate-200' : 'text-slate-700'
+                          'group relative rounded-xl border overflow-hidden text-left transition-all cursor-pointer flex flex-col',
+                          selected
+                            ? 'border-brand-gold ring-2 ring-brand-gold/50'
+                            : isDark
+                              ? 'border-white/10 hover:border-white/30 bg-white/[0.03]'
+                              : 'border-slate-200 hover:border-slate-400 bg-white'
                         )}
                       >
-                        {item.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <div className="relative aspect-square w-full bg-[#f4f4f5] overflow-hidden">
+                          <img
+                            src={item.url}
+                            alt={item.label}
+                            loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                          />
+                          {selected && (
+                            <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-md bg-brand-gold text-brand-blue-dark flex items-center justify-center shadow">
+                              <Check size={12} strokeWidth={3} />
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={cn(
+                            'px-1.5 py-1 text-[10px] font-semibold line-clamp-2 leading-tight w-full',
+                            isDark ? 'text-slate-200' : 'text-slate-700'
+                          )}
+                        >
+                          {item.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </motion.div>
         )}

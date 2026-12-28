@@ -24,7 +24,27 @@ import vitamincImg from '../assets/images/demo_pharma_vitaminc_1798300423241.jpg
 import metforminImg from '../assets/images/demo_pharma_metformin_1798300424634.jpg';
 import zolpidemImg from '../assets/images/demo_pharma_zolpidem_1798300425474.jpg';
 
-export type PresetGalleryCategory = 'store' | 'pharmacy';
+// Restaurante — Comida Chilena (18)
+import clCompletoCompletoImg from '../assets/images/cl_completo_completo_1798464579880.jpg';
+import clCompletoItalianoImg from '../assets/images/cl_completo_italiano_1798464580945.jpg';
+import clAsLucoImg from '../assets/images/cl_as_luco_1798464579995.jpg';
+import clAsItalianoImg from '../assets/images/cl_as_italiano_1798464578057.jpg';
+import clAsChacareroImg from '../assets/images/cl_as_chacarero_1798464580379.jpg';
+import clSandChurrascoItalianoImg from '../assets/images/cl_sand_churrasco_italiano_1798464600486.jpg';
+import clSandChurrascoChacareroImg from '../assets/images/cl_sand_churrasco_chacarero_1798464600993.jpg';
+import clSandBarrosLucoImg from '../assets/images/cl_sand_barros_luco_1798464602308.jpg';
+import clSandHamburguesaItalianaImg from '../assets/images/cl_sand_hamburguesa_italiana_1798464603367.jpg';
+import clSandHamburguesaChacareraImg from '../assets/images/cl_sand_hamburguesa_chacarera_1798464600173.jpg';
+import clSandHuevoRevueltoImg from '../assets/images/cl_sand_huevo_revuelto_1798464623267.jpg';
+import clSandHuevoJamonImg from '../assets/images/cl_sand_huevo_jamon_1798464626773.jpg';
+import clSandHuevoQuesoImg from '../assets/images/cl_sand_huevo_queso_1798464626250.jpg';
+import clSandHuevoJamonQuesoImg from '../assets/images/cl_sand_huevo_jamon_queso_1798464622953.jpg';
+import clSandAliadoImg from '../assets/images/cl_sand_aliado_1798464627570.jpg';
+import clPlatoLomitoCerdoImg from '../assets/images/cl_plato_lomito_cerdo_1798464651769.jpg';
+import clPlatoHamburguesaCaseraImg from '../assets/images/cl_plato_hamburguesa_casera_1798464653028.jpg';
+import clPlatoTortillaVerdurasImg from '../assets/images/cl_plato_tortilla_verduras_1798464651692.jpg';
+
+export type PresetGalleryCategory = 'restaurant' | 'store' | 'pharmacy';
 
 export interface PresetProductImage {
   id: string;
@@ -34,6 +54,26 @@ export interface PresetProductImage {
 }
 
 export const PRESET_PRODUCT_IMAGES: PresetProductImage[] = [
+  // Restaurante / Comida Chilena (18)
+  { id: 'cl-completo-completo', label: 'Completo completo', category: 'restaurant', url: clCompletoCompletoImg },
+  { id: 'cl-completo-italiano', label: 'Completo italiano', category: 'restaurant', url: clCompletoItalianoImg },
+  { id: 'cl-as-luco', label: 'As luco', category: 'restaurant', url: clAsLucoImg },
+  { id: 'cl-as-italiano', label: 'As italiano', category: 'restaurant', url: clAsItalianoImg },
+  { id: 'cl-as-chacarero', label: 'As chacarero', category: 'restaurant', url: clAsChacareroImg },
+  { id: 'cl-sand-churrasco-italiano', label: 'Sand. Churrasco italiano', category: 'restaurant', url: clSandChurrascoItalianoImg },
+  { id: 'cl-sand-churrasco-chacarero', label: 'Sand. Churrasco chacarero', category: 'restaurant', url: clSandChurrascoChacareroImg },
+  { id: 'cl-sand-barros-luco', label: 'Sand. Barros Luco', category: 'restaurant', url: clSandBarrosLucoImg },
+  { id: 'cl-sand-hamburguesa-italiana', label: 'Sand. Hamburguesa italiana', category: 'restaurant', url: clSandHamburguesaItalianaImg },
+  { id: 'cl-sand-hamburguesa-chacarera', label: 'Sand. Hamburguesa chacarera', category: 'restaurant', url: clSandHamburguesaChacareraImg },
+  { id: 'cl-sand-huevo-revuelto', label: 'Sand. Huevo revuelto', category: 'restaurant', url: clSandHuevoRevueltoImg },
+  { id: 'cl-sand-huevo-jamon', label: 'Sand. Huevo con jamón', category: 'restaurant', url: clSandHuevoJamonImg },
+  { id: 'cl-sand-huevo-queso', label: 'Sand. Huevo con queso', category: 'restaurant', url: clSandHuevoQuesoImg },
+  { id: 'cl-sand-huevo-jamon-queso', label: 'Sand. Huevo jamón y queso', category: 'restaurant', url: clSandHuevoJamonQuesoImg },
+  { id: 'cl-sand-aliado', label: 'Sand. Aliado', category: 'restaurant', url: clSandAliadoImg },
+  { id: 'cl-plato-lomito-cerdo', label: 'Lomito de cerdo (arroz, papas y ensalada)', category: 'restaurant', url: clPlatoLomitoCerdoImg },
+  { id: 'cl-plato-hamburguesa-casera', label: 'Hamburguesa casera (arroz, papas y ensalada)', category: 'restaurant', url: clPlatoHamburguesaCaseraImg },
+  { id: 'cl-plato-tortilla-verduras', label: 'Tortilla de verduras (arroz, papas y ensalada)', category: 'restaurant', url: clPlatoTortillaVerdurasImg },
+
   // Tienda / Abarrotes (14)
   { id: 'st-bread', label: 'Pan artesanal', category: 'store', url: sourdoughImg },
   { id: 'st-milk', label: 'Leche', category: 'store', url: milkImg },
@@ -62,6 +102,7 @@ export const PRESET_PRODUCT_IMAGES: PresetProductImage[] = [
 ];
 
 export function getDefaultGalleryFilterForBusiness(type?: BusinessType | string): PresetGalleryCategory | 'all' {
+  if (type === 'restaurant') return 'restaurant';
   if (type === 'pharmacy') return 'pharmacy';
   if (type === 'generic') return 'store';
   return 'all';
