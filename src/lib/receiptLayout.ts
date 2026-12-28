@@ -328,17 +328,26 @@ export interface EscPosReceiptInput {
 
 export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
   const cfg = resolveReceiptConfig(input.printSettings, input.storeSettings);
-  const sep = '-'.repeat(cfg.cols) + '\n';
+  // Font B (compact/small) gives more characters per line; Font A is standard thermal width
+  const effectiveCols = cfg.fontSize === 'xs' ? (cfg.paperSize === '80mm' ? 56 : 42) : cfg.cols;
+  const sep = '-'.repeat(effectiveCols) + '\n';
   const taxPct = input.storeSettings?.taxPercentage ?? 19;
   const decimals = typeof window !== 'undefined' ? ((window as any).appCurrencyDecimals ?? 0) : 0;
   const fmt = (n: number) => `$${n.toLocaleString('es-CL', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
   const out: string[] = ['\x1B\x40']; // ESC @ Init
+
+  // Font selection: Font B for 'xs', Font A for 'sm'/'base'
+  out.push(cfg.fontSize === 'xs' ? '\x1B\x4D\x01' : '\x1B\x4D\x00');
 
   // Line spacing ESC 3 n (tighter for eco/compact modes)
   if (cfg.density === 'ultra') out.push('\x1B\x33\x14');
   else if (cfg.density === 'compact') out.push('\x1B\x33\x18');
   else if (cfg.density === 'spacious') out.push('\x1B\x33\x24');
   else out.push('\x1B\x32'); // default line spacing
+
+  const titleSizeOn = cfg.fontSize === 'base' ? '\x1D\x21\x11' : cfg.fontSize === 'sm' ? '\x1D\x21\x01' : '\x1D\x21\x00';
+  const totalSizeOn = cfg.fontSize === 'base' ? '\x1D\x21\x01' : '\x1D\x21\x00';
+  const sizeReset = '\x1D\x21\x00';
 
   cfg.visibleBlocks.forEach(block => {
     if (block === 'logo') {
@@ -356,7 +365,7 @@ export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
           out.push(`${input.storeSettings.legalAddress}\n`);
         }
       } else {
-        out.push('\x1B\x45\x01', `${input.title || cfg.headerText}\n`, '\x1B\x45\x00');
+        out.push('\x1B\x45\x01', titleSizeOn, `${input.title || cfg.headerText}\n`, sizeReset, '\x1B\x45\x00');
         if (cfg.showLegalDetails) {
           if (input.storeSettings?.taxActivity) out.push(`${input.storeSettings.taxActivity}\n`);
           if (input.storeSettings?.legalAddress) out.push(`${input.storeSettings.legalAddress}\n`);
@@ -368,7 +377,7 @@ export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
     if (block === 'meta') {
       out.push('\x1B\x61\x00', sep);
       if (cfg.density === 'ultra') {
-        out.push(formatRow(input.ticketLabel, input.dateStr, cfg.cols));
+        out.push(formatRow(input.ticketLabel, input.dateStr, effectiveCols));
       } else {
         out.push(`${input.ticketLabel}\n`);
         out.push(`${input.dateStr}\n`);
@@ -397,13 +406,13 @@ export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
               : `${cleanQty.toLocaleString('es-CL', { minimumFractionDigits: 0, maximumFractionDigits: 3 })}kg`)
           : `${item.quantity}x`;
         if (cfg.itemLayout === 'single_line') {
-          out.push(formatRow(`${qtyLabel} ${item.name}`, fmt(lineTotal), cfg.cols));
+          out.push(formatRow(`${qtyLabel} ${item.name}`, fmt(lineTotal), effectiveCols));
         } else if (cfg.itemLayout === 'two_line') {
           out.push(`${qtyLabel} ${item.name}\n`);
-          out.push(formatRow(`  ${fmt(item.unitPrice)}${item.saleByWeight ? '/kg' : ' c/u'}`, fmt(lineTotal), cfg.cols));
+          out.push(formatRow(`  ${fmt(item.unitPrice)}${item.saleByWeight ? '/kg' : ' c/u'}`, fmt(lineTotal), effectiveCols));
         } else {
           out.push(`${qtyLabel} ${item.name}\n`);
-          out.push(formatRow(`  ${item.saleByWeight ? qtyLabel : item.quantity} x ${fmt(item.unitPrice)}${item.saleByWeight ? '/kg' : ''}`, fmt(lineTotal), cfg.cols));
+          out.push(formatRow(`  ${item.saleByWeight ? qtyLabel : item.quantity} x ${fmt(item.unitPrice)}${item.saleByWeight ? '/kg' : ''}`, fmt(lineTotal), effectiveCols));
         }
         if (cfg.showItemModifiers && item.modifiers && item.modifiers.length > 0) {
           if (cfg.density === 'ultra' || cfg.density === 'compact') {
@@ -427,11 +436,11 @@ export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
         if (cfg.showTaxInline) {
           out.push(`Neto ${fmt(Math.round(netAmount))} | IVA(${taxPct}%) ${fmt(Math.round(taxAmount))}\n`);
         } else {
-          out.push(formatRow('Neto', fmt(Math.round(netAmount)), cfg.cols));
-          out.push(formatRow(`IVA (${taxPct}%)`, fmt(Math.round(taxAmount)), cfg.cols));
+          out.push(formatRow('Neto', fmt(Math.round(netAmount)), effectiveCols));
+          out.push(formatRow(`IVA (${taxPct}%)`, fmt(Math.round(taxAmount)), effectiveCols));
         }
       }
-      out.push('\x1B\x45\x01', formatRow('TOTAL', fmt(input.total), cfg.cols), '\x1B\x45\x00');
+      out.push('\x1B\x45\x01', totalSizeOn, formatRow('TOTAL', fmt(input.total), effectiveCols), sizeReset, '\x1B\x45\x00');
       if (cfg.showPaymentMethod && input.paymentMethod) {
         out.push(`Pago: ${input.paymentMethod}\n`);
       }

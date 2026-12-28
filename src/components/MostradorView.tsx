@@ -989,7 +989,7 @@ export function MostradorView({
   const renderOrderCard = (order: Order) => {
     const table = tableMap.get(order.tableId) || {
       id: order.tableId,
-      name: `Pedido #${order.orderNumber || order.id.slice(-4)}`,
+      name: order.customerName || `Pedido #${order.orderNumber || order.id.slice(-4)}`,
       isTakeaway: true,
     };
 
@@ -1252,7 +1252,7 @@ export function MostradorView({
           <div className="flex items-start justify-between gap-2 mb-2">
             <h3 className="text-lg font-bold font-display leading-tight flex items-center gap-2">
               <UserIcon size={16} className="text-brand-gold shrink-0" />
-              <span className="truncate">{table.name}</span>
+              <span className="truncate">{table.isTakeaway ? (order.customerName || table.name) : (order.customerName ? `${table.name} · ${order.customerName}` : table.name)}</span>
             </h3>
             {order.orderNumber && (
               <span

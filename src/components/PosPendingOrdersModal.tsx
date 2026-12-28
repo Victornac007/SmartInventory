@@ -170,7 +170,11 @@ export function PosPendingOrdersModal({
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-bold text-sm truncate">
-                            {table?.name || `Orden #${order.orderNumber || order.id.slice(-4)}`}
+                            {table
+                              ? (table.isTakeaway
+                                  ? (order.customerName || table.name)
+                                  : (order.customerName ? `${table.name} · ${order.customerName}` : table.name))
+                              : (order.customerName || `Orden #${order.orderNumber || order.id.slice(-4)}`)}
                           </span>
                           {order.orderNumber && (
                             <span className={cn('text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 rounded-full', isDark ? 'bg-white/10 text-slate-200' : 'bg-white border border-slate-200 text-slate-700')}>

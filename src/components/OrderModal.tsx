@@ -126,10 +126,38 @@ export function OrderModal({
 
   const [isEditingTableName, setIsEditingTableName] = useState(false);
   const [editingTableName, setEditingTableName] = useState(table.name);
+  const [comandaCustomerName, setComandaCustomerName] = useState(activeOrder?.customerName || '');
+  const [isEditingComandaName, setIsEditingComandaName] = useState(false);
+  const cancelNameEditRef = useRef(false);
 
   React.useEffect(() => {
-    setEditingTableName(table.name);
-  }, [table.name]);
+    if (!isEditingTableName) {
+      setEditingTableName(table.name);
+    }
+  }, [table.name, isEditingTableName]);
+
+  React.useEffect(() => {
+    if (!isEditingComandaName) {
+      setComandaCustomerName(activeOrder?.customerName || '');
+    }
+  }, [activeOrder?.customerName, activeOrder?.id, isEditingComandaName]);
+
+  const commitTakeawayName = (rawName: string): string => {
+    const trimmed = rawName.trim();
+    const finalName = trimmed || table.name;
+    if (table.isTakeaway && trimmed && trimmed !== table.name && onUpdateTableName) {
+      onUpdateTableName(table.id, trimmed);
+    }
+    return finalName;
+  };
+
+  const resolveOrderCustomerName = (): string | undefined => {
+    if (table.isTakeaway) {
+      return commitTakeawayName(editingTableName);
+    }
+    const trimmed = comandaCustomerName.trim();
+    return trimmed || undefined;
+  };
 
   // Focus the search input when the modal mounts
   React.useEffect(() => {
@@ -264,13 +292,15 @@ export function OrderModal({
       orderNum = existingNumbers.length > 0 ? Math.max(...existingNumbers) + 1 : 1;
     }
 
+    const resolvedCustomerName = resolveOrderCustomerName();
     const order: Order = {
       id: activeOrder ? activeOrder.id : `ord_${Date.now()}`,
       tableId: table.id,
       waiterId: waiterId,
       customerId: selectedCustomerId || undefined,
+      ...(resolvedCustomerName ? { customerName: resolvedCustomerName } : {}),
       items,
-      status: 'paid', // Will pay
+      status: activeOrder ? activeOrder.status : 'paid', // Will pay
       createdAt: activeOrder ? activeOrder.createdAt : new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       orderNumber: orderNum,
@@ -552,11 +582,13 @@ export function OrderModal({
       };
     });
 
+    const resolvedCustomerName = resolveOrderCustomerName();
     const order: Order = {
       id: activeOrder ? activeOrder.id : `ord_${Date.now()}`,
       tableId: table.id,
       waiterId: waiterId,
       ...(selectedCustomerId ? { customerId: selectedCustomerId } : {}),
+      ...(resolvedCustomerName ? { customerName: resolvedCustomerName } : {}),
       items: normalizedItems,
       status: activeOrder ? activeOrder.status : status,
       createdAt: activeOrder ? activeOrder.createdAt : new Date().toISOString(),
@@ -613,9 +645,7 @@ export function OrderModal({
                     <form 
                       onSubmit={(e) => {
                         e.preventDefault();
-                        if (editingTableName.trim() && onUpdateTableName) {
-                          onUpdateTableName(table.id, editingTableName.trim());
-                        }
+                        commitTakeawayName(editingTableName);
                         setIsEditingTableName(false);
                       }}
                       className="flex items-center gap-2"
@@ -624,23 +654,35 @@ export function OrderModal({
                         type="text"
                         value={editingTableName}
                         onChange={(e) => setEditingTableName(e.target.value)}
+                        onBlur={() => {
+                          if (cancelNameEditRef.current) {
+                            cancelNameEditRef.current = false;
+                            return;
+                          }
+                          commitTakeawayName(editingTableName);
+                          setIsEditingTableName(false);
+                        }}
+                        placeholder="Nombre cliente / pedido"
+                        maxLength={80}
                         className={cn(
-                          "px-2 py-1 text-sm rounded-lg border focus:ring-1 focus:ring-[#d94600] focus:outline-none",
+                          "px-2.5 py-1 text-sm rounded-lg border focus:ring-1 focus:ring-[#d94600] focus:outline-none",
                           isDark 
                             ? "bg-zinc-900 border-zinc-700 text-white" 
                             : "bg-gray-50 border-gray-300 text-gray-900"
                         )}
                         autoFocus
-                        required
                       />
                       <button
                         type="submit"
-                        className="text-xs font-bold uppercase tracking-wider px-2 py-1 bg-[#d94600] hover:bg-orange-700 text-white rounded cursor-pointer"
+                        className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 bg-[#d94600] hover:bg-orange-700 text-white rounded cursor-pointer"
                       >
                         OK
                       </button>
                       <button
                         type="button"
+                        onMouseDown={() => {
+                          cancelNameEditRef.current = true;
+                        }}
                         onClick={() => {
                           setEditingTableName(table.name);
                           setIsEditingTableName(false);
@@ -658,25 +700,82 @@ export function OrderModal({
                       )}>
                         Para Llevar
                       </span>
-                      <h3 className="font-display font-bold text-base sm:text-xl">
-                        {table.name}
-                      </h3>
                       <button
                         type="button"
                         onClick={() => setIsEditingTableName(true)}
-                        className={cn(
-                          "p-1.5 rounded-lg transition-colors cursor-pointer",
-                          isDark ? "text-slate-300 hover:bg-white/10 hover:text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                        )}
-                        title="Editar nombre/número del cliente"
+                        className="flex items-center gap-1.5 text-left group cursor-pointer"
+                        title="Haz clic para editar el nombre de la comanda"
                       >
-                        <Edit2 size={14} />
+                        <h3 className="font-display font-bold text-base sm:text-xl group-hover:text-brand-gold transition-colors">
+                          {editingTableName.trim() || table.name}
+                        </h3>
+                        <span className={cn(
+                          "p-1 rounded-lg transition-colors",
+                          isDark ? "text-slate-300 group-hover:bg-white/10 group-hover:text-white" : "text-slate-600 group-hover:bg-slate-100 group-hover:text-slate-900"
+                        )}>
+                          <Edit2 size={14} />
+                        </span>
                       </button>
                     </div>
                   )}
                 </div>
               ) : (
-                <h3 className="font-display font-bold text-base sm:text-xl">Mesa: {table.name}</h3>
+                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                  <h3 className="font-display font-bold text-base sm:text-xl shrink-0">Mesa: {table.name}</h3>
+                  {isEditingComandaName ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setIsEditingComandaName(false);
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <input
+                        type="text"
+                        value={comandaCustomerName}
+                        onChange={(e) => setComandaCustomerName(e.target.value)}
+                        onBlur={() => setIsEditingComandaName(false)}
+                        placeholder="Nombre en comanda..."
+                        maxLength={60}
+                        autoFocus
+                        className={cn(
+                          "px-2.5 py-1 text-xs sm:text-sm rounded-lg border focus:ring-1 focus:ring-brand-gold focus:outline-none w-40 sm:w-48",
+                          isDark
+                            ? "bg-zinc-900 border-zinc-700 text-white placeholder:text-slate-400"
+                            : "bg-gray-50 border-gray-300 text-gray-900 placeholder:text-slate-500"
+                        )}
+                      />
+                      <button
+                        type="submit"
+                        className="text-xs font-bold px-2 py-1 bg-brand-gold text-brand-blue-dark rounded cursor-pointer"
+                      >
+                        OK
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingComandaName(true)}
+                      className={cn(
+                        "inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer",
+                        comandaCustomerName.trim()
+                          ? isDark
+                            ? "bg-brand-gold/15 border-brand-gold/40 text-brand-gold"
+                            : "bg-amber-50 border-amber-300 text-amber-950"
+                          : isDark
+                            ? "bg-white/5 border-white/15 text-slate-300 hover:bg-white/10"
+                            : "bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100"
+                      )}
+                      title="Agregar nombre de referencia a la comanda"
+                    >
+                      <User size={12} />
+                      <span className="max-w-[140px] truncate">
+                        {comandaCustomerName.trim() || 'Agregar nombre'}
+                      </span>
+                      <Edit2 size={11} className="opacity-70" />
+                    </button>
+                  )}
+                </div>
               )}
               <div className="flex items-center gap-2">
                 {windowWidth >= 768 && (
@@ -1474,11 +1573,13 @@ export function OrderModal({
                 <button 
                   type="button"
                   onClick={() => {
+                    const resolvedCustomerName = resolveOrderCustomerName();
                     const order: Order = {
                       id: activeOrder.id,
                       tableId: table.id,
                       waiterId: waiterId,
                       customerId: selectedCustomerId || undefined,
+                      ...(resolvedCustomerName ? { customerName: resolvedCustomerName } : {}),
                       items,
                       status: activeOrder.status,
                       createdAt: activeOrder.createdAt,

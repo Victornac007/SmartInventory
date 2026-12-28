@@ -326,6 +326,11 @@ export function TablesView({
                   <Users size={24} aria-hidden="true" />
                 </div>
                 <h4 className={cn("font-bold text-lg text-center truncate w-full", isDark ? "text-white" : "text-gray-900")}>{table.name}</h4>
+                {isOccupied && activeOrder?.customerName && (
+                  <p className={cn("text-xs font-semibold text-center truncate w-full mt-0.5", isDark ? "text-brand-gold" : "text-amber-800")}>
+                    {activeOrder.customerName}
+                  </p>
+                )}
                 <span className={cn(
                   "text-[11px] font-bold uppercase tracking-wider mt-1 px-2 py-0.5 rounded-full transition-all duration-700",
                   isOccupied

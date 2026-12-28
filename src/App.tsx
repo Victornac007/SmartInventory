@@ -888,13 +888,15 @@ export default function App() {
         printSettings: storeSettings?.printSettings,
         storeSettings,
         title: storeSettings?.printSettings?.receiptHeaderText || storeSettings?.legalName || 'PRECUENTA',
-        ticketLabel: `PEDIDO ${orderNumStr}`,
+        ticketLabel: payload.area === 'Boleta' ? `BOLETA ${orderNumStr}` : `PEDIDO ${orderNumStr}`,
         dateStr: new Date().toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }),
         tableName: tableName || undefined,
         serviceModeLabel: modeLabel,
         scheduledTime: order.scheduledTime,
         deliveryAddress: order.deliveryAddress,
         contactPhone: order.contactPhone,
+        paymentMethod: (payload as any).paymentMethod,
+        customerData: (payload as any).customerData,
         items: mappedItems,
         total: cartTotal,
       });
@@ -1310,6 +1312,7 @@ export default function App() {
       tableId,
       waiterId: activePosOrder?.order.waiterId || currentUserProfile?.id || 'caja',
       customerId: paymentModalCustomerId || activePosOrder?.order.customerId,
+      customerName: payload.label,
       items: printedItems,
       status: activePosOrder?.order.status === 'preparing' || activePosOrder?.order.status === 'delivered'
         ? activePosOrder.order.status
@@ -7448,7 +7451,15 @@ export default function App() {
             setActiveTableForOrder(prev => prev ? { ...prev, table: updatedTableObj } : null);
           }}
           onSaveOrder={(order, options) => {
-            const tableNameSnapshot = activeTableForOrder.table.name;
+            const committedName = order.customerName?.trim();
+            const isTakeaway = Boolean(activeTableForOrder.table.isTakeaway);
+            if (isTakeaway && committedName && committedName !== activeTableForOrder.table.name) {
+              const updatedTableObj = { ...activeTableForOrder.table, name: committedName };
+              void updateTable(updatedTableObj);
+            }
+            const tableNameSnapshot = isTakeaway
+              ? (committedName || activeTableForOrder.table.name)
+              : (committedName ? `${activeTableForOrder.table.name} (${committedName})` : activeTableForOrder.table.name);
             const previousOrderItems = activeTableForOrder.order?.items || [];
             const targetAreaFilter = options?.targetArea;
             const forceReprintAll = options?.forceReprintAll;
@@ -7552,7 +7563,15 @@ export default function App() {
             dispatchKitchenTicketsForOrder(updatedOrder, tableNameSnapshot, itemsToPrint, targetAreaFilter);
           }}
           onPrintReceipt={(order) => {
-            const tableNameSnapshot = activeTableForOrder.table.name;
+            const committedName = order.customerName?.trim();
+            const isTakeaway = Boolean(activeTableForOrder.table.isTakeaway);
+            if (isTakeaway && committedName && committedName !== activeTableForOrder.table.name) {
+              const updatedTableObj = { ...activeTableForOrder.table, name: committedName };
+              void updateTable(updatedTableObj);
+            }
+            const tableNameSnapshot = isTakeaway
+              ? (committedName || activeTableForOrder.table.name)
+              : (committedName ? `${activeTableForOrder.table.name} (${committedName})` : activeTableForOrder.table.name);
             const resolvedCashierPrinter =
               storeSettings?.printSettings?.cashierPrinterName?.trim() ||
               storeSettings?.printSettings?.printerMapping?.cashier?.trim() ||
@@ -7912,6 +7931,13 @@ export default function App() {
                  email: receiptCustomerData.email || ''
                });
              }
+             const activeOrderLabelSnapshot = activePosOrder
+               ? (activePosOrder.table?.isTakeaway
+                   ? (activePosOrder.order.customerName || activePosOrder.table.name)
+                   : (activePosOrder.table?.name
+                       ? (activePosOrder.order.customerName ? `${activePosOrder.table.name} (${activePosOrder.order.customerName})` : activePosOrder.table.name)
+                       : (activePosOrder.order.customerName || 'Caja / Mostrador')))
+               : 'Caja / Mostrador';
              setShowPaymentModal(false);
              setPaymentModalMethod(null);
              setPaymentModalCustomerId(null);
@@ -7960,9 +7986,11 @@ export default function App() {
                          modifiers: i.modifiers
                        }))
                      } as Order,
-                     tableName: 'Caja / Mostrador',
+                     tableName: activeOrderLabelSnapshot,
                      area: 'Boleta',
                      printerName: resolvedCashierPrinter,
+                     paymentMethod: receiptPaymentMethod,
+                     customerData: receiptCustomerData,
                      items: receiptItemsSnapshot.map(i => ({
                        productId: i.product.id,
                        name: i.product.name,
@@ -7970,7 +7998,7 @@ export default function App() {
                        price: (i.product.price || 0) + (i.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0),
                        modifiers: i.modifiers
                      }))
-                   },
+                   } as any,
                    status: 'pending',
                    createdAt: saleDateIso
                  };

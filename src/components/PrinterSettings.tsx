@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import * as qz from 'qz-tray';
 import { X, Printer, Usb, Wifi, Settings as SettingsIcon, AlertCircle, CheckCircle, Save, GripVertical, MonitorSmartphone, Minus, Plus, Type, Eye, EyeOff, RotateCcw, Scissors, LayoutTemplate, ArrowUp, ArrowDown, Info } from 'lucide-react';
@@ -6,7 +6,7 @@ import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea
 import { cn } from '../lib/utils';
 import { StoreSettings, PrintSettings, Order, PrinterConfig, Product } from '../types';
 import { KitchenTicketModal } from './KitchenTicketModal';
-import { appConfirm, appPrompt } from './AppFeedbackProvider';
+import { appConfirm, appPrompt, appToast } from './AppFeedbackProvider';
 import {
   KitchenFontScale,
   KITCHEN_FONT_LEVEL_LIST,
@@ -24,6 +24,7 @@ import {
   ReceiptHeaderLayout,
   ReceiptItemLayout,
   ReceiptPresetDefinition,
+  buildEscPosReceiptData,
   estimateReceiptLengthMm,
   resolveReceiptConfig,
 } from '../lib/receiptLayout';
@@ -38,7 +39,7 @@ interface PrinterSettingsProps {
   onStatusChange: (status: 'disconnected' | 'connected' | 'error') => void;
   currentStatus: 'disconnected' | 'connected' | 'error';
   storeSettings: StoreSettings;
-  onUpdateSettings: (val: Partial<StoreSettings>) => void;
+  onUpdateSettings: (val: Partial<StoreSettings>) => Promise<boolean | void> | void;
   products?: Product[];
   inline?: boolean;
   businessType?: 'generic' | 'pharmacy' | 'restaurant';
@@ -109,8 +110,26 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
     ...(storeSettings.printSettings || {})
   });
 
+  const hasUnsavedTemplateRef = useRef(false);
+  const [hasUnsavedTemplate, setHasUnsavedTemplate] = useState(false);
+
+  const sanitizePrintConfig = (cfg: PrintSettings): PrintSettings => {
+    const cleanMapping: NonNullable<PrintSettings['printerMapping']> = {};
+    if (cfg.printerMapping) {
+      if (cfg.printerMapping.cashier) cleanMapping.cashier = cfg.printerMapping.cashier;
+      if (cfg.printerMapping.kitchen) cleanMapping.kitchen = cfg.printerMapping.kitchen;
+      if (cfg.printerMapping.bar) cleanMapping.bar = cfg.printerMapping.bar;
+    }
+    const cleanObj: Record<string, any> = {};
+    for (const [k, v] of Object.entries(cfg)) {
+      if (v !== undefined) cleanObj[k] = v;
+    }
+    cleanObj.printerMapping = cleanMapping;
+    return cleanObj as PrintSettings;
+  };
+
   useEffect(() => {
-    if (storeSettings?.printSettings) {
+    if (storeSettings?.printSettings && !hasUnsavedTemplateRef.current) {
       setPrintConfig(prev => ({
         ...prev,
         ...storeSettings.printSettings
@@ -393,10 +412,14 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   };
 
   const updatePrinterMapping = (roleKey: 'cashier' | 'kitchen' | 'bar', selectedPrinterName: string) => {
-    const nextMapping = {
+    const nextMapping: NonNullable<PrintSettings['printerMapping']> = {
       ...(printConfig.printerMapping || {}),
-      [roleKey]: selectedPrinterName || undefined
     };
+    if (selectedPrinterName) {
+      nextMapping[roleKey] = selectedPrinterName;
+    } else {
+      delete nextMapping[roleKey];
+    }
 
     const nextPrinters = [...(printConfig.printers || [])];
     if (selectedPrinterName) {
@@ -480,9 +503,100 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
     }
   };
 
+  const persistPrintConfig = async (nextCfg: PrintSettings, successMsg: string) => {
+    const cleanCfg = sanitizePrintConfig(nextCfg);
+    setPrintConfig(cleanCfg);
+    const result = await onUpdateSettings({ printSettings: cleanCfg });
+    if (result === false) {
+      const errMsg = 'Error: No se pudo guardar la plantilla de boleta. Verifica tus permisos de administrador o tu conexión.';
+      setMessage(errMsg);
+      appToast(errMsg, 'error');
+      setTimeout(() => setMessage(''), 6000);
+      return false;
+    }
+    hasUnsavedTemplateRef.current = false;
+    setHasUnsavedTemplate(false);
+    setMessage(successMsg);
+    appToast(successMsg, 'success');
+    setTimeout(() => setMessage(''), 5000);
+    return true;
+  };
+
   const handleSaveTemplate = () => {
-    onUpdateSettings({ printSettings: printConfig });
-    setMessage('Plantilla guardada correctamente'); setTimeout(() => setMessage(""), 5000);
+    void persistPrintConfig(printConfig, 'Plantilla guardada correctamente');
+  };
+
+  const handlePrintReceiptTest = async () => {
+    const cleanCfg = sanitizePrintConfig(printConfig);
+    await persistPrintConfig(cleanCfg, 'Diseño guardado e imprimiendo prueba...');
+    const targetPrinter =
+      cleanCfg.cashierPrinterName?.trim() ||
+      cleanCfg.printerMapping?.cashier?.trim() ||
+      cleanCfg.printers?.find(p => p.areas?.includes('caja') && p.name?.trim())?.name?.trim() ||
+      cleanCfg.printers?.find(p => p.name?.trim())?.name?.trim() ||
+      '';
+    const sampleItems = receiptPreviewMode === 'short' ? SAMPLE_SHORT_ITEMS : SAMPLE_LONG_ITEMS;
+    const sampleTotal = sampleItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+
+    try {
+      if (!(window as any).__qzSecurityConfigured) {
+        qz.security.setCertificatePromise((resolve: (cert: string) => void) => resolve(''));
+        qz.security.setSignaturePromise(() => (resolve: (sig: string) => void) => resolve(''));
+        (window as any).__qzSecurityConfigured = true;
+      }
+      if (!qz.websocket.isActive()) {
+        await qz.websocket.connect({ retries: 1, delay: 0 } as any);
+      }
+      let resolvedPrinter = targetPrinter;
+      if (!resolvedPrinter) {
+        const def = await qz.printers.getDefault();
+        if (def) resolvedPrinter = String(def);
+      }
+      if (resolvedPrinter) {
+        const isIP = /^(\d{1,3}\.){3}\d{1,3}$/.test(resolvedPrinter);
+        const config = qz.configs.create(isIP ? { host: resolvedPrinter, port: 9100 } : resolvedPrinter);
+        const data = buildEscPosReceiptData({
+          printSettings: cleanCfg,
+          storeSettings: { ...storeSettings, printSettings: cleanCfg },
+          title: cleanCfg.receiptHeaderText || storeSettings.legalName || 'BOLETA DE PRUEBA',
+          ticketLabel: 'PRUEBA #00001',
+          dateStr: new Date().toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }),
+          paymentMethod: 'Efectivo',
+          items: sampleItems,
+          total: sampleTotal,
+        });
+        await qz.print(config, data);
+        setMessage(`Boleta de prueba enviada a ${resolvedPrinter} con el diseño actual.`);
+        setTimeout(() => setMessage(''), 5000);
+        return;
+      }
+    } catch (err) {
+      console.warn('No se pudo imprimir prueba por QZ Tray:', err);
+    }
+
+    // Fallback: abrir vista previa de boleta en el modal térmico
+    setTestOrdersToPrint([{
+      order: {
+        id: 'test_receipt_' + Date.now(),
+        tableId: 'test',
+        waiterId: 'admin',
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        orderNumber: 1,
+        items: sampleItems.map((it, idx) => ({
+          productId: `sample_${idx}`,
+          name: it.name,
+          quantity: it.quantity,
+          price: it.unitPrice,
+          notes: it.notes,
+          modifiers: it.modifiers?.map(m => ({ groupName: 'Extra', optionName: m.optionName, priceModifier: 0 })),
+        })),
+      },
+      tableName: 'Prueba de Boleta',
+      area: 'Precuenta',
+      printerName: targetPrinter || undefined,
+    }]);
   };
 
   const resolvedReceiptCfg = resolveReceiptConfig(printConfig, storeSettings);
@@ -498,7 +612,13 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   const baselineLengthMm = estimateReceiptLengthMm(standardCfg, previewItems.length);
   const savingsPct = baselineLengthMm > 0 ? Math.round(((baselineLengthMm - estimatedLengthMm) / baselineLengthMm) * 100) : 0;
 
+  const markTemplateDirty = () => {
+    hasUnsavedTemplateRef.current = true;
+    setHasUnsavedTemplate(true);
+  };
+
   const updateReceiptField = (patch: Partial<PrintSettings>) => {
+    markTemplateDirty();
     setPrintConfig(prev => ({
       ...prev,
       ...patch,
@@ -507,19 +627,21 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   };
 
   const applyReceiptPreset = (preset: ReceiptPresetDefinition) => {
-    setPrintConfig(prev => ({
-      ...prev,
+    const nextCfg: PrintSettings = {
+      ...printConfig,
       ...preset.settings,
-      receiptHeaderText: prev.receiptHeaderText,
-      receiptFooterText: prev.receiptFooterText,
-      cashierPaperSize: prev.cashierPaperSize,
-      cashierPrinterName: prev.cashierPrinterName,
-      paperSize: prev.paperSize,
-      printers: prev.printers,
-    }));
+      receiptHeaderText: printConfig.receiptHeaderText,
+      receiptFooterText: printConfig.receiptFooterText,
+      cashierPaperSize: printConfig.cashierPaperSize,
+      cashierPrinterName: printConfig.cashierPrinterName,
+      paperSize: printConfig.paperSize,
+      printers: printConfig.printers,
+    };
+    void persistPrintConfig(nextCfg, `Diseño "${preset.name}" guardado y activo para imprimir`);
   };
 
   const toggleReceiptBlockVisibility = (blockId: string) => {
+    markTemplateDirty();
     setPrintConfig(prev => {
       const cfg = resolveReceiptConfig(prev, storeSettings);
       const isCurrentlyVisible = cfg.visibleBlocks.includes(blockId);
@@ -539,6 +661,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   };
 
   const moveReceiptBlock = (blockId: string, direction: -1 | 1) => {
+    markTemplateDirty();
     setPrintConfig(prev => {
       const cfg = resolveReceiptConfig(prev, storeSettings);
       const items = [...cfg.orderedBlocks];
@@ -555,6 +678,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
     if (!result.destination) return;
 
     if (type === 'kitchen') {
+      markTemplateDirty();
       const items = Array.from(printConfig.kitchenBlocks);
       const [reorderedItem] = items.splice(result.source.index, 1);
       items.splice(result.destination.index, 0, reorderedItem);
@@ -563,6 +687,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
     }
 
     // For receipts, drag happens over visibleBlocks; keep hidden blocks intact
+    markTemplateDirty();
     const visible = Array.from(resolvedReceiptCfg.visibleBlocks);
     const [reorderedItem] = visible.splice(result.source.index, 1);
     visible.splice(result.destination.index, 0, reorderedItem);
@@ -1905,7 +2030,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                       <input
                         type="text"
                         value={printConfig.receiptHeaderText}
-                        onChange={e => setPrintConfig({ ...printConfig, receiptHeaderText: e.target.value })}
+                        onChange={e => { markTemplateDirty(); setPrintConfig({ ...printConfig, receiptHeaderText: e.target.value }); }}
                         className={cn("w-full px-3 py-2 rounded-lg border text-sm", isDark ? "bg-black/20 border-white/15 text-white" : "bg-white border-gray-300 text-gray-900")}
                       />
                     </div>
@@ -1914,7 +2039,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                       <input
                         type="text"
                         value={printConfig.receiptFooterText}
-                        onChange={e => setPrintConfig({ ...printConfig, receiptFooterText: e.target.value })}
+                        onChange={e => { markTemplateDirty(); setPrintConfig({ ...printConfig, receiptFooterText: e.target.value }); }}
                         className={cn("w-full px-3 py-2 rounded-lg border text-sm", isDark ? "bg-black/20 border-white/15 text-white" : "bg-white border-gray-300 text-gray-900")}
                       />
                     </div>
@@ -1955,13 +2080,23 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
                   </div>
                 </section>
 
-                <button
-                  type="button"
-                  onClick={handleSaveTemplate}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-brand-gold text-brand-blue-dark font-bold rounded-xl shadow-lg hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
-                >
-                  <Save size={18} /> Guardar Estructura de Boleta
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={handleSaveTemplate}
+                    className="w-full flex items-center justify-center gap-2 py-3.5 bg-brand-gold text-brand-blue-dark font-bold rounded-xl shadow-lg hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer"
+                  >
+                    <Save size={18} />
+                    {hasUnsavedTemplate ? 'Guardar Cambios de Boleta' : 'Guardar Estructura de Boleta'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintReceiptTest}
+                    className="w-full flex items-center justify-center gap-2 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-lg active:scale-[0.99] transition-all cursor-pointer"
+                  >
+                    <Printer size={18} /> Imprimir Boleta de Prueba
+                  </button>
+                </div>
               </div>
 
               {/* Sticky Live Preview */}
@@ -2175,7 +2310,16 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
           "w-full max-w-4xl rounded-3xl p-6 md:p-8 shadow-xl border flex flex-col",
           isDark ? "glass-card border-white/10 text-white" : "bg-white border-gray-200 text-gray-900"
         )}>
-          {message && <div className="mb-4 p-3 rounded-xl text-center font-bold bg-brand-gold text-brand-blue-dark">{message}</div>}
+          {message && (
+            <div className={cn(
+              "mb-4 p-3 rounded-xl text-center font-bold",
+              message.startsWith('Error')
+                ? "bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300"
+                : "bg-brand-gold text-brand-blue-dark"
+            )}>
+              {message}
+            </div>
+          )}
           {mainContent}
         </div>
         {testOrdersToPrint.length > 0 && (
@@ -2210,6 +2354,16 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
             isDark ? "bg-[#0f172a] text-white border border-white/10" : "bg-white text-gray-900"
           )}
         >
+          {message && (
+            <div className={cn(
+              "mb-4 p-3 rounded-xl text-center font-bold",
+              message.startsWith('Error')
+                ? "bg-red-500/15 border border-red-500/40 text-red-700 dark:text-red-300"
+                : "bg-brand-gold text-brand-blue-dark"
+            )}>
+              {message}
+            </div>
+          )}
           {mainContent}
         </div>
       </div>

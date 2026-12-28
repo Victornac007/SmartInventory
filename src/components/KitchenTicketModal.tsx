@@ -10,6 +10,8 @@ import {
   clampKitchenFontScale,
 } from '../lib/kitchenFontScale';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
+import { buildEscPosReceiptData, resolveReceiptConfig } from '../lib/receiptLayout';
+import { ReceiptTemplateView } from './ReceiptTemplateView';
 
 export interface KitchenTicketSection {
   area: string;
@@ -146,15 +148,41 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
     const secDisplayArea = getAreaLabel(secArea);
     const customHeader = storeSettings.printSettings?.kitchenHeaderText?.trim();
     const isPrecuenta = secArea === 'Precuenta';
-    const headerTitle =
-      isPrecuenta
-        ? (storeSettings.printSettings?.receiptHeaderText || storeSettings.legalName || 'PRECUENTA')
-        : (!customHeader || customHeader.toUpperCase() === 'COMANDA COCINA')
-          ? `COMANDA ${secDisplayArea}`
-          : `${customHeader} - ${secDisplayArea}`;
-
     const orderNumStr = order.orderNumber ? `#${order.orderNumber}` : `#${String(order.id).slice(-4).toUpperCase()}`;
     const modeLabel = order.serviceMode === 'delivery' ? 'DELIVERY' : order.serviceMode === 'pickup' ? 'PARA RETIRAR' : '';
+
+    if (isPrecuenta) {
+      const mappedItems = secItems.map(item => {
+        const modsPrice = item.modifiers?.reduce((s, m) => s + (m.priceModifier || 0), 0) || 0;
+        return {
+          quantity: item.quantity,
+          name: item.name,
+          unitPrice: (item.price || 0) + modsPrice,
+          modifiers: item.modifiers,
+          notes: item.notes,
+        };
+      });
+      const total = mappedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+      return buildEscPosReceiptData({
+        printSettings: storeSettings.printSettings,
+        storeSettings,
+        title: storeSettings.printSettings?.receiptHeaderText || storeSettings.legalName || 'PRECUENTA',
+        ticketLabel: `PEDIDO ${orderNumStr}`,
+        dateStr: new Date(order.updatedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }),
+        tableName: tableName || undefined,
+        serviceModeLabel: modeLabel || undefined,
+        scheduledTime: order.scheduledTime,
+        deliveryAddress: order.deliveryAddress,
+        contactPhone: order.contactPhone,
+        items: mappedItems,
+        total,
+      });
+    }
+
+    const headerTitle =
+      (!customHeader || customHeader.toUpperCase() === 'COMANDA COCINA')
+        ? `COMANDA ${secDisplayArea}`
+        : `${customHeader} - ${secDisplayArea}`;
 
     const activeScale = fontScale;
     const activeCfg = getKitchenFontConfig(activeScale);
@@ -584,12 +612,41 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
         </div>
 
         {/* Paper Ticket Content */}
-        <div className={cn(
-          "kitchen-ticket-print-area font-mono leading-tight mx-auto print:mx-0 print:max-w-none text-black bg-white rounded-lg p-4 print:p-0 flex-1 min-h-0 overflow-y-auto w-full",
-          printConfig.paperSize === '80mm' ? "max-w-[80mm]" : "max-w-[58mm]"
-        )}>
-          {printConfig.kitchenBlocks.map(block => renderBlock(block))}
-        </div>
+        {area === 'Precuenta' ? (() => {
+          const receiptCfg = resolveReceiptConfig(storeSettings.printSettings, storeSettings);
+          const mappedItems = filteredItems.map(item => {
+            const modsPrice = item.modifiers?.reduce((s, m) => s + (m.priceModifier || 0), 0) || 0;
+            return {
+              quantity: item.quantity,
+              name: item.name,
+              unitPrice: (item.price || 0) + modsPrice,
+              modifiers: item.modifiers,
+              notes: item.notes,
+            };
+          });
+          const precuentaTotal = mappedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+          return (
+            <div className="flex-1 min-h-0 overflow-y-auto w-full flex justify-center">
+              <ReceiptTemplateView
+                storeSettings={storeSettings}
+                config={receiptCfg}
+                billingType="boleta"
+                ticketNumber={order.orderNumber || 1}
+                dateStr={new Date(order.updatedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}
+                items={mappedItems}
+                total={precuentaTotal}
+                className="kitchen-ticket-print-area rounded-lg shadow-sm"
+              />
+            </div>
+          );
+        })() : (
+          <div className={cn(
+            "kitchen-ticket-print-area font-mono leading-tight mx-auto print:mx-0 print:max-w-none text-black bg-white rounded-lg p-4 print:p-0 flex-1 min-h-0 overflow-y-auto w-full",
+            printConfig.paperSize === '80mm' ? "max-w-[80mm]" : "max-w-[58mm]"
+          )}>
+            {printConfig.kitchenBlocks.map(block => renderBlock(block))}
+          </div>
+        )}
 
         <div className="mt-6 flex gap-3 print:hidden shrink-0">
          <button onClick={handleManualPrint} className="flex-1 py-3 bg-brand-gold text-brand-blue-dark font-bold rounded-xl flex justify-center items-center gap-2 transition hover:scale-[1.02] active:scale-95 shadow-xl shadow-brand-gold/10">

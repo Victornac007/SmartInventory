@@ -210,6 +210,7 @@ export interface Order {
   tableId: string;
   waiterId: string;
   customerId?: string; // Newly added
+  customerName?: string;
   items: OrderItem[];
   status: OrderStatus;
   createdAt: string;

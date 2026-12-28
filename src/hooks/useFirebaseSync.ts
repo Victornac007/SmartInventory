@@ -11,6 +11,30 @@ const ALLOWED_EMAILS = [
   'victornac38@gmail.com'
 ];
 
+/** Recursively removes undefined values from plain objects/arrays while preserving Firestore FieldValue sentinels (e.g. deleteField). */
+function stripUndefinedDeep<T>(value: T): T {
+  if (value === undefined) return value;
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    Object.getPrototypeOf(value) === Object.prototype
+  ) {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export function useFirebaseSync() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -1249,10 +1273,10 @@ export function useFirebaseSync() {
       }
       await updateDoc(doc(db, 'users', userId), { tenantId });
     },
-    updateStoreSettings: async (val: Partial<StoreSettings>) => {
-      if(!user || !tenantPrefix) return;
-      const cleanLocal: Partial<StoreSettings> = { ...val };
-      const firestorePayload: Record<string, any> = { ...val };
+    updateStoreSettings: async (val: Partial<StoreSettings>): Promise<boolean> => {
+      if (!user || !tenantPrefix) return false;
+      const cleanLocal: Partial<StoreSettings> = stripUndefinedDeep({ ...val });
+      const firestorePayload: Record<string, any> = stripUndefinedDeep({ ...val });
       if (val.logoUrl === '') {
         cleanLocal.logoUrl = undefined;
         firestorePayload.logoUrl = deleteField();
@@ -1261,9 +1285,22 @@ export function useFirebaseSync() {
         cleanLocal.logoUpdatedAt = undefined;
         firestorePayload.logoUpdatedAt = deleteField();
       }
-      setStoreSettings(prev => ({ ...prev, ...cleanLocal }));
-      try { await setDoc(doc(db, `${tenantPrefix}settings`, 'store'), firestorePayload, { merge: true }); }
-      catch (e) { console.error("Error updating settings", e); }
+      let previousSettings: StoreSettings | null = null;
+      setStoreSettings(prev => {
+        previousSettings = prev;
+        return { ...prev, ...cleanLocal };
+      });
+      try {
+        await setDoc(doc(db, `${tenantPrefix}settings`, 'store'), firestorePayload, { merge: true });
+        return true;
+      } catch (e) {
+        console.error("Error updating settings", e);
+        if (previousSettings) {
+          const rollback = previousSettings;
+          setStoreSettings(rollback);
+        }
+        return false;
+      }
     },
     updateUserRole: async (id: string, role: UserRole) => {
       if(!user) return;
@@ -1432,14 +1469,31 @@ export function useFirebaseSync() {
     },
 
     addTable: async (val: Table) => {
-      if(!user || !tenantPrefix) return;
-      try { await setDoc(doc(db, `${tenantPrefix}tables`, val.id), val); } 
+      if (!user || !tenantPrefix) return;
+      const cleanVal = stripUndefinedDeep(val);
+      setTables(prev => (prev.some(t => t.id === cleanVal.id) ? prev.map(t => (t.id === cleanVal.id ? { ...t, ...cleanVal } : t)) : [...prev, cleanVal]));
+      try { await setDoc(doc(db, `${tenantPrefix}tables`, cleanVal.id), cleanVal as any); }
       catch (e) { handleFirestoreError(e, OperationType.CREATE, 'tables'); }
     },
     updateTable: async (val: Table) => {
-      if(!user || !tenantPrefix) return;
-      try { await setDoc(doc(db, `${tenantPrefix}tables`, val.id), val as any, { merge: true }); } 
-      catch (e) { handleFirestoreError(e, OperationType.UPDATE, 'tables'); }
+      if (!user || !tenantPrefix) return;
+      const cleanVal = stripUndefinedDeep(val);
+      let previousTable: Table | undefined;
+      setTables(prev => {
+        previousTable = prev.find(t => t.id === cleanVal.id);
+        return previousTable
+          ? prev.map(t => (t.id === cleanVal.id ? { ...t, ...cleanVal } : t))
+          : [...prev, cleanVal];
+      });
+      try {
+        await setDoc(doc(db, `${tenantPrefix}tables`, cleanVal.id), cleanVal as any, { merge: true });
+      } catch (e) {
+        if (previousTable) {
+          const rollbackTable = previousTable;
+          setTables(prev => prev.map(t => (t.id === rollbackTable.id ? rollbackTable : t)));
+        }
+        handleFirestoreError(e, OperationType.UPDATE, 'tables');
+      }
     },
     deleteTable: async (id: string) => {
       if(!user || !tenantPrefix) return;
@@ -1448,17 +1502,17 @@ export function useFirebaseSync() {
     },
 
     addOrder: async (val: Order) => {
-      if(!user || !tenantPrefix) return;
-      try { await setDoc(doc(db, `${tenantPrefix}orders`, val.id), val); } 
+      if (!user || !tenantPrefix) return;
+      const cleanVal = stripUndefinedDeep(val);
+      setOrders(prev => (prev.some(o => o.id === cleanVal.id) ? prev.map(o => (o.id === cleanVal.id ? { ...o, ...cleanVal } : o)) : [cleanVal, ...prev]));
+      try { await setDoc(doc(db, `${tenantPrefix}orders`, cleanVal.id), cleanVal as any); }
       catch (e) { handleFirestoreError(e, OperationType.CREATE, 'orders'); }
     },
     updateOrder: async (val: Order) => {
       if (!user || !tenantPrefix) {
         throw new Error('Sesión o local no sincronizado. Recarga la aplicación e intenta nuevamente.');
       }
-      const cleanVal = Object.fromEntries(
-        Object.entries(val).filter(([, v]) => v !== undefined)
-      ) as Order;
+      const cleanVal = stripUndefinedDeep(val);
       let previousOrder: Order | undefined;
       // Optimistic local state update so mobile delivery UI reacts immediately even on slow networks
       setOrders(prev => {
