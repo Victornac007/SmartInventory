@@ -856,6 +856,15 @@ html.theme-transitioning .theme-wave-ring {
     box-shadow: none !important;
   }
 
+  .receipt-print-overlay {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
   .receipt-print-area, .receipt-print-area * {
     visibility: visible !important;
   }
@@ -864,6 +873,7 @@ html.theme-transitioning .theme-wave-ring {
     position: absolute !important;
     left: 0 !important;
     top: 0 !important;
+    box-sizing: border-box !important;
     max-width: 100% !important;
     height: auto !important;
     overflow: visible !important;
@@ -891,7 +901,7 @@ html.theme-transitioning .theme-wave-ring {
     visibility: visible !important;
   }
 
-  .kitchen-ticket-print-area,
+  .kitchen-ticket-print-area:not(.receipt-ticket-area),
   div[class*="KitchenTicketModal"] {
     position: absolute !important;
     top: 0 !important;
@@ -903,6 +913,22 @@ html.theme-transitioning .theme-wave-ring {
     color: black !important;
     box-shadow: none !important;
     border: none !important;
+    overflow: visible !important;
+  }
+
+  .kitchen-ticket-print-area.receipt-ticket-area {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    box-sizing: border-box !important;
+    max-width: 100% !important;
+    height: auto !important;
+    z-index: 99999 !important;
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
     overflow: visible !important;
   }
 

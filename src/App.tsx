@@ -116,7 +116,7 @@ import { EmptyState } from './components/EmptyState';
 import { TenantOnboardingWizard } from './components/TenantOnboardingWizard';
 import { CreateTenantModal } from './components/CreateTenantModal';
 import { ProductImagePicker } from './components/ProductImagePicker';
-import { buildEscPosReceiptData } from './lib/receiptLayout';
+import { buildEscPosReceiptData, resolveReceiptConfig } from './lib/receiptLayout';
 import { ReceiptTemplateView } from './components/ReceiptTemplateView';
 import { PosItemOptionsModal } from './components/PosItemOptionsModal';
 import { PosSendOrderModal } from './components/PosSendOrderModal';
@@ -709,6 +709,8 @@ export default function App() {
   const [showPrinterSettings, setShowPrinterSettings] = useState(false);
   const [printerStatus, setPrinterStatus] = useState<'disconnected' | 'connected' | 'error'>('disconnected');
   const qzPrintMutexRef = useRef<Promise<any>>(Promise.resolve());
+  const storeSettingsRef = useRef(storeSettings);
+  storeSettingsRef.current = storeSettings;
 
   const ensureQzConnected = async (): Promise<boolean> => {
     const qz = await loadQzTray();
@@ -888,7 +890,8 @@ export default function App() {
       const footer = storeSettings?.printSettings?.kitchenFooterText || '-- FIN DE COMANDA --';
       data.push('\x1B\x61\x01', footer + '\n', '\n\n\n\n\n', '\x1D\x56\x00');
     } else if (job.type === 'receipt') {
-      const orderNumStr = order.orderNumber ? `#${order.orderNumber}` : `#${String(order.id).slice(-4).toUpperCase()}`;
+      const latestSettings = storeSettingsRef.current;
+      const orderNumStr = order.orderNumber ? `#${String(order.orderNumber).padStart(5, '0')}` : `#${String(order.id).slice(-5).toUpperCase()}`;
       const modeLabel = order.serviceMode === 'delivery' ? 'DELIVERY' : order.serviceMode === 'pickup' ? 'PARA RETIRAR' : undefined;
       const itemsToPrint = payload.items && payload.items.length > 0 ? payload.items : order.items;
       const mappedItems = itemsToPrint.map((item: any) => {
@@ -904,12 +907,21 @@ export default function App() {
         };
       });
       const cartTotal = mappedItems.reduce((sum: number, item: any) => sum + item.unitPrice * item.quantity, 0);
+      const billingTypeFromPayload = (payload as any).billingType as 'boleta' | 'factura' | 'exenta' | undefined;
+      const docPrefix =
+        payload.area === 'Boleta'
+          ? billingTypeFromPayload === 'factura'
+            ? 'FACTURA'
+            : billingTypeFromPayload === 'exenta'
+              ? 'DOC. EXENTO'
+              : 'BOLETA'
+          : 'PEDIDO';
 
       data = buildEscPosReceiptData({
-        printSettings: storeSettings?.printSettings,
-        storeSettings,
-        title: storeSettings?.printSettings?.receiptHeaderText || storeSettings?.legalName || 'PRECUENTA',
-        ticketLabel: payload.area === 'Boleta' ? `BOLETA ${orderNumStr}` : `PEDIDO ${orderNumStr}`,
+        printSettings: latestSettings?.printSettings,
+        storeSettings: latestSettings,
+        title: latestSettings?.printSettings?.receiptHeaderText || latestSettings?.legalName || 'PRECUENTA',
+        ticketLabel: `${docPrefix} ${orderNumStr}`,
         dateStr: new Date().toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }),
         tableName: tableName || undefined,
         serviceModeLabel: modeLabel,
@@ -8026,12 +8038,15 @@ export default function App() {
                          productId: i.product.id,
                          name: i.product.name,
                          quantity: i.quantity,
-                         price: (i.product.price || 0) + (i.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0),
-                         modifiers: i.modifiers
+                         price: i.product.price || 0,
+                         saleByWeight: Boolean(i.product.saleByWeight),
+                         modifiers: i.modifiers,
+                         notes: i.notes
                        }))
                      } as Order,
                      tableName: activeOrderLabelSnapshot,
                      area: 'Boleta',
+                     billingType: receiptBillingType,
                      printerName: resolvedCashierPrinter,
                      paymentMethod: receiptPaymentMethod,
                      customerData: receiptCustomerData,
@@ -8039,8 +8054,10 @@ export default function App() {
                        productId: i.product.id,
                        name: i.product.name,
                        quantity: i.quantity,
-                       price: (i.product.price || 0) + (i.modifiers?.reduce((mAcc, m) => mAcc + (m.priceModifier || 0), 0) || 0),
-                       modifiers: i.modifiers
+                       price: i.product.price || 0,
+                       saleByWeight: Boolean(i.product.saleByWeight),
+                       modifiers: i.modifiers,
+                       notes: i.notes
                      }))
                    } as any,
                    status: 'pending',
@@ -8224,7 +8241,7 @@ export default function App() {
           }));
 
           return (
-            <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6">
+            <div className="receipt-print-overlay fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6">
               <motion.div 
                 initial={printGenie.backdropInitial}
                 animate={printGenie.backdropAnimate}
@@ -8281,6 +8298,7 @@ export default function App() {
                 )}>
                   <ReceiptTemplateView
                     storeSettings={storeSettings}
+                    config={resolveReceiptConfig(storeSettings?.printSettings, storeSettings)}
                     billingType={receipt.billingType}
                     ticketNumber={receipt.ticketNumber}
                     dateStr={new Date(receipt.date).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}

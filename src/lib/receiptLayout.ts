@@ -208,14 +208,19 @@ export function resolveReceiptConfig(
   storeSettings?: Partial<StoreSettings>
 ): ResolvedReceiptConfig {
   const paperSize: '58mm' | '80mm' = (ps?.cashierPaperSize || ps?.paperSize) === '80mm' ? '80mm' : '58mm';
-  const rawBlocks = ps?.receiptBlocks && ps.receiptBlocks.length > 0 ? ps.receiptBlocks : DEFAULT_RECEIPT_BLOCKS;
+  const hasExplicitBlocks = Array.isArray(ps?.receiptBlocks) && ps!.receiptBlocks.length > 0;
+  const rawBlocks = hasExplicitBlocks ? ps!.receiptBlocks! : DEFAULT_RECEIPT_BLOCKS;
   // Ensure any missing default block is kept available for toggling without losing order
   const orderedBlocks = [...rawBlocks];
   DEFAULT_RECEIPT_BLOCKS.forEach(b => {
     if (!orderedBlocks.includes(b)) orderedBlocks.push(b);
   });
 
-  const hiddenBlocks = Array.isArray(ps?.receiptHiddenBlocks) ? [...ps!.receiptHiddenBlocks] : [];
+  const hiddenBlocks = Array.isArray(ps?.receiptHiddenBlocks)
+    ? [...ps!.receiptHiddenBlocks]
+    : hasExplicitBlocks
+      ? DEFAULT_RECEIPT_BLOCKS.filter(b => !rawBlocks.includes(b))
+      : [];
   const showLogo = ps?.receiptShowLogo ?? !hiddenBlocks.includes('logo');
   const showTaxDetails = ps?.receiptShowTaxDetails ?? true;
   const showSuggestedTip = ps?.receiptShowSuggestedTip ?? true;
@@ -379,8 +384,10 @@ export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
       if (cfg.density === 'ultra') {
         out.push(formatRow(input.ticketLabel, input.dateStr, effectiveCols));
       } else {
+        out.push('\x1B\x61\x01'); // Center
         out.push(`${input.ticketLabel}\n`);
         out.push(`${input.dateStr}\n`);
+        out.push('\x1B\x61\x00'); // Left
       }
       if (input.tableName) out.push(`MESA/REF: ${input.tableName}\n`);
       if (input.serviceModeLabel) out.push(`MODALIDAD: ${input.serviceModeLabel}\n`);

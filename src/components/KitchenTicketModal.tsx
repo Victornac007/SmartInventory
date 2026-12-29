@@ -635,7 +635,7 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
                 dateStr={new Date(order.updatedAt).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })}
                 items={mappedItems}
                 total={precuentaTotal}
-                className="kitchen-ticket-print-area rounded-lg shadow-sm"
+                className="kitchen-ticket-print-area receipt-ticket-area rounded-lg shadow-sm"
               />
             </div>
           );

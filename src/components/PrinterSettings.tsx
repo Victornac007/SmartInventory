@@ -111,7 +111,13 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   });
 
   const hasUnsavedTemplateRef = useRef(false);
+  const isSavingTemplateRef = useRef(0);
+  const printConfigRef = useRef<PrintSettings>(printConfig);
   const [hasUnsavedTemplate, setHasUnsavedTemplate] = useState(false);
+
+  useEffect(() => {
+    printConfigRef.current = printConfig;
+  }, [printConfig]);
 
   const sanitizePrintConfig = (cfg: PrintSettings): PrintSettings => {
     const cleanMapping: NonNullable<PrintSettings['printerMapping']> = {};
@@ -129,11 +135,13 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   };
 
   useEffect(() => {
-    if (storeSettings?.printSettings && !hasUnsavedTemplateRef.current) {
-      setPrintConfig(prev => ({
-        ...prev,
-        ...storeSettings.printSettings
-      }));
+    if (storeSettings?.printSettings && !hasUnsavedTemplateRef.current && isSavingTemplateRef.current === 0) {
+      const synced: PrintSettings = {
+        ...defaultPrintSettings,
+        ...storeSettings.printSettings,
+      };
+      printConfigRef.current = synced;
+      setPrintConfig(synced);
     }
   }, [storeSettings?.printSettings]);
 
@@ -504,10 +512,25 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   };
 
   const persistPrintConfig = async (nextCfg: PrintSettings, successMsg: string) => {
+    const previousPersisted: PrintSettings = {
+      ...defaultPrintSettings,
+      ...(storeSettings?.printSettings || {}),
+    };
     const cleanCfg = sanitizePrintConfig(nextCfg);
+    isSavingTemplateRef.current += 1;
+    printConfigRef.current = cleanCfg;
     setPrintConfig(cleanCfg);
-    const result = await onUpdateSettings({ printSettings: cleanCfg });
+    let result: boolean | void = undefined;
+    try {
+      result = await onUpdateSettings({ printSettings: cleanCfg });
+    } finally {
+      isSavingTemplateRef.current = Math.max(0, isSavingTemplateRef.current - 1);
+    }
     if (result === false) {
+      printConfigRef.current = previousPersisted;
+      setPrintConfig(previousPersisted);
+      hasUnsavedTemplateRef.current = false;
+      setHasUnsavedTemplate(false);
       const errMsg = 'Error: No se pudo guardar la plantilla de boleta. Verifica tus permisos de administrador o tu conexión.';
       setMessage(errMsg);
       appToast(errMsg, 'error');
@@ -523,7 +546,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   };
 
   const handleSaveTemplate = () => {
-    void persistPrintConfig(printConfig, 'Plantilla guardada correctamente');
+    void persistPrintConfig(printConfigRef.current, 'Plantilla guardada correctamente');
   };
 
   const handlePrintReceiptTest = async () => {
@@ -627,15 +650,16 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
   };
 
   const applyReceiptPreset = (preset: ReceiptPresetDefinition) => {
+    const baseCfg = printConfigRef.current;
     const nextCfg: PrintSettings = {
-      ...printConfig,
+      ...baseCfg,
       ...preset.settings,
-      receiptHeaderText: printConfig.receiptHeaderText,
-      receiptFooterText: printConfig.receiptFooterText,
-      cashierPaperSize: printConfig.cashierPaperSize,
-      cashierPrinterName: printConfig.cashierPrinterName,
-      paperSize: printConfig.paperSize,
-      printers: printConfig.printers,
+      receiptHeaderText: baseCfg.receiptHeaderText,
+      receiptFooterText: baseCfg.receiptFooterText,
+      cashierPaperSize: baseCfg.cashierPaperSize,
+      cashierPrinterName: baseCfg.cashierPrinterName,
+      paperSize: baseCfg.paperSize,
+      printers: baseCfg.printers,
     };
     void persistPrintConfig(nextCfg, `Diseño "${preset.name}" guardado y activo para imprimir`);
   };
