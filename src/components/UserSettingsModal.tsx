@@ -5,7 +5,7 @@ import {
   LayoutDashboard, MessageCircle, BellRing, ShoppingCart, BookOpen,
   Package, Truck, Wallet, Users, ArrowUp, ArrowDown, RefreshCw, Download,
   Utensils, Store, Activity, Star, CheckCircle2, CreditCard, Smartphone, Monitor,
-  Power, Zap, Layers, Printer, Briefcase, UserCheck, Gift, MonitorPlay, Palette, Check
+  Power, Zap, Layers, Printer, Briefcase, UserCheck, Gift, MonitorPlay, Palette, Check, Sparkles
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Theme, StoreSettings, BusinessType, SubscriptionPlan, Tenant, PrintSettings } from '../types';
@@ -25,6 +25,8 @@ interface UserSettingsModalProps {
   onToggleTheme: () => void;
   colorPalette?: ColorPaletteId;
   onUpdateColorPalette?: (palette: ColorPaletteId) => void;
+  ambientLight?: boolean;
+  onToggleAmbientLight?: () => void;
   navigationStyle: 'fixed' | 'collapsible' | 'top';
   onUpdateNavigationStyle: (style: 'fixed' | 'collapsible' | 'top') => void;
   userEmail: string;
@@ -49,6 +51,8 @@ export function UserSettingsModal({
   onToggleTheme,
   colorPalette = DEFAULT_COLOR_PALETTE,
   onUpdateColorPalette,
+  ambientLight = true,
+  onToggleAmbientLight,
   navigationStyle,
   onUpdateNavigationStyle,
   userEmail,
@@ -917,6 +921,65 @@ export function UserSettingsModal({
                 })}
               </div>
             </div>
+          )}
+
+          {/* Ambient Light Toggle */}
+          {onToggleAmbientLight && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={ambientLight}
+              onClick={onToggleAmbientLight}
+              className={cn(
+                "w-full text-left flex items-center justify-between gap-4 p-4 rounded-2xl border transition-all cursor-pointer",
+                ambientLight
+                  ? "border-brand-gold/50 bg-brand-gold/8"
+                  : isDark
+                    ? "border-white/10 bg-white/5 hover:border-white/20"
+                    : "border-slate-200 bg-white hover:bg-slate-50"
+              )}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={cn(
+                    "w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border",
+                    ambientLight
+                      ? "bg-brand-gold/15 border-brand-gold/30 text-brand-gold"
+                      : isDark
+                        ? "bg-white/5 border-white/10 text-slate-400"
+                        : "bg-slate-100 border-slate-200 text-slate-500"
+                  )}
+                >
+                  <Sparkles size={18} />
+                </div>
+                <div className="min-w-0">
+                  <span className={cn("block text-sm font-bold leading-tight", isDark ? "text-white" : "text-slate-900")}>
+                    Luz ambiental
+                  </span>
+                  <span className={cn("block text-xs mt-0.5 leading-snug", isDark ? "text-slate-300" : "text-slate-600")}>
+                    Halos suaves adaptados a la paleta activa en el fondo de la app
+                  </span>
+                </div>
+              </div>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "switch-track relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5",
+                  ambientLight
+                    ? "bg-brand-gold border-brand-gold"
+                    : isDark
+                      ? "bg-white/10 border-white/15"
+                      : "bg-slate-200 border-slate-300"
+                )}
+              >
+                <span
+                  className={cn(
+                    "switch-thumb inline-block h-4 w-4 rounded-full bg-white shadow-sm",
+                    ambientLight ? "translate-x-5" : "translate-x-0"
+                  )}
+                />
+              </span>
+            </button>
           )}
 
           {/* Navigation Style Selector */}

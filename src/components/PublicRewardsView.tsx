@@ -222,7 +222,7 @@ export function PublicRewardsView({ tenantId }: PublicRewardsViewProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-6" style={{ backgroundColor: 'var(--app-bg)' }}>
+      <div className="min-h-screen ambient-canvas-rich flex flex-col items-center justify-center px-6">
         <div className="w-full max-w-sm h-56 rounded-3xl skeleton-shimmer mb-5" />
         <div className="w-48 h-5 rounded-xl skeleton-shimmer mb-3" />
         <div className="w-64 h-12 rounded-2xl skeleton-shimmer" />
@@ -233,8 +233,8 @@ export function PublicRewardsView({ tenantId }: PublicRewardsViewProps) {
   if (error || !program) {
     return (
       <div
-        className="min-h-screen flex flex-col items-center justify-center px-6 text-center"
-        style={{ backgroundColor: 'var(--app-bg)', color: 'var(--app-text)' }}
+        className="min-h-screen ambient-canvas-rich flex flex-col items-center justify-center px-6 text-center"
+        style={{ color: 'var(--app-text)' }}
       >
         <div className="apple-surface border rounded-3xl p-8 max-w-sm w-full">
           <div className="w-14 h-14 rounded-2xl mx-auto mb-4 flex items-center justify-center bg-amber-500/12 text-amber-600 dark:text-amber-400">
@@ -260,8 +260,8 @@ export function PublicRewardsView({ tenantId }: PublicRewardsViewProps) {
 
   return (
     <div
-      className="min-h-screen pb-16 transition-colors duration-200"
-      style={{ backgroundColor: 'var(--app-bg)', color: 'var(--app-text)' }}
+      className="min-h-screen ambient-canvas-rich pb-16 transition-colors duration-200"
+      style={{ color: 'var(--app-text)' }}
     >
       {/* Frosted Header */}
       <header className="sticky top-0 z-30 apple-frosted border-b">

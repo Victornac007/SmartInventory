@@ -116,3 +116,26 @@ export function applyColorPaletteToDocument(paletteId: ColorPaletteId) {
     // Ignore storage quota / privacy mode failures
   }
 }
+
+export const AMBIENT_LIGHT_STORAGE_KEY = 'si360_ambient_light';
+
+export function getStoredAmbientLight(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(AMBIENT_LIGHT_STORAGE_KEY);
+    if (raw === 'off' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function applyAmbientLightToDocument(enabled: boolean) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.setAttribute('data-ambient', enabled ? 'on' : 'off');
+  try {
+    window.localStorage.setItem(AMBIENT_LIGHT_STORAGE_KEY, enabled ? 'on' : 'off');
+  } catch {
+    // Ignore storage quota / privacy mode failures
+  }
+}

@@ -242,7 +242,7 @@ service cloud.firestore {
 
     function isValidPublicMenu(data) {
       return data.keys().hasAll(['tenantId', 'businessName', 'businessType', 'isPublished', 'updatedAt', 'categories', 'products']) &&
-             data.keys().hasOnly(['tenantId', 'businessName', 'businessType', 'logoUrl', 'colorPalette', 'currencyDecimals', 'tagline', 'isPublished', 'updatedAt', 'categories', 'products']) &&
+             data.keys().hasOnly(['tenantId', 'businessName', 'businessType', 'logoUrl', 'colorPalette', 'currencyDecimals', 'tagline', 'backgroundPresetId', 'hiddenProductIds', 'customDescriptions', 'isPublished', 'updatedAt', 'categories', 'products']) &&
              isValidId(data.tenantId) &&
              isValidString(data.businessName, 100) &&
              data.businessType in ['generic', 'pharmacy', 'restaurant'] &&
@@ -250,6 +250,9 @@ service cloud.firestore {
              isValidOptionalString(data.get('colorPalette', null), 40) &&
              (data.get('currencyDecimals', null) == null || (data.currencyDecimals is number && data.currencyDecimals >= 0 && data.currencyDecimals <= 4)) &&
              isValidOptionalString(data.get('tagline', null), 140) &&
+             isValidOptionalString(data.get('backgroundPresetId', null), 40) &&
+             (data.get('hiddenProductIds', null) == null || (data.hiddenProductIds is list && data.hiddenProductIds.size() <= 300)) &&
+             (data.get('customDescriptions', null) == null || (data.customDescriptions is map && data.customDescriptions.size() <= 250)) &&
              data.isPublished is bool &&
              isValidString(data.updatedAt, 50) &&
              data.categories is list && data.categories.size() <= 40 &&

@@ -109,6 +109,8 @@ import {
   applyColorPaletteToDocument,
   getStoredColorPalette,
   resolveColorPalette,
+  getStoredAmbientLight,
+  applyAmbientLightToDocument,
 } from './lib/colorPalettes';
 import { EmptyState } from './components/EmptyState';
 import { TenantOnboardingWizard } from './components/TenantOnboardingWizard';
@@ -419,6 +421,19 @@ export default function App() {
         console.error("Error saving colorPalette in Firestore: ", err);
       });
     }
+  };
+  const [ambientLight, setAmbientLight] = useState<boolean>(() => getStoredAmbientLight());
+
+  useEffect(() => {
+    applyAmbientLightToDocument(ambientLight);
+  }, [ambientLight]);
+
+  const toggleAmbientLight = () => {
+    setAmbientLight((prev) => {
+      const next = !prev;
+      applyAmbientLightToDocument(next);
+      return next;
+    });
   };
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -3560,8 +3575,8 @@ export default function App() {
   return (
     <AuthGuard user={user} loading={loading} authError={authError}>
       <div className={cn(
-        "min-h-screen flex mode-transition relative",
-        isDark ? "bg-[var(--app-bg)] text-white" : "bg-[var(--app-bg)] text-gray-900",
+        "min-h-screen flex mode-transition relative ambient-canvas",
+        isDark ? "text-white" : "text-gray-900",
         scannerFlash ? "ring-4 ring-inset ring-green-500 shadow-[inset_0_0_20px_rgba(34,197,94,0.5)] transition-all duration-75" : "duration-500"
       )}>
       <a
@@ -8727,6 +8742,8 @@ export default function App() {
         onToggleTheme={toggleTheme}
         colorPalette={colorPalette}
         onUpdateColorPalette={updateColorPalette}
+        ambientLight={ambientLight}
+        onToggleAmbientLight={toggleAmbientLight}
         navigationStyle={navigationStyle}
         onUpdateNavigationStyle={updateNavigationStyle}
         userEmail={user?.email || 'admin@si360.com'}

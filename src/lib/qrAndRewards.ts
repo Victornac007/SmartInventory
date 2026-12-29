@@ -408,49 +408,82 @@ export async function syncPublicMenuSnapshot(params: {
   products: Product[];
   isPublished: boolean;
   tagline?: string;
+  backgroundPresetId?: string;
+  hiddenProductIds?: string[];
+  customDescriptions?: Record<string, string>;
 }): Promise<{ savedCount: number; droppedImagesCount: number; menu: PublicMenu }> {
-  const { tenant, storeSettings, categories, products, isPublished, tagline } = params;
+  const {
+    tenant,
+    storeSettings,
+    categories,
+    products,
+    isPublished,
+    tagline,
+    backgroundPresetId,
+    hiddenProductIds = [],
+    customDescriptions = {},
+  } = params;
   const businessType = tenant.type || 'generic';
+  const hiddenSet = new Set(hiddenProductIds.slice(0, 300));
 
-  // Pick menu-eligible items: for restaurants prefer isMenuItem !== false && !isIngredient; for retail/pharmacy pick items with price > 0
+  // Normalize custom descriptions map to fit Firestore rule bounds cleanly
+  const cleanCustomDescriptions: Record<string, string> = {};
+  Object.entries(customDescriptions).forEach(([prodId, rawText]) => {
+    if (Object.keys(cleanCustomDescriptions).length >= 250) return;
+    if (!prodId || typeof rawText !== 'string') return;
+    const trimmed = rawText.trim().slice(0, 280);
+    if (trimmed) {
+      cleanCustomDescriptions[prodId] = trimmed;
+    }
+  });
+
+  // Pick menu-eligible items: exclude ingredients (unless marked isMenuItem), non-menu items on restaurants, and manager-hidden items
   const eligible = products.filter((p) => {
+    if (hiddenSet.has(p.id)) return false;
     if (p.isIngredient && !p.isMenuItem) return false;
     if (businessType === 'restaurant' && p.isMenuItem === false) return false;
     return (p.price || 0) >= 0 && !!p.name;
   });
 
-  let publicProducts: PublicMenuProduct[] = eligible.slice(0, 250).map((p) => ({
-    id: p.id,
-    name: p.name.slice(0, 120),
-    categoryId: p.categoryId || 'general',
-    price: Number(p.price || 0),
-    ...(isSafePublicImageUrl(p.imageUrl) ? { imageUrl: p.imageUrl } : {}),
-    ...(p.description ? { description: p.description.slice(0, 280) } : {}),
-    available: p.isFixedStock ? true : p.currentStock > 0 || businessType === 'restaurant',
-    ...(p.saleByWeight ? { saleByWeight: true } : {}),
-    ...(p.unit ? { unit: p.unit.slice(0, 24) } : {}),
-    ...(p.modifierGroups && p.modifierGroups.length > 0
-      ? {
-          modifierGroups: p.modifierGroups.slice(0, 6).map((g) => ({
-            id: g.id,
-            name: g.name.slice(0, 60),
-            isRequired: Boolean(g.isRequired),
-            allowMultiple: Boolean(g.allowMultiple),
-            options: g.options.slice(0, 12).map((o) => ({
-              name: o.name.slice(0, 60),
-              ...(typeof o.priceModifier === 'number' ? { priceModifier: o.priceModifier } : {}),
+  let publicProducts: PublicMenuProduct[] = eligible.slice(0, 250).map((p) => {
+    const resolvedDescription = (
+      cleanCustomDescriptions[p.id] ?? p.description ?? ''
+    )
+      .trim()
+      .slice(0, 280);
+    return {
+      id: p.id,
+      name: p.name.slice(0, 120),
+      categoryId: p.categoryId || 'general',
+      price: Number(p.price || 0),
+      ...(isSafePublicImageUrl(p.imageUrl) ? { imageUrl: p.imageUrl } : {}),
+      ...(resolvedDescription ? { description: resolvedDescription } : {}),
+      available: p.isFixedStock ? true : p.currentStock > 0 || businessType === 'restaurant',
+      ...(p.saleByWeight ? { saleByWeight: true } : {}),
+      ...(p.unit ? { unit: p.unit.slice(0, 24) } : {}),
+      ...(p.modifierGroups && p.modifierGroups.length > 0
+        ? {
+            modifierGroups: p.modifierGroups.slice(0, 6).map((g) => ({
+              id: g.id,
+              name: g.name.slice(0, 60),
+              isRequired: Boolean(g.isRequired),
+              allowMultiple: Boolean(g.allowMultiple),
+              options: g.options.slice(0, 12).map((o) => ({
+                name: o.name.slice(0, 60),
+                ...(typeof o.priceModifier === 'number' ? { priceModifier: o.priceModifier } : {}),
+              })),
             })),
-          })),
-        }
-      : {}),
-  }));
+          }
+        : {}),
+    };
+  });
 
   // Keep payload comfortably under Firestore 1MB limit by stripping inline base64 images if needed
   let droppedImagesCount = 0;
   let approxBytes = JSON.stringify(publicProducts).length;
-  if (approxBytes > 760000) {
+  if (approxBytes > 740000) {
     publicProducts = publicProducts.map((p) => {
-      if (approxBytes <= 700000) return p;
+      if (approxBytes <= 680000) return p;
       if (p.imageUrl && p.imageUrl.startsWith('data:')) {
         approxBytes -= p.imageUrl.length;
         droppedImagesCount++;
@@ -472,6 +505,11 @@ export async function syncPublicMenuSnapshot(params: {
     }));
 
   const safeLogoUrl = isSafePublicImageUrl(storeSettings.logoUrl) ? storeSettings.logoUrl : undefined;
+  const safeBackgroundPresetId =
+    backgroundPresetId && backgroundPresetId.trim().length > 0
+      ? backgroundPresetId.trim().slice(0, 40)
+      : 'none';
+  const cleanHiddenIds = Array.from(hiddenSet).slice(0, 300);
 
   const menu: PublicMenu = {
     tenantId: tenant.id,
@@ -481,6 +519,11 @@ export async function syncPublicMenuSnapshot(params: {
     ...(storeSettings.colorPalette ? { colorPalette: storeSettings.colorPalette } : {}),
     currencyDecimals: typeof storeSettings.currencyDecimals === 'number' ? storeSettings.currencyDecimals : 0,
     ...(tagline ? { tagline: tagline.trim().slice(0, 140) } : {}),
+    backgroundPresetId: safeBackgroundPresetId,
+    ...(cleanHiddenIds.length > 0 ? { hiddenProductIds: cleanHiddenIds } : {}),
+    ...(Object.keys(cleanCustomDescriptions).length > 0
+      ? { customDescriptions: cleanCustomDescriptions }
+      : {}),
     isPublished,
     updatedAt: new Date().toISOString(),
     categories: publicCategories,

@@ -15,6 +15,7 @@ import {
   Plus,
   Trophy,
   Sparkles,
+  Palette,
 } from 'lucide-react';
 import {
   buildPublicMenuUrl,
@@ -36,6 +37,15 @@ import {
 import { cn } from '../lib/utils';
 import { appConfirm, appToast } from './AppFeedbackProvider';
 import { auth } from '../firebase';
+import {
+  QrMenuCustomizerModal,
+  type QrMenuCustomizationValues,
+} from './QrMenuCustomizerModal';
+import {
+  DEFAULT_MENU_BACKGROUND,
+  resolveMenuBackgroundPreset,
+  type MenuBackgroundPresetId,
+} from '../lib/menuBackgrounds';
 import type {
   Category,
   LoyaltyCampaign,
@@ -73,6 +83,12 @@ export function QrCenterView({
   const [rewardsQrPreview, setRewardsQrPreview] = useState('');
   const [tableInput, setTableInput] = useState('');
   const [menuTagline, setMenuTagline] = useState('');
+  const [backgroundPresetId, setBackgroundPresetId] = useState<MenuBackgroundPresetId>(
+    DEFAULT_MENU_BACKGROUND
+  );
+  const [hiddenProductIds, setHiddenProductIds] = useState<string[]>([]);
+  const [customDescriptions, setCustomDescriptions] = useState<Record<string, string>>({});
+  const [customizerOpen, setCustomizerOpen] = useState(false);
   const [stampLabel, setStampLabel] = useState('Sello');
   const [welcomeMsg, setWelcomeMsg] = useState(
     'Acumula sellos en cada visita y desbloquea premios al instante.'
@@ -118,6 +134,15 @@ export function QrCenterView({
       if (m) {
         setMenuDoc(m);
         if (m.tagline) setMenuTagline(m.tagline);
+        if (m.backgroundPresetId) {
+          setBackgroundPresetId(resolveMenuBackgroundPreset(m.backgroundPresetId).id);
+        }
+        setHiddenProductIds(Array.isArray(m.hiddenProductIds) ? m.hiddenProductIds : []);
+        setCustomDescriptions(
+          m.customDescriptions && typeof m.customDescriptions === 'object'
+            ? m.customDescriptions
+            : {}
+        );
       }
       if (l) {
         setLoyaltyDoc(l);
@@ -165,10 +190,17 @@ export function QrCenterView({
     }
   };
 
-  const handleSyncMenu = async (isPublishedOverride?: boolean) => {
+  const handleSyncMenu = async (
+    isPublishedOverride?: boolean,
+    customOverride?: QrMenuCustomizationValues
+  ) => {
     setSyncingMenu(true);
     try {
       const nextPublished = isPublishedOverride ?? (menuDoc ? menuDoc.isPublished : true);
+      const nextBg = customOverride?.backgroundPresetId ?? backgroundPresetId;
+      const nextHidden = customOverride?.hiddenProductIds ?? hiddenProductIds;
+      const nextDescs = customOverride?.customDescriptions ?? customDescriptions;
+
       const { savedCount, droppedImagesCount, menu } = await syncPublicMenuSnapshot({
         tenant,
         storeSettings,
@@ -176,8 +208,14 @@ export function QrCenterView({
         products,
         isPublished: nextPublished,
         tagline: menuTagline,
+        backgroundPresetId: nextBg,
+        hiddenProductIds: nextHidden,
+        customDescriptions: nextDescs,
       });
       setMenuDoc(menu);
+      setBackgroundPresetId(nextBg);
+      setHiddenProductIds(nextHidden);
+      setCustomDescriptions(nextDescs);
       if (droppedImagesCount > 0) {
         appToast(
           `Carta actualizada (${savedCount} productos; se omitieron ${droppedImagesCount} fotos pesadas para mantener carga rápida).`,
@@ -193,6 +231,7 @@ export function QrCenterView({
       }
     } catch (err: any) {
       appToast(err?.message || 'No se pudo sincronizar la carta.', 'error');
+      throw err;
     } finally {
       setSyncingMenu(false);
     }
@@ -479,13 +518,34 @@ export function QrCenterView({
                 />
               </div>
 
-              {menuDoc?.updatedAt && (
-                <p className="text-[11px] opacity-60">
-                  Última sincronización: {formatShortTime(menuDoc.updatedAt)}
-                </p>
-              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <span className="text-[11px] opacity-65 truncate">
+                  Fondo: <strong>{resolveMenuBackgroundPreset(backgroundPresetId).name}</strong>
+                  {hiddenProductIds.length > 0 ? ` · ${hiddenProductIds.length} oculto(s)` : ''}
+                </span>
+                {menuDoc?.updatedAt && (
+                  <span className="text-[11px] opacity-60">
+                    Sync: {formatShortTime(menuDoc.updatedAt)}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            disabled={loadingDocs}
+            onClick={() => setCustomizerOpen(true)}
+            className={cn(
+              'apple-press w-full py-2.5 px-4 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer',
+              isDark
+                ? 'border-brand-gold/35 bg-brand-gold/10 text-brand-gold hover:bg-brand-gold/18'
+                : 'border-brand-gold/45 bg-brand-gold/10 text-slate-900 hover:bg-brand-gold/18'
+            )}
+          >
+            <Palette size={15} className="text-brand-gold" />
+            Personalizar fondo, productos y descripciones
+          </button>
 
           <div className="flex flex-wrap gap-2 mt-auto pt-1">
             <button
@@ -931,6 +991,23 @@ export function QrCenterView({
           )}
         </section>
       </div>
+
+      <QrMenuCustomizerModal
+        isOpen={customizerOpen}
+        onClose={() => setCustomizerOpen(false)}
+        isDark={isDark}
+        businessName={tenant.name || 'Mi Negocio'}
+        businessType={tenant.type || 'generic'}
+        currencyDecimals={storeSettings.currencyDecimals ?? 0}
+        categories={categories}
+        products={products}
+        initialValues={{
+          backgroundPresetId,
+          hiddenProductIds,
+          customDescriptions,
+        }}
+        onSaveAndPublish={(values) => handleSyncMenu(menuDoc ? menuDoc.isPublished : true, values)}
+      />
     </div>
   );
 }

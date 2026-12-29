@@ -14,6 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { fetchPublicMenu, buildPublicRewardsUrl } from '../lib/qrAndRewards';
+import { resolveMenuBackgroundPreset } from '../lib/menuBackgrounds';
 import { cn, formatCurrency } from '../lib/utils';
 import type { PublicMenu, PublicMenuProduct } from '../types';
 
@@ -49,6 +50,16 @@ export function PublicMenuView({ tenantId, tableLabel }: PublicMenuViewProps) {
           setMenu(null);
         } else {
           setMenu(data);
+          // Match initial light/dark polarity to chosen photographic background when visitor hasn't picked one manually
+          const hasStored =
+            typeof window !== 'undefined' &&
+            (window.localStorage.getItem('si360_public_theme') === 'dark' ||
+              window.localStorage.getItem('si360_public_theme') === 'light');
+          if (!hasStored) {
+            const preset = resolveMenuBackgroundPreset(data.backgroundPresetId);
+            if (preset.tone === 'dark') setIsDark(true);
+            else if (preset.tone === 'light') setIsDark(false);
+          }
         }
       })
       .catch(() => {
@@ -147,8 +158,8 @@ export function PublicMenuView({ tenantId, tableLabel }: PublicMenuViewProps) {
   if (error || !menu) {
     return (
       <div
-        className="min-h-screen flex flex-col items-center justify-center px-6 text-center"
-        style={{ backgroundColor: 'var(--app-bg)', color: 'var(--app-text)' }}
+        className="min-h-screen ambient-canvas-rich flex flex-col items-center justify-center px-6 text-center"
+        style={{ color: 'var(--app-text)' }}
       >
         <div className="apple-surface border rounded-3xl p-8 max-w-sm w-full">
           <div className="w-14 h-14 rounded-2xl mx-auto mb-4 flex items-center justify-center bg-amber-500/12 text-amber-600 dark:text-amber-400">
@@ -171,12 +182,32 @@ export function PublicMenuView({ tenantId, tableLabel }: PublicMenuViewProps) {
   }
 
   const businessInitial = (menu.businessName || 'M').trim().charAt(0).toUpperCase();
+  const bgPreset = resolveMenuBackgroundPreset(menu.backgroundPresetId);
+  const hasPhotoBg = Boolean(bgPreset.imageUrl);
 
   return (
     <div
-      className="min-h-screen pb-28 transition-colors duration-200"
-      style={{ backgroundColor: 'var(--app-bg)', color: 'var(--app-text)' }}
+      className={cn(
+        'min-h-screen pb-28 transition-colors duration-200 relative isolate',
+        !hasPhotoBg && 'ambient-canvas-rich'
+      )}
+      style={{ color: 'var(--app-text)' }}
     >
+      {/* Editorial Background Image + Calibrated Contrast Scrim */}
+      {hasPhotoBg && (
+        <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
+          <img
+            src={bgPreset.imageUrl}
+            alt=""
+            className="w-full h-full object-cover object-center"
+          />
+          <div
+            className="absolute inset-0 transition-colors duration-300"
+            style={{ background: isDark ? bgPreset.darkScrim : bgPreset.lightScrim }}
+          />
+        </div>
+      )}
+
       {/* iOS Frosted Sticky Header */}
       <header className="sticky top-0 z-30 apple-frosted border-b">
         <div className="max-w-2xl mx-auto px-4 pt-3.5 pb-3">
@@ -310,18 +341,30 @@ export function PublicMenuView({ tenantId, tableLabel }: PublicMenuViewProps) {
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 pt-5 space-y-6">
+      <main className="relative z-10 max-w-2xl mx-auto px-4 pt-5 space-y-6">
         {/* Welcome Banner */}
         {menu.tagline && activeCategory === 'all' && !searchQuery && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="apple-surface border rounded-2xl px-4 py-3.5 flex items-center gap-3"
+            className={cn(
+              'apple-surface border rounded-2xl px-4 py-3.5 flex items-center gap-3',
+              hasPhotoBg && 'backdrop-blur-md'
+            )}
+            style={
+              hasPhotoBg
+                ? {
+                    backgroundColor: isDark
+                      ? 'color-mix(in srgb, var(--app-surface) 80%, transparent)'
+                      : 'color-mix(in srgb, var(--app-surface) 86%, transparent)',
+                  }
+                : undefined
+            }
           >
             <div className="w-9 h-9 rounded-xl bg-brand-gold/15 text-brand-gold flex items-center justify-center shrink-0">
               <Sparkles size={18} />
             </div>
-            <p className="text-sm opacity-85 leading-snug">{menu.tagline}</p>
+            <p className="text-sm opacity-90 leading-snug">{menu.tagline}</p>
           </motion.div>
         )}
 
@@ -396,8 +439,18 @@ export function PublicMenuView({ tenantId, tableLabel }: PublicMenuViewProps) {
                     onClick={() => setSelectedProduct(item)}
                     className={cn(
                       'apple-surface apple-card-hover border rounded-2xl p-3 text-left flex gap-3 items-stretch h-full transition-opacity',
+                      hasPhotoBg && 'backdrop-blur-md',
                       !item.available && 'opacity-55'
                     )}
+                    style={
+                      hasPhotoBg
+                        ? {
+                            backgroundColor: isDark
+                              ? 'color-mix(in srgb, var(--app-surface) 78%, transparent)'
+                              : 'color-mix(in srgb, var(--app-surface) 88%, transparent)',
+                          }
+                        : undefined
+                    }
                   >
                     <div
                       className="w-24 h-24 rounded-xl overflow-hidden shrink-0 border flex items-center justify-center"

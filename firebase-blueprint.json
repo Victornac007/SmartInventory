@@ -145,6 +145,9 @@
         "colorPalette": { "type": "string" },
         "currencyDecimals": { "type": "number" },
         "tagline": { "type": "string" },
+        "backgroundPresetId": { "type": "string" },
+        "hiddenProductIds": { "type": "array", "items": { "type": "string" } },
+        "customDescriptions": { "type": "object" },
         "isPublished": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

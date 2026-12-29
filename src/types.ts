@@ -673,6 +673,9 @@ export interface PublicMenu {
   colorPalette?: StoreSettings['colorPalette'];
   currencyDecimals?: number;
   tagline?: string;
+  backgroundPresetId?: string;
+  hiddenProductIds?: string[];
+  customDescriptions?: Record<string, string>;
   isPublished: boolean;
   updatedAt: string;
   categories: PublicMenuCategory[];
