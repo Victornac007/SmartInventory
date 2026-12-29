@@ -70,7 +70,8 @@ import {
   MessageSquare,
   SlidersHorizontal,
   Scale,
-  Camera
+  Camera,
+  PackagePlus
 } from 'lucide-react';
 const LandingPage = lazy(() => import('./components/LandingPage').then(m => ({ default: m.LandingPage })));
 import { 
@@ -176,6 +177,10 @@ const CameraBarcodeScannerModal = lazy(() =>
 const InvoiceImportModal = lazy(() =>
   import('./components/InvoiceImportModal').then(m => ({ default: m.InvoiceImportModal }))
 );
+const CatalogImporterModal = lazy(() =>
+  import('./components/CatalogImporterModal').then(m => ({ default: m.CatalogImporterModal }))
+);
+import { hasStarterCatalogForType } from './lib/starterCatalogs';
 
 const SuperAdminDashboard = lazy(() => import('./components/SuperAdminDashboard').then(m => ({ default: m.SuperAdminDashboard })));
 const AuditLogsView = lazy(() => import('./components/AuditLogsView').then(m => ({ default: m.AuditLogsView })));
@@ -232,6 +237,7 @@ export default function App() {
     addCategory,
     updateCategory,
     deleteCategory,
+    bulkImportStarterItems,
     addSupplier,
     updateSupplier,
     deleteSupplier,
@@ -1483,6 +1489,12 @@ export default function App() {
     setInvoiceImportEverOpened(true);
     setInvoiceImportOpen(true);
   }, []);
+  const [catalogImporterOpen, setCatalogImporterOpen] = useState(false);
+  const [catalogImporterEverOpened, setCatalogImporterEverOpened] = useState(false);
+  const openCatalogImporter = useCallback(() => {
+    setCatalogImporterEverOpened(true);
+    setCatalogImporterOpen(true);
+  }, []);
   const barcodeInputRef = useRef<HTMLInputElement | null>(null);
   const openCameraScanner = useCallback((mode: 'pos' | 'inventory' | 'fill') => {
     setCameraScannerMode(mode);
@@ -1723,7 +1735,7 @@ export default function App() {
   // Firebase syncs everything automatically
   
   useBarcodeScanner((barcode) => {
-    if (cameraScannerOpen || invoiceImportOpen || showProductModal || showHistoryModal || showCategoriesModal || showSupplierModal || dialogState.isOpen || showWhatsAppModal) {
+    if (cameraScannerOpen || invoiceImportOpen || catalogImporterOpen || showProductModal || showHistoryModal || showCategoriesModal || showSupplierModal || dialogState.isOpen || showWhatsAppModal) {
        return;
     }
     setScannerFlash(true);
@@ -4677,7 +4689,7 @@ export default function App() {
                 className="space-y-6"
               >
                 {/* Filters */}
-                <div className={cn("p-6 rounded-2xl flex flex-col md:flex-row items-center gap-4", isDark ? "bg-brand-blue border border-white/5" : "bg-white border border-gray-200 shadow-sm")}>
+                <div className={cn("p-6 rounded-2xl flex flex-col md:flex-row md:flex-wrap items-center gap-3", isDark ? "bg-brand-blue border border-white/5" : "bg-white border border-gray-200 shadow-sm")}>
                   <SearchBar 
                     searchTerm={searchTerm}
                     onSearchChange={setSearchTerm}
@@ -4709,6 +4721,23 @@ export default function App() {
                     >
                       <Receipt size={16} className="text-brand-gold" />
                       <span>Importar Factura</span>
+                    </motion.button>
+                  )}
+                  {!isReadOnly && hasStarterCatalogForType(currentTenant?.type || '') && (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.95 }}
+                      onClick={openCatalogImporter}
+                      aria-label="Explorar e importar productos del catálogo base"
+                      className={cn(
+                        "w-full md:w-auto px-4 py-3 rounded-xl border font-bold text-sm flex items-center justify-center gap-2 shrink-0 transition-all cursor-pointer",
+                        isDark
+                          ? "border-white/15 bg-brand-blue-dark/60 text-white hover:bg-white/10"
+                          : "border-gray-300 bg-gray-50 text-slate-900 hover:bg-gray-100"
+                      )}
+                    >
+                      <PackagePlus size={16} className="text-brand-gold" />
+                      <span>Catálogo Base</span>
                     </motion.button>
                   )}
                   <div className="flex items-center gap-3 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
@@ -8616,7 +8645,7 @@ export default function App() {
       })()}
 
       <AnimatePresence>
-        {activeModule === 'inventory' && isModuleEnabled('inventory') && !showProductModal && !showHistoryModal && !cameraScannerOpen && !invoiceImportOpen && (
+        {activeModule === 'inventory' && isModuleEnabled('inventory') && !showProductModal && !showHistoryModal && !cameraScannerOpen && !invoiceImportOpen && !catalogImporterOpen && (
           <motion.button
             type="button"
             initial={{ opacity: 0, scale: 0.9 }}
@@ -8670,6 +8699,20 @@ export default function App() {
                 'success'
               );
             }}
+          />
+        </Suspense>
+      )}
+
+      {catalogImporterEverOpened && (
+        <Suspense fallback={<ModalLoadingSkeleton isDark={isDark} label="Cargando catálogo base..." />}>
+          <CatalogImporterModal
+            isOpen={catalogImporterOpen}
+            onClose={() => setCatalogImporterOpen(false)}
+            isDark={isDark}
+            businessType={currentTenant?.type || 'generic'}
+            existingCategories={categories}
+            existingProducts={products}
+            onImport={bulkImportStarterItems}
           />
         </Suspense>
       )}

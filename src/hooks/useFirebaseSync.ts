@@ -1057,7 +1057,7 @@ export function useFirebaseSync() {
         const starterCatalog = getStarterCatalogForType(type);
         if (starterCatalog) {
           try {
-            const batch = writeBatch(db);
+            const ops: ((batch: WriteBatch) => void)[] = [];
             starterCatalog.categories.forEach((cat) => {
               const catPayload: Record<string, any> = {
                 id: cat.id,
@@ -1066,7 +1066,9 @@ export function useFirebaseSync() {
               if (typeof cat.sortOrder === 'number') {
                 catPayload.sortOrder = cat.sortOrder;
               }
-              batch.set(doc(db, `tenants/${tenantId}/categories`, cat.id), catPayload);
+              ops.push((batch) =>
+                batch.set(doc(db, `tenants/${tenantId}/categories`, cat.id), catPayload)
+              );
             });
             starterCatalog.products.forEach((prod) => {
               const prodPayload: Record<string, any> = {
@@ -1089,9 +1091,11 @@ export function useFirebaseSync() {
               }
               if (prod.activeIngredient) prodPayload.activeIngredient = prod.activeIngredient;
               if (prod.laboratory) prodPayload.laboratory = prod.laboratory;
-              batch.set(doc(db, `tenants/${tenantId}/products`, prod.id), prodPayload);
+              ops.push((batch) =>
+                batch.set(doc(db, `tenants/${tenantId}/products`, prod.id), prodPayload)
+              );
             });
-            await batch.commit();
+            await commitChunkedBatch(ops);
             seededProductsCount = starterCatalog.products.length;
           } catch (e) {
             console.warn("Initial starter catalog seeding skipped:", e);
@@ -1402,6 +1406,86 @@ export function useFirebaseSync() {
       if(!user || !tenantPrefix) return;
       try { await deleteDoc(doc(db, `${tenantPrefix}categories`, id)); } 
       catch (e) { handleFirestoreError(e, OperationType.DELETE, 'categories'); }
+    },
+    bulkImportStarterItems: async (
+      categoriesToAdd: Category[],
+      productsToAdd: Product[]
+    ): Promise<{ addedCategories: number; addedProducts: number }> => {
+      if (!user || !tenantPrefix) {
+        throw new Error('Debes iniciar sesión en un negocio activo para importar productos.');
+      }
+      if (productsToAdd.length === 0 && categoriesToAdd.length === 0) {
+        return { addedCategories: 0, addedProducts: 0 };
+      }
+
+      const targetTenant = tenants.find(t => t.id === currentUserProfile?.tenantId);
+      if (targetTenant && productsToAdd.length > 0) {
+        const tenantPlan = plans.find(p => p.id === targetTenant.planId);
+        const limit = tenantPlan?.maxProducts ?? 500;
+        if (products.length + productsToAdd.length > limit) {
+          const remaining = Math.max(0, limit - products.length);
+          throw new Error(
+            remaining === 0
+              ? `Límite de catálogo (${limit} productos) alcanzado para el plan actual.`
+              : `Solo puedes agregar ${remaining} producto(s) más con tu plan actual (límite: ${limit}).`
+          );
+        }
+      }
+
+      const ops: ((batch: WriteBatch) => void)[] = [];
+      categoriesToAdd.forEach((cat) => {
+        const cleanCat: Record<string, any> = stripUndefinedDeep({
+          id: cat.id,
+          name: cat.name,
+          ...(typeof cat.sortOrder === 'number' ? { sortOrder: cat.sortOrder } : {}),
+        });
+        ops.push((batch) =>
+          batch.set(doc(db, `${tenantPrefix}categories`, cat.id), cleanCat, { merge: true })
+        );
+      });
+
+      productsToAdd.forEach((prod) => {
+        const cleanProd: Record<string, any> = stripUndefinedDeep({
+          id: prod.id,
+          name: prod.name,
+          categoryId: prod.categoryId,
+          type: prod.type,
+          unit: prod.unit,
+          minStock: typeof prod.minStock === 'number' ? prod.minStock : 0,
+          currentStock: typeof prod.currentStock === 'number' ? prod.currentStock : 0,
+          supplierId: prod.supplierId || '',
+          ...(prod.barcode ? { barcode: prod.barcode } : {}),
+          ...(typeof prod.cost === 'number' ? { cost: prod.cost } : {}),
+          ...(typeof prod.price === 'number' ? { price: prod.price } : {}),
+          ...(prod.imageUrl ? { imageUrl: prod.imageUrl } : {}),
+          ...(prod.saleByWeight ? { saleByWeight: prod.saleByWeight } : {}),
+          ...(typeof prod.requiresPrescription === 'boolean'
+            ? { requiresPrescription: prod.requiresPrescription }
+            : {}),
+          ...(prod.activeIngredient ? { activeIngredient: prod.activeIngredient } : {}),
+          ...(prod.laboratory ? { laboratory: prod.laboratory } : {}),
+        });
+        ops.push((batch) =>
+          batch.set(doc(db, `${tenantPrefix}products`, prod.id), cleanProd, { merge: true })
+        );
+      });
+
+      try {
+        await commitChunkedBatch(ops);
+        if (api.addAuditLog && productsToAdd.length > 0) {
+          api.addAuditLog(
+            'BULK_IMPORT_CATALOG',
+            `Importó ${productsToAdd.length} producto(s) y ${categoriesToAdd.length} categoría(s) desde el Catálogo Base.`
+          );
+        }
+        return {
+          addedCategories: categoriesToAdd.length,
+          addedProducts: productsToAdd.length,
+        };
+      } catch (e) {
+        handleFirestoreError(e, OperationType.CREATE, 'bulk_import_starter_items');
+        throw e;
+      }
     },
 
     addSupplier: async (val: Supplier) => {
