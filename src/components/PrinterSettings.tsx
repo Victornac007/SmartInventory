@@ -23,6 +23,7 @@ import {
   ReceiptFontSize,
   ReceiptHeaderLayout,
   ReceiptItemLayout,
+  ReceiptLogoSize,
   ReceiptPresetDefinition,
   buildEscPosReceiptData,
   estimateReceiptLengthMm,
@@ -30,7 +31,7 @@ import {
 } from '../lib/receiptLayout';
 import { ReceiptTemplateView, ReceiptViewItem } from './ReceiptTemplateView';
 import { StoreLogoUploader } from './StoreLogoUploader';
-import { buildReceiptLogoVisibilityPatch } from '../lib/storeLogo';
+import { buildReceiptLogoVisibilityPatch, encodeLogoToEscPosRasterBase64 } from '../lib/storeLogo';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
 
 interface PrinterSettingsProps {
@@ -578,6 +579,14 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
       if (resolvedPrinter) {
         const isIP = /^(\d{1,3}\.){3}\d{1,3}$/.test(resolvedPrinter);
         const config = qz.configs.create(isIP ? { host: resolvedPrinter, port: 9100 } : resolvedPrinter);
+        const resolvedTestCfg = resolveReceiptConfig(cleanCfg, storeSettings);
+        const logoEscPosBase64 =
+          resolvedTestCfg.showLogo && storeSettings.logoUrl
+            ? await encodeLogoToEscPosRasterBase64(storeSettings.logoUrl, {
+                paperSize: resolvedTestCfg.paperSize,
+                logoSize: resolvedTestCfg.logoSize,
+              })
+            : null;
         const data = buildEscPosReceiptData({
           printSettings: cleanCfg,
           storeSettings: { ...storeSettings, printSettings: cleanCfg },
@@ -587,6 +596,7 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
           paymentMethod: 'Efectivo',
           items: sampleItems,
           total: sampleTotal,
+          logoEscPosBase64,
         });
         await qz.print(config, data);
         setMessage(`Boleta de prueba enviada a ${resolvedPrinter} con el diseño actual.`);
@@ -651,9 +661,35 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
 
   const applyReceiptPreset = (preset: ReceiptPresetDefinition) => {
     const baseCfg = printConfigRef.current;
+    const presetWantsLogo = Boolean(preset.settings.receiptShowLogo);
+    const keepLogoVisible =
+      typeof baseCfg.receiptShowLogo === 'boolean'
+        ? baseCfg.receiptShowLogo
+        : presetWantsLogo;
+
+    const rawPresetBlocks = Array.isArray(preset.settings.receiptBlocks)
+      ? [...preset.settings.receiptBlocks]
+      : [...DEFAULT_RECEIPT_BLOCKS];
+    const rawPresetHidden = Array.isArray(preset.settings.receiptHiddenBlocks)
+      ? [...preset.settings.receiptHiddenBlocks]
+      : [];
+
+    let nextBlocks = rawPresetBlocks;
+    let nextHidden = rawPresetHidden;
+    if (keepLogoVisible) {
+      if (!nextBlocks.includes('logo')) nextBlocks.unshift('logo');
+      nextHidden = nextHidden.filter(b => b !== 'logo');
+    } else {
+      nextHidden = Array.from(new Set([...nextHidden, 'logo']));
+    }
+
     const nextCfg: PrintSettings = {
       ...baseCfg,
       ...preset.settings,
+      receiptBlocks: nextBlocks,
+      receiptHiddenBlocks: nextHidden,
+      receiptShowLogo: keepLogoVisible,
+      ...(baseCfg.receiptLogoSize ? { receiptLogoSize: baseCfg.receiptLogoSize } : {}),
       receiptHeaderText: baseCfg.receiptHeaderText,
       receiptFooterText: baseCfg.receiptFooterText,
       cashierPaperSize: baseCfg.cashierPaperSize,
@@ -1702,36 +1738,73 @@ export function PrinterSettings({ isDark, onClose, onStatusChange, currentStatus
             <div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
               <div className="space-y-5">
                 {/* 0. Logo del local para boletas y futuras facturas */}
-                <StoreLogoUploader
-                  isDark={isDark}
-                  compact
-                  logoUrl={storeSettings.logoUrl}
-                  businessName={printConfig.receiptHeaderText || storeSettings.legalName}
-                  showOnReceipt={resolvedReceiptCfg.showLogo}
-                  onToggleShowOnReceipt={(visible) => {
-                    const nextPrint = buildReceiptLogoVisibilityPatch(printConfig, visible, DEFAULT_RECEIPT_BLOCKS) as PrintSettings;
-                    setPrintConfig(nextPrint);
-                    onUpdateSettings({ printSettings: nextPrint });
-                  }}
-                  onSaveLogo={(dataUrl, updatedAt) => {
-                    const nextPrint = buildReceiptLogoVisibilityPatch(printConfig, true, DEFAULT_RECEIPT_BLOCKS) as PrintSettings;
-                    setPrintConfig(nextPrint);
-                    onUpdateSettings({
-                      logoUrl: dataUrl,
-                      logoUpdatedAt: updatedAt,
-                      printSettings: nextPrint,
-                    });
-                  }}
-                  onRemoveLogo={() => {
-                    const nextPrint = buildReceiptLogoVisibilityPatch(printConfig, false, DEFAULT_RECEIPT_BLOCKS) as PrintSettings;
-                    setPrintConfig(nextPrint);
-                    onUpdateSettings({
-                      logoUrl: '',
-                      logoUpdatedAt: '',
-                      printSettings: nextPrint,
-                    });
-                  }}
-                />
+                <div className="space-y-2.5">
+                  <StoreLogoUploader
+                    isDark={isDark}
+                    compact
+                    logoUrl={storeSettings.logoUrl}
+                    businessName={printConfig.receiptHeaderText || storeSettings.legalName}
+                    showOnReceipt={resolvedReceiptCfg.showLogo}
+                    onToggleShowOnReceipt={(visible) => {
+                      const nextPrint = buildReceiptLogoVisibilityPatch(printConfigRef.current, visible, DEFAULT_RECEIPT_BLOCKS) as PrintSettings;
+                      void persistPrintConfig(
+                        nextPrint,
+                        visible ? 'Logo activado en todas las estructuras de boleta' : 'Logo oculto en las boletas'
+                      );
+                    }}
+                    onSaveLogo={(dataUrl, updatedAt) => {
+                      const nextPrint = buildReceiptLogoVisibilityPatch(printConfigRef.current, true, DEFAULT_RECEIPT_BLOCKS) as PrintSettings;
+                      printConfigRef.current = nextPrint;
+                      setPrintConfig(nextPrint);
+                      onUpdateSettings({
+                        logoUrl: dataUrl,
+                        logoUpdatedAt: updatedAt,
+                        printSettings: sanitizePrintConfig(nextPrint),
+                      });
+                    }}
+                    onRemoveLogo={() => {
+                      const nextPrint = buildReceiptLogoVisibilityPatch(printConfigRef.current, false, DEFAULT_RECEIPT_BLOCKS) as PrintSettings;
+                      printConfigRef.current = nextPrint;
+                      setPrintConfig(nextPrint);
+                      onUpdateSettings({
+                        logoUrl: '',
+                        logoUpdatedAt: '',
+                        printSettings: sanitizePrintConfig(nextPrint),
+                      });
+                    }}
+                  />
+                  {resolvedReceiptCfg.showLogo && (
+                    <div className={cn("flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border", isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200")}>
+                      <span className={cn("text-xs font-bold", isDark ? "text-slate-300" : "text-slate-600")}>
+                        Tamaño del logo en boleta
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {([
+                          { id: 'sm', label: 'Pequeño' },
+                          { id: 'md', label: 'Mediano' },
+                          { id: 'lg', label: 'Grande' },
+                        ] as Array<{ id: ReceiptLogoSize; label: string }>).map(opt => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              const nextPrint: PrintSettings = { ...printConfigRef.current, receiptLogoSize: opt.id };
+                              void persistPrintConfig(nextPrint, `Tamaño de logo "${opt.label}" guardado`);
+                            }}
+                            className={cn(
+                              "px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                              resolvedReceiptCfg.logoSize === opt.id
+                                ? "bg-brand-gold text-brand-blue-dark border-brand-gold"
+                                : isDark ? "bg-black/20 border-white/10 text-slate-200 hover:bg-white/5" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100"
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {/* 1. Plantillas rápidas */}
                 <section className={cn("p-4 rounded-2xl border", isDark ? "bg-white/[0.03] border-white/10" : "bg-slate-50 border-slate-200")}>

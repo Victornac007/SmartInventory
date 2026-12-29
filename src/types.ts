@@ -387,6 +387,7 @@ export interface PrintSettings {
   receiptHeaderLayout?: 'centered' | 'compact_inline';
   receiptHiddenBlocks?: string[];
   receiptShowLogo?: boolean;
+  receiptLogoSize?: 'sm' | 'md' | 'lg';
   receiptShowLegalDetails?: boolean;
   receiptShowPaymentMethod?: boolean;
   receiptShowTaxInline?: boolean;

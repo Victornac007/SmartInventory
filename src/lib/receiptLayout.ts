@@ -5,6 +5,8 @@ export type ReceiptDensity = 'ultra' | 'compact' | 'normal' | 'spacious';
 export type ReceiptFontSize = 'xs' | 'sm' | 'base';
 export type ReceiptItemLayout = 'single_line' | 'two_line' | 'detailed';
 export type ReceiptHeaderLayout = 'centered' | 'compact_inline';
+export type ReceiptLogoSize = 'sm' | 'md' | 'lg';
+export type EscPosPrintChunk = string | { type: 'raw'; format: 'command'; flavor: 'base64'; data: string };
 
 export const DEFAULT_RECEIPT_BLOCKS = ['logo', 'header', 'meta', 'items', 'totals', 'tip', 'footer'];
 
@@ -186,6 +188,7 @@ export interface ResolvedReceiptConfig {
   visibleBlocks: string[];
   hiddenBlocks: string[];
   showLogo: boolean;
+  logoSize: ReceiptLogoSize;
   showLegalDetails: boolean;
   showPaymentMethod: boolean;
   showTaxDetails: boolean;
@@ -244,6 +247,7 @@ export function resolveReceiptConfig(
     visibleBlocks: orderedBlocks.filter(isBlockVisible),
     hiddenBlocks,
     showLogo,
+    logoSize: ps?.receiptLogoSize || (ps?.receiptDensity === 'ultra' || ps?.receiptDensity === 'compact' ? 'sm' : ps?.receiptDensity === 'spacious' ? 'lg' : 'md'),
     showLegalDetails: ps?.receiptShowLegalDetails ?? true,
     showPaymentMethod: ps?.receiptShowPaymentMethod ?? true,
     showTaxDetails,
@@ -271,7 +275,7 @@ export function estimateReceiptLengthMm(config: ResolvedReceiptConfig, itemCount
   let blocksCount = 0;
   config.visibleBlocks.forEach(b => {
     blocksCount++;
-    if (b === 'logo') lines += config.density === 'ultra' ? 2.5 : 3.6;
+    if (b === 'logo') lines += config.logoSize === 'sm' ? 2.2 : config.logoSize === 'lg' ? 4.4 : 3.2;
     else if (b === 'header') {
       lines += config.headerLayout === 'compact_inline' ? 1.6 : 2;
       if (config.showLegalDetails) lines += config.headerLayout === 'compact_inline' ? 1.2 : 2.6;
@@ -329,9 +333,10 @@ export interface EscPosReceiptInput {
     notes?: string;
   }>;
   total: number;
+  logoEscPosBase64?: string | null;
 }
 
-export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
+export function buildEscPosReceiptData(input: EscPosReceiptInput): EscPosPrintChunk[] {
   const cfg = resolveReceiptConfig(input.printSettings, input.storeSettings);
   // Font B (compact/small) gives more characters per line; Font A is standard thermal width
   const effectiveCols = cfg.fontSize === 'xs' ? (cfg.paperSize === '80mm' ? 56 : 42) : cfg.cols;
@@ -339,7 +344,7 @@ export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
   const taxPct = input.storeSettings?.taxPercentage ?? 19;
   const decimals = typeof window !== 'undefined' ? ((window as any).appCurrencyDecimals ?? 0) : 0;
   const fmt = (n: number) => `$${n.toLocaleString('es-CL', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
-  const out: string[] = ['\x1B\x40']; // ESC @ Init
+  const out: EscPosPrintChunk[] = ['\x1B\x40']; // ESC @ Init
 
   // Font selection: Font B for 'xs', Font A for 'sm'/'base'
   out.push(cfg.fontSize === 'xs' ? '\x1B\x4D\x01' : '\x1B\x4D\x00');
@@ -356,7 +361,19 @@ export function buildEscPosReceiptData(input: EscPosReceiptInput): string[] {
 
   cfg.visibleBlocks.forEach(block => {
     if (block === 'logo') {
-      return; // Text-only thermal fallback skips dummy logo box to save paper
+      if (input.logoEscPosBase64) {
+        out.push('\x1B\x61\x01'); // Center
+        out.push({
+          type: 'raw',
+          format: 'command',
+          flavor: 'base64',
+          data: input.logoEscPosBase64,
+        });
+        if (cfg.density !== 'ultra') {
+          out.push('\n');
+        }
+      }
+      return;
     }
 
     if (block === 'header') {

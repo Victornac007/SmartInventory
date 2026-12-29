@@ -10,7 +10,8 @@ import {
   clampKitchenFontScale,
 } from '../lib/kitchenFontScale';
 import { useModalAccessibility } from '../hooks/useModalAccessibility';
-import { buildEscPosReceiptData, resolveReceiptConfig } from '../lib/receiptLayout';
+import { buildEscPosReceiptData, resolveReceiptConfig, EscPosPrintChunk } from '../lib/receiptLayout';
+import { encodeLogoToEscPosRasterBase64 } from '../lib/storeLogo';
 import { ReceiptTemplateView } from './ReceiptTemplateView';
 
 export interface KitchenTicketSection {
@@ -144,7 +145,7 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
     return '';
   };
 
-  const buildTicketEscPos = (secArea: string | undefined, secItems: OrderItem[]) => {
+  const buildTicketEscPos = async (secArea: string | undefined, secItems: OrderItem[]): Promise<EscPosPrintChunk[]> => {
     const secDisplayArea = getAreaLabel(secArea);
     const customHeader = storeSettings.printSettings?.kitchenHeaderText?.trim();
     const isPrecuenta = secArea === 'Precuenta';
@@ -163,6 +164,14 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
         };
       });
       const total = mappedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+      const resolvedLogoCfg = resolveReceiptConfig(storeSettings.printSettings, storeSettings);
+      const logoEscPosBase64 =
+        resolvedLogoCfg.showLogo && storeSettings.logoUrl
+          ? await encodeLogoToEscPosRasterBase64(storeSettings.logoUrl, {
+              paperSize: resolvedLogoCfg.paperSize,
+              logoSize: resolvedLogoCfg.logoSize,
+            })
+          : null;
       return buildEscPosReceiptData({
         printSettings: storeSettings.printSettings,
         storeSettings,
@@ -176,6 +185,7 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
         contactPhone: order.contactPhone,
         items: mappedItems,
         total,
+        logoEscPosBase64,
       });
     }
 
@@ -285,12 +295,12 @@ export function KitchenTicketModal({ order, tableName, isDark, onClose, autoPrin
       }
 
       // Agrupar todas las secciones de la comanda por impresora física para enviarlas en un solo disparo con auto-corte entre cada sección
-      const byPrinter = new Map<string, string[]>();
+      const byPrinter = new Map<string, EscPosPrintChunk[]>();
       for (const sec of activeSections) {
         const resolvedPrinter = await resolveQzPrinterNameForArea(sec.area, sec.printerName);
         if (!resolvedPrinter) continue;
         const secItems = sec.items && sec.items.length > 0 ? sec.items : order.items;
-        const secData = buildTicketEscPos(sec.area, secItems);
+        const secData = await buildTicketEscPos(sec.area, secItems);
         if (!byPrinter.has(resolvedPrinter)) {
           byPrinter.set(resolvedPrinter, []);
         }

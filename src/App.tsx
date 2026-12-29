@@ -117,6 +117,7 @@ import { TenantOnboardingWizard } from './components/TenantOnboardingWizard';
 import { CreateTenantModal } from './components/CreateTenantModal';
 import { ProductImagePicker } from './components/ProductImagePicker';
 import { buildEscPosReceiptData, resolveReceiptConfig } from './lib/receiptLayout';
+import { encodeLogoToEscPosRasterBase64 } from './lib/storeLogo';
 import { ReceiptTemplateView } from './components/ReceiptTemplateView';
 import { PosItemOptionsModal } from './components/PosItemOptionsModal';
 import { PosSendOrderModal } from './components/PosSendOrderModal';
@@ -840,7 +841,7 @@ export default function App() {
     return (defaults[area] || area).toUpperCase();
   };
 
-  const buildEscPosDataForJob = (job: PrintJob): any[] => {
+  const buildEscPosDataForJob = async (job: PrintJob): Promise<any[]> => {
     const payload = job.payload;
     if (!payload || !payload.order) return [];
     const order = payload.order;
@@ -917,6 +918,15 @@ export default function App() {
               : 'BOLETA'
           : 'PEDIDO';
 
+      const resolvedLogoCfg = resolveReceiptConfig(latestSettings?.printSettings, latestSettings);
+      const logoEscPosBase64 =
+        resolvedLogoCfg.showLogo && latestSettings?.logoUrl
+          ? await encodeLogoToEscPosRasterBase64(latestSettings.logoUrl, {
+              paperSize: resolvedLogoCfg.paperSize,
+              logoSize: resolvedLogoCfg.logoSize,
+            })
+          : null;
+
       data = buildEscPosReceiptData({
         printSettings: latestSettings?.printSettings,
         storeSettings: latestSettings,
@@ -932,6 +942,7 @@ export default function App() {
         customerData: (payload as any).customerData,
         items: mappedItems,
         total: cartTotal,
+        logoEscPosBase64,
       });
     }
 
@@ -997,7 +1008,7 @@ export default function App() {
           });
           continue;
         }
-        const jobData = buildEscPosDataForJob(job);
+        const jobData = await buildEscPosDataForJob(job);
         if (jobData.length === 0) continue;
 
         if (!byPrinter.has(printerName)) {

@@ -112,13 +112,17 @@ export function ReceiptTemplateView({
       case 'logo': {
         if (usableLogoUrl) {
           const maxSizeClass =
-            cfg.density === 'ultra' || cfg.density === 'compact'
+            cfg.logoSize === 'sm'
               ? cfg.paperSize === '80mm'
-                ? 'max-h-11 max-w-[140px]'
-                : 'max-h-9 max-w-[115px]'
-              : cfg.paperSize === '80mm'
-                ? 'max-h-16 max-w-[190px]'
-                : 'max-h-14 max-w-[150px]';
+                ? 'max-h-10 max-w-[125px]'
+                : 'max-h-9 max-w-[100px]'
+              : cfg.logoSize === 'lg'
+                ? cfg.paperSize === '80mm'
+                  ? 'max-h-20 max-w-[220px]'
+                  : 'max-h-16 max-w-[175px]'
+                : cfg.paperSize === '80mm'
+                  ? 'max-h-14 max-w-[170px]'
+                  : 'max-h-12 max-w-[135px]';
           return (
             <div className="flex justify-center">
               <img
@@ -142,9 +146,11 @@ export function ReceiptTemplateView({
             <div
               className={cn(
                 'rounded-xl border border-dashed border-black/35 bg-black/5 flex items-center justify-center font-bold tracking-wider text-black/55',
-                cfg.density === 'ultra' || cfg.density === 'compact'
-                  ? 'px-3 py-1.5 text-[9px]'
-                  : 'px-4 py-2 text-[10px]'
+                cfg.logoSize === 'sm'
+                  ? 'px-3 py-1 text-[9px]'
+                  : cfg.logoSize === 'lg'
+                    ? 'px-6 py-3 text-[11px]'
+                    : 'px-4 py-2 text-[10px]'
               )}
             >
               TU LOGO

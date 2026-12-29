@@ -206,3 +206,135 @@ export function buildReceiptLogoVisibilityPatch(
     receiptHiddenBlocks: nextHidden,
   };
 }
+
+const escPosLogoCache = new Map<string, string>();
+const ESC_POS_LOGO_CACHE_LIMIT = 12;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
+}
+
+function loadImageWithTimeout(src: string, timeoutMs = 2500): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const timer = setTimeout(() => {
+      reject(new Error('Tiempo agotado al cargar logo'));
+    }, timeoutMs);
+    if (src.startsWith('https://')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('No se pudo decodificar el logo'));
+    };
+    img.src = src;
+  });
+}
+
+/**
+ * Converts a store logo (data URL or HTTPS image) into a standard ESC/POS
+ * GS v 0 monochrome raster command encoded as base64 for QZ Tray raw printing.
+ * Returns null gracefully if the image cannot be loaded or read.
+ */
+export async function encodeLogoToEscPosRasterBase64(
+  logoUrl: string | undefined,
+  options: { paperSize: '58mm' | '80mm'; logoSize: 'sm' | 'md' | 'lg' }
+): Promise<string | null> {
+  if (!logoUrl || typeof document === 'undefined') return null;
+  if (!isSafeLogoDataUrl(logoUrl) && !logoUrl.startsWith('https://')) return null;
+
+  const boundsByPaper = {
+    '58mm': {
+      sm: { maxW: 160, maxH: 64 },
+      md: { maxW: 224, maxH: 96 },
+      lg: { maxW: 304, maxH: 136 },
+    },
+    '80mm': {
+      sm: { maxW: 200, maxH: 72 },
+      md: { maxW: 288, maxH: 112 },
+      lg: { maxW: 384, maxH: 160 },
+    },
+  };
+  const bounds = boundsByPaper[options.paperSize][options.logoSize];
+  const cacheKey = `${options.paperSize}:${options.logoSize}:${logoUrl.length}:${logoUrl.slice(0, 64)}`;
+  const cached = escPosLogoCache.get(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const img = await loadImageWithTimeout(logoUrl);
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    if (srcW < 4 || srcH < 4) return null;
+
+    const scale = Math.min(1, bounds.maxW / srcW, bounds.maxH / srcH);
+    const rawW = Math.max(8, Math.round(srcW * scale));
+    const widthBytes = Math.ceil(rawW / 8);
+    const targetW = widthBytes * 8;
+    const targetH = Math.max(8, Math.round(srcH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    const drawX = Math.floor((targetW - rawW) / 2);
+    ctx.drawImage(img, drawX, 0, rawW, targetH);
+
+    const imgData = ctx.getImageData(0, 0, targetW, targetH).data;
+    const headerLen = 8;
+    const output = new Uint8Array(headerLen + widthBytes * targetH);
+    output[0] = 0x1d; // GS
+    output[1] = 0x76; // v
+    output[2] = 0x30; // 0
+    output[3] = 0x00; // normal raster density
+    output[4] = widthBytes & 0xff;
+    output[5] = (widthBytes >> 8) & 0xff;
+    output[6] = targetH & 0xff;
+    output[7] = (targetH >> 8) & 0xff;
+
+    const threshold = 180;
+    for (let y = 0; y < targetH; y++) {
+      for (let xb = 0; xb < widthBytes; xb++) {
+        let byteVal = 0;
+        for (let bit = 0; bit < 8; bit++) {
+          const x = xb * 8 + bit;
+          const idx = (y * targetW + x) * 4;
+          const r = imgData[idx];
+          const g = imgData[idx + 1];
+          const b = imgData[idx + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (lum < threshold) {
+            byteVal |= 1 << (7 - bit);
+          }
+        }
+        output[headerLen + y * widthBytes + xb] = byteVal;
+      }
+    }
+
+    const base64 = bytesToBase64(output);
+    if (escPosLogoCache.size >= ESC_POS_LOGO_CACHE_LIMIT) {
+      const oldestKey = escPosLogoCache.keys().next().value;
+      if (oldestKey) escPosLogoCache.delete(oldestKey);
+    }
+    escPosLogoCache.set(cacheKey, base64);
+    return base64;
+  } catch (err) {
+    console.warn('No se pudo convertir el logo para impresión térmica:', err);
+    return null;
+  }
+}
